@@ -42,6 +42,7 @@ export default function LaceVisualPage() {
   const [sessionId, setSessionId] = useState(null);
   const [referenceImages, setReferenceImages] = useState([]);
   const [garmentConstraints, setGarmentConstraints] = useState('');
+  const [includeGrid, setIncludeGrid] = useState(true);
   const [analysis, setAnalysis] = useState('');
   const [imageArtifacts, setImageArtifacts] = useState([]);
   const [videoArtifacts, setVideoArtifacts] = useState([]);
@@ -179,6 +180,7 @@ export default function LaceVisualPage() {
           session_id: newSessionId,
           images,
           extra_constraints: garmentConstraints.trim(),
+          include_grid: includeGrid,
         },
       });
     } catch {
@@ -189,6 +191,7 @@ export default function LaceVisualPage() {
     canGenerateGarments,
     clearGenerationResults,
     garmentConstraints,
+    includeGrid,
     isWsReady,
     referenceImages,
     sendJsonMessage,
@@ -224,6 +227,7 @@ export default function LaceVisualPage() {
     referenceImages.forEach(({ previewUrl }) => URL.revokeObjectURL(previewUrl));
     setReferenceImages([]);
     setGarmentConstraints('');
+    setIncludeGrid(true);
     setAnalysis('');
     setImageArtifacts([]);
     setVideoArtifacts([]);
@@ -339,13 +343,28 @@ export default function LaceVisualPage() {
             <Label htmlFor="garment-constraints">{t('lace.constraintsLabel')}</Label>
             <Textarea
               id="garment-constraints"
-              rows={3}
+              rows={1}
+              className="min-h-9 resize-y"
               value={garmentConstraints}
               placeholder={t('lace.constraintsPlaceholder')}
               onChange={(e) => setGarmentConstraints(e.target.value)}
               disabled={loadingImages}
             />
           </div>
+
+          <label className="flex cursor-pointer items-start gap-3 rounded-lg border bg-muted/20 px-4 py-3">
+            <input
+              type="checkbox"
+              className="mt-1 h-4 w-4 rounded border-border accent-primary"
+              checked={includeGrid}
+              onChange={(e) => setIncludeGrid(e.target.checked)}
+              disabled={loadingImages}
+            />
+            <span className="space-y-0.5">
+              <span className="block text-sm font-medium">{t('lace.includeGridLabel')}</span>
+              <span className="block text-xs text-muted-foreground">{t('lace.includeGridHint')}</span>
+            </span>
+          </label>
 
           <Button
             className="w-full sm:w-auto"
@@ -422,10 +441,12 @@ export default function LaceVisualPage() {
                   value={selectedImage}
                   onValueChange={setSelectedImage}
                 >
-                  {imageArtifacts.map((_, i) => (
+                  {imageArtifacts.map((artifact, i) => (
                     <div key={i + 1} className="flex items-center gap-2">
                       <RadioGroupItem value={String(i + 1)} id={`img-${i + 1}`} />
-                      <Label htmlFor={`img-${i + 1}`}>{t('lace.imageN', { n: i + 1 })}</Label>
+                      <Label htmlFor={`img-${i + 1}`}>
+                        {artifact.is_grid ? t('lace.gridImage') : t('lace.imageN', { n: i + 1 })}
+                      </Label>
                     </div>
                   ))}
                 </RadioGroup>

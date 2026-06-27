@@ -62,6 +62,69 @@ def get_garment_image_prompt(
     )
 
 
+def _build_garment_subject_description(
+    fabric_analysis: str,
+    extra_constraints: str = "",
+) -> str:
+    """Derive the common subject line for editorial grid generation."""
+    subject = (
+        "A high-fashion garment constructed from the EXACT lace/fabric shown in the attached "
+        "reference image(s), matching the analyzed motif, scale, and texture."
+    )
+    if extra_constraints.strip():
+        subject = f"{subject} Style notes: {extra_constraints.strip()}"
+    return subject
+
+
+def get_editorial_grid_prompt(
+    fabric_analysis: str,
+    extra_constraints: str = "",
+) -> str:
+    """Four-panel fashion editorial grid layout (image variation 2)."""
+    subject = _build_garment_subject_description(fabric_analysis, extra_constraints)
+    constraints_block = ""
+    if extra_constraints.strip():
+        constraints_block = (
+            f"\n\n## Director's additional constraints\n{extra_constraints.strip()}"
+        )
+    return (
+        "Fashion Editorial Grid Layout Prompt\n\n"
+        "[Universal Structure & Layout] A cohesive four-panel fashion editorial grid layout, "
+        "arranged in a clean 2x2 matrix. No margins between images.\n\n"
+        "[Visual Style & Lighting] Minimalist and sophisticated aesthetic. High-fashion, muted "
+        "color palette (monochromatic, whites, greys). Cinematic studio lighting, featuring "
+        "distinct, sharp geometric shadows (e.g., window pane shadow or grid pattern) cast on "
+        "some backgrounds. The other backgrounds should be clean, contrasting grey and white "
+        "surfaces, including smooth concrete texture.\n\n"
+        f"[Common Subject Description] {subject}\n\n"
+        "[Specific Panel Content (Composition & Mood)]\n"
+        "Top-Left: Front full-length shot of the model wearing the fashion item, standing "
+        "centered and posed formally. Set against a clean light grey studio background.\n"
+        "Top-Right: Three-quarter rear-view shot of the model. Focus on a unique design feature "
+        "(e.g., dramatic open-back, a short hemline variation, complex strapping, or a different "
+        "garment from the same collection). Set against a high-key plain white wall for sharp contrast.\n"
+        "Bottom-Left: High-detail, tightly-cropped close-up on the intricate fabric and texture "
+        "(e.g., fine floral lace, embroidery, a specific neckline structure). The framing should "
+        "be focused, emphasizing the craftsmanship. Set against a contrasting cool-toned, textured "
+        "background like a textured concrete wall or geometric block.\n"
+        "Bottom-Right: Three-quarter side-profile or full-body shot of the model in motion or in "
+        "an unconventional pose. Introduce dramatic atmosphere using a darker background (e.g., "
+        "charcoal grey or dark blue) with a dynamic geometric light shadow (e.g., an elongated "
+        "gridded shadow pattern).\n\n"
+        "## NON-NEGOTIABLE FIDELITY RULES (apply to ALL four panels)\n"
+        "1. The lace/fabric motif, repeat unit, and geometry must match the reference — "
+        "do NOT invent a new pattern.\n"
+        "2. Reproduce the SAME physical pattern scale as the reference on every panel.\n"
+        "3. Match openwork density, edge morphology, thread weight, and color exactly.\n"
+        "4. Each panel shows the SAME textile applied to the garment — not similar lace.\n\n"
+        "## Fabric analysis (from reference)\n"
+        f"{fabric_analysis}"
+        f"{constraints_block}\n\n"
+        "FINAL CHECK: All four panels must depict the identical fabric swatch from the reference. "
+        "Prioritize textile fidelity over dramatic variation between panels."
+    )
+
+
 def get_scene_video_prompt(scene_description: str) -> str:
     return (
         f"Cinematic fashion film, 4K quality, cinematic lighting. "

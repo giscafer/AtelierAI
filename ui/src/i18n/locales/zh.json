@@ -18,6 +18,7 @@
     "main": "工作室",
     "home": "设计工坊",
     "laceVisual": "全景织造师",
+    "garmentThreeView": "服装三视图",
     "about": "项目介绍"
   },
   "home": {
@@ -36,7 +37,7 @@
   "lace": {
     "eyebrow": "从面料到秀场",
     "title": "全景织造师",
-    "subtitle": "最多上传 2 张面料参考图，补充创意要求后点击生成成衣效果图；动态视频为可选步骤。",
+    "subtitle": "最多上传 2 张面料参考图，补充创意要求后一键成衣效果图；还可基于成衣图生成视频。",
     "garmentSection": "成衣生图",
     "videoSection": "动态视频",
     "videoOptional": "可选，需先完成成衣生图",
@@ -46,11 +47,14 @@
     "referenceN": "参考图 {{n}}",
     "constraintsLabel": "成图创意约束（可选）",
     "constraintsPlaceholder": "例如：A 字中长裙、盖袖 — 请勿改变面料花型或比例尺度",
+    "includeGridLabel": "含四宫格图",
+    "includeGridHint": "选中时，第 2 张成图将生成 2×2 时尚四宫格排版",
     "generateGarments": "匠心成影",
     "generatingImages": "正在解析面料并匠心成影，请稍候…",
     "analysisTitle": "面料解析结果",
     "selectImage": "选择参考成衣图",
     "imageN": "第 {{n}} 张",
+    "gridImage": "四宫格图",
     "sceneLabel": "视频场景描述",
     "scenePlaceholder": "例如：模特走在巴黎街头、在极简工作室微风吹拂",
     "generateVideo": "生成动态展示视频",
@@ -61,6 +65,22 @@
     "wsError": "WebSocket 未连接，请稍后重试。",
     "needImagesFirst": "请先生成成衣效果图。",
     "needScene": "请填写视频场景描述。",
+    "unknownError": "发生未知错误。"
+  },
+  "threeView": {
+    "eyebrow": "图生图 · 三视图",
+    "title": "服装三视图",
+    "subtitle": "上传一张服装参考图，先生成镂空正面图，再生成镂空三视图（正面、侧面、背面）——纯白背景，无人体/假模特。",
+    "section": "三视图生成",
+    "uploadTitle": "拖拽或点击上传服装参考图",
+    "uploadHint": "含服装的实拍或效果图（JPEG / PNG，1 张）",
+    "aspectRatioLabel": "图片尺寸比例",
+    "aspectRatioHint": "横向比例更适合三视图并排展示",
+    "generate": "生成三视图",
+    "generating": "正在生成正面图与三视图，请稍候…",
+    "resultN": "方案 {{n}}",
+    "invalidFile": "请上传图片文件（JPEG 或 PNG）。",
+    "wsError": "WebSocket 未连接，请稍后重试。",
     "unknownError": "发生未知错误。"
   },
   "about": {

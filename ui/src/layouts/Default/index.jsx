@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { Outlet, NavLink, useLocation } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Home, Info, Sparkles, Wifi, WifiOff } from 'lucide-react';
+import { Home, Info, Layers, Sparkles, Wifi, WifiOff } from 'lucide-react';
 import { ReadyState } from 'react-use-websocket';
 
 import LanguageSwitcher from '@/components/LanguageSwitcher/index.jsx';
@@ -12,6 +12,7 @@ import AppIconSVG from '@/Assets/logo.svg';
 const NAV_ITEMS = [
   { to: '/', icon: Home, labelKey: 'nav.home', end: true },
   { to: '/lace-visual', icon: Sparkles, labelKey: 'nav.laceVisual' },
+  { to: '/garment-three-view', icon: Layers, labelKey: 'nav.garmentThreeView' },
   { to: '/about', icon: Info, labelKey: 'nav.about' },
 ];
 
