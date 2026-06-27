@@ -3,10 +3,11 @@ import logging
 from dataclasses import dataclass, field
 
 from ai_fashion_house.agents.lace_visual_agent.tools import (
+    MAX_REFERENCE_IMAGES,
     analyze_lace_fabric,
     generate_garment_images,
     generate_scene_video,
-    upload_reference_image,
+    upload_reference_images,
 )
 
 logger = logging.getLogger(__name__)
@@ -15,7 +16,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class LaceVisualSession:
     session_id: str
-    reference_image_gcs_uri: str = ""
+    reference_image_gcs_uris: list[str] = field(default_factory=list)
     fabric_analysis: str = ""
     garment_images: list[dict] = field(default_factory=list)
 
@@ -27,20 +28,42 @@ def get_session(session_id: str) -> LaceVisualSession | None:
     return _sessions.get(session_id)
 
 
-async def run_garment_generation(image_b64: str, mime_type: str, session_id: str) -> dict:
-    """Upload reference, analyze fabric, and generate garment images."""
-    image_bytes = base64.b64decode(image_b64)
-    reference_uri = upload_reference_image(image_bytes, mime_type, session_id)
-    logger.info("Uploaded reference image to %s", reference_uri)
+async def run_garment_generation(
+    images: list[dict[str, str]],
+    session_id: str,
+    extra_constraints: str = "",
+) -> dict:
+    """Upload references, analyze fabric, and generate garment images."""
+    if not images:
+        raise ValueError("请至少上传一张面料参考图。")
+    if len(images) > MAX_REFERENCE_IMAGES:
+        raise ValueError(f"最多支持 {MAX_REFERENCE_IMAGES} 张参考图。")
 
-    fabric_analysis = analyze_lace_fabric(reference_uri)
+    decoded: list[tuple[bytes, str]] = []
+    mime_types: list[str] = []
+    for item in images:
+        image_b64 = item.get("data") or item.get("image")
+        mime_type = item.get("mime_type", "image/png")
+        if not image_b64:
+            raise ValueError("参考图数据无效。")
+        decoded.append((base64.b64decode(image_b64), mime_type))
+        mime_types.append(mime_type)
+
+    reference_uris = upload_reference_images(decoded, session_id)
+    logger.info("Uploaded %s reference image(s) for session %s", len(reference_uris), session_id)
+
+    fabric_analysis = analyze_lace_fabric(reference_uris, mime_types)
     logger.info("Fabric analysis complete for session %s", session_id)
 
-    garment_images = await generate_garment_images(fabric_analysis, session_id)
+    garment_images = await generate_garment_images(
+        fabric_analysis,
+        session_id,
+        extra_constraints=extra_constraints,
+    )
 
     session = LaceVisualSession(
         session_id=session_id,
-        reference_image_gcs_uri=reference_uri,
+        reference_image_gcs_uris=reference_uris,
         fabric_analysis=fabric_analysis,
         garment_images=garment_images,
     )

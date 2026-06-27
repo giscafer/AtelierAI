@@ -122,16 +122,33 @@ def generate_vision_from_gcs(
     mime_type: str | None = None,
 ) -> str:
     """Analyze a GCS image with generate_content."""
-    resolved_mime = mime_type or (
-        "image/png" if image_gcs_uri.endswith(".png") else "image/jpeg"
-    )
+    return generate_vision_from_gcs_multi([image_gcs_uri], prompt, model=model, mime_types=[mime_type] if mime_type else None)
+
+
+def generate_vision_from_gcs_multi(
+    image_gcs_uris: list[str],
+    prompt: str,
+    *,
+    model: str | None = None,
+    mime_types: list[str | None] | None = None,
+) -> str:
+    """Analyze one or more GCS images with generate_content."""
+    if not image_gcs_uris:
+        raise ValueError("At least one image GCS URI is required.")
+
+    parts: list[types.Part] = []
+    for index, uri in enumerate(image_gcs_uris):
+        explicit_mime = mime_types[index] if mime_types and index < len(mime_types) else None
+        resolved_mime = explicit_mime or (
+            "image/png" if uri.endswith(".png") else "image/jpeg"
+        )
+        parts.append(types.Part.from_uri(file_uri=uri, mime_type=resolved_mime))
+    parts.append(types.Part.from_text(text=prompt))
+
     client = get_genai_client()
     response = client.models.generate_content(
         model=model or DEFAULT_TEXT_MODEL,
-        contents=[
-            types.Part.from_uri(file_uri=image_gcs_uri, mime_type=resolved_mime),
-            types.Part.from_text(text=prompt),
-        ],
+        contents=parts,
     )
     return response.text or ""
 
