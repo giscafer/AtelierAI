@@ -3,7 +3,8 @@
 import React, {createContext, useContext} from "react";
 import useWebSocket, {ReadyState} from "react-use-websocket";
 
-const WS_URL = `ws://localhost:8080/api/ws`;
+const WS_URL =
+  `${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.host}/api/ws`;
 const WebSocketContext = createContext(null);
 
 export const WebSocketProvider = ({children}) => {
