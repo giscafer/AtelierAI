@@ -44,7 +44,7 @@ The system relies on a multi-agent framework, where each agent handles a specifi
 ## Technology Stack
 
 * Agent Development Kit [(ADK)](https://google.github.io/adk-docs/)
-* Google Cloud (Vertex AI, BigQuery, Cloud Storage)
+* Google Cloud (Vertex AI(Agent Platform), BigQuery, Cloud Storage)
 * Gemini API and GenAI text/image embedding models
 * Imagen 3 and Veo 3 for advanced image and video synthesis
 * A modular, multi-agent orchestration system
@@ -65,31 +65,57 @@ Each step of the workflow is managed by a dedicated agent:
 5. Visual and Video Generation (`marketing_agent` agent using Imagen 3 and Veo 4)
 
 ## Installation
-### Prerequisites:
 
-1. Google Cloud SDK [(gcloud CLI)](https://cloud.google.com/sdk/docs/install) installed for authentication.
-   
-   - Terminal command: `gcloud init` and choose the project ID.
-   - Set a default login: `gcloud auth application-default login`.
+### Prerequisites
 
-3. Access to Google Cloud: BigQuery, Gemini, Imagen 4, Veo 3 (public preview).
+1. **Google Cloud SDK** ([gcloud CLI](https://cloud.google.com/sdk/docs/install)) for authentication.
+2. **Python 3.11.11+** (see `.python-version`).
+3. **Node.js 18+** (only needed for local frontend development).
+4. GCP access to **BigQuery**, **Vertex AI (Agent Platform)**, **Gemini**, **Imagen 4**, and **Veo 3**.
 
-### Virtual Environment with Python 11.0 or Higher
+Authenticate and select your project:
+
+```bash
+gcloud init
+gcloud auth application-default login
+```
+
+Enable required APIs (if `setup-rag` fails with API errors):
+
+```bash
+gcloud services enable aiplatform.googleapis.com bigquery.googleapis.com bigqueryconnection.googleapis.com \
+  --project=<your_google_cloud_project_id>
+```
+
+Create a GCS bucket for generated media:
+
+```bash
+gsutil mb -l us-central1 gs://<your-bucket-name>
+```
+
+### Install from source (recommended for development)
+
+This repo uses [uv](https://docs.astral.sh/uv/) for dependency management:
+
+```bash
+uv python install 3.11.11
+uv venv --python 3.11.11
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
+uv sync
+uv pip install -e .
+```
+
+### Install from PyPI
 
 ```bash
 python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-```
-
-### Install Package
-
-```bash
+source venv/bin/activate  # Windows: venv\Scripts\activate
 pip install ai-fashion-house
 ```
 
-### Configure Environment Variables to run the application
+### Configure environment variables
 
-Create a `.env` file in the root directory with the following content:
+Create a `.env` file in the project root:
 
 ```env
 GOOGLE_GENAI_USE_VERTEXAI=1
@@ -106,47 +132,122 @@ BIGQUERY_REGION=US
 BIGQUERY_EMBEDDINGS_MODEL_ID=embeddings_model
 BIGQUERY_EMBEDDINGS_MODEL=text-embedding-005
 BIGQUERY_CAPTIONING_MODEL_ID=gemini_model
-BIGQUERY_CAPTIONING_MODEL=gemini-2.0-flash
+BIGQUERY_CAPTIONING_MODEL=gemini-2.5-flash
 BIGQUERY_TABLE_ID=fashion_ai_met
 BIGQUERY_VECTOR_INDEX_ID=met_data_index
 
 VEO2_MODEL_ID=veo-3.0-generate-preview
-IMAGEN_MODEL_ID=imagen-4.0-generate-preview-06-06
+IMAGEN_MODEL_ID=imagen-4.0-generate-001
 
-MEDIA_FILES_BUCKET_GCS_URI=<gs://your-bucket-name>
+MEDIA_FILES_BUCKET_GCS_URI=gs://<your-bucket-name>
 ```
-Note: you will need to update `.env` with your own:
-* Google API key (get it from [Google AI Studio](https://aistudio.google.com/app/apikey))
-* Google Cloud project id
-* Google Cloud bucket for storing generated images and videos
 
-### Set Up MET RAG (Retrieval-Augmented Generation)
+Replace:
 
-To simplify the installation process, you can use the `setup-rag` command to automatically configure the MET RAG (Retrieval-Augmented Generation) environment on GCP BigQuery. 
-This command sets up the required dataset, connection, and vector index for the `met_rag_agent`.
-In case the automated setup fails or you prefer manual deployment, we’ve also included the necessary BigQuery SQL scripts in the `scripts/` folder.
+* `GOOGLE_API_KEY` — from [Google AI Studio](https://aistudio.google.com/app/apikey)
+* `GOOGLE_CLOUD_PROJECT` — your GCP project ID (must match `gcloud init`)
+* `MEDIA_FILES_BUCKET_GCS_URI` — the GCS bucket created above
+
+> **Note:** Use `gemini-2.5-flash` for `BIGQUERY_CAPTIONING_MODEL`. The older `gemini-2.0-flash` value is no longer supported by BigQuery remote models.
+
+### Set up MET RAG (Retrieval-Augmented Generation)
+
+The `setup-rag` command configures the BigQuery dataset, connection, models, and vector index used by `met_rag_agent`:
 
 ```bash
 ai-fashion-house setup-rag
 ```
 
-### Run the Application
+This step requires a valid `.env` with `GOOGLE_CLOUD_PROJECT` set and Application Default Credentials from `gcloud auth application-default login`. It may take several minutes.
+
+If automated setup fails, use the SQL scripts in `scripts/`.
+
+### Run the application
+
+**Quick start** (serves the built-in static UI on port 8080):
 
 ```bash
 ai-fashion-house start
 ```
 
-Open your browser and navigate to:
-
-```
-http://localhost:8080
-```
-
-to access the AI Fashion House web UI interface.
+Open [http://localhost:8080](http://localhost:8080).
 
 ![Fashion House interface](https://raw.githubusercontent.com/margaretmz/ai-fashion-house/main/images/Screenshot1.png)
 
 ![Fashion House interface 2](https://raw.githubusercontent.com/margaretmz/ai-fashion-house/main/images/Screenshot2.png)
+
+---
+
+## Running locally (development)
+
+Development mode runs the backend and React frontend separately. The UI connects to the backend via WebSocket at `ws://localhost:8080/api/ws`.
+
+### 1. Start the backend
+
+From the project root, with the virtual environment activated:
+
+```bash
+source .venv/bin/activate
+ai-fashion-house start --reload
+```
+
+The API listens on [http://localhost:8080](http://localhost:8080).
+
+If you use an HTTP proxy, export it before starting:
+
+```bash
+export https_proxy=http://127.0.0.1:7890 http_proxy=http://127.0.0.1:7890
+```
+
+If you also use a SOCKS proxy (`all_proxy=socks5://...`), the project includes `httpx[socks]` so Vertex AI clients can route through it. Alternatively, unset `all_proxy` and use HTTP proxy only:
+
+```bash
+unset all_proxy
+```
+
+### 2. Start the React frontend
+
+In a second terminal:
+
+```bash
+cd ui
+npm install
+npm run dev
+```
+
+Open [http://localhost:5173](http://localhost:5173).
+
+> The **Start Design** button stays disabled until the WebSocket connection to the backend is open. Make sure the backend is running on port 8080, then refresh the page.
+
+### 3. Build frontend for production
+
+To embed the UI into the backend static files:
+
+```bash
+cd ui
+npm run build
+```
+
+Output is written to `src/ai_fashion_house/web/static/`. After building, `ai-fashion-house start` serves the updated UI on port 8080.
+
+> The UI is a [React.js](https://reactjs.org/) app using [Vite](https://vite.dev/).
+
+---
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+|--------|-------|-----|
+| `setup-rag` fails with `/projects//datasets` | `GOOGLE_CLOUD_PROJECT` is empty in `.env` | Set it to your GCP project ID |
+| `Cloud AI API is not enabled` | Vertex AI API not enabled | Run the `gcloud services enable` command above |
+| `Publisher model gemini-2.0-flash was not found` | Outdated Gemini model in agents or `.env` | Agents use `gemini-2.5-flash`; set `BIGQUERY_CAPTIONING_MODEL=gemini-2.5-flash` and restart the backend |
+| `Publisher model imagen-4.0-generate-preview-06-06 was not found` | Imagen 4 preview models discontinued | Set `IMAGEN_MODEL_ID=imagen-4.0-generate-001` (or `imagen-4.0-fast-generate-001`) and restart the backend |
+| `Using SOCKS proxy, but the 'socksio' package is not installed` | `all_proxy=socks5://...` without SOCKS support | Re-run `uv sync` (includes `httpx[socks]`) or `pip install httpx[socks]` |
+| **Start Design** button is greyed out | Backend not running or WebSocket failed | Start `ai-fashion-house start --reload`, confirm [http://localhost:8080](http://localhost:8080) returns 200, refresh the frontend |
+| `[Errno 48] Address already in use` | Port 8080 occupied by a crashed process | `lsof -ti :8080 \| xargs kill -9`, then restart the backend |
+| `gcloud auth application-default login` consent error | Cloud Platform scope not granted | Re-run the command and accept all requested permissions in the browser |
+
+---
 
 ### 🤝 Contributing
 
@@ -159,42 +260,3 @@ Contributions are welcome and appreciated! To contribute:
 5. **Open a Pull Request (PR)** to the `main` branch with a description of your changes and any relevant context.
 
 ---
-
-### 🛠️ Running the Project Locally
-
-#### 1. Start the Backend
-
-Run the backend server from the root directory:
-
-```bash
-ai-fashion-house start --reload
-```
-
-> 💡 Use the `--reload` flag to enable hot-reloading during development.
-
-#### 2. Start the React Frontend
-
-Open a new terminal, navigate to the `ui` directory, and run:
-
-```bash
-cd ui
-npm install
-npm run dev
-```
-Then open your browser and navigate to:
-```
-http://localhost:5173
-```
-
-#### 3. Build for Production
-
-To generate the production build of the frontend:
-
-```bash
-npm run build
-```
-
-> ⚛️ The UI is a [React.js](https://reactjs.org/) app using Vite.
-
-
-

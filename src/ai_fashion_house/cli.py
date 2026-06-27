@@ -5,8 +5,6 @@ from typing import Optional
 import typer
 from dotenv import load_dotenv, find_dotenv
 from typing_extensions import Annotated
-from ai_fashion_house.create_rag import main as create_rag
-
 # Load environment variables from a .env file
 load_dotenv(find_dotenv())
 
@@ -61,6 +59,8 @@ def setup_rag():
     """
     Deploy the FastAPI app to Google Cloud Run.
     """
+    from ai_fashion_house.create_rag import main as create_rag
+
     create_rag()
 
 

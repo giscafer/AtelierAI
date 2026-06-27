@@ -1,0 +1,522 @@
+# AI Fashion House — GCP 部署指南
+
+本文档说明如何将 **前端（React）与后端（FastAPI + ADK）** 统一部署到 Google Cloud Platform。
+
+推荐方案：**单体 Cloud Run** — 将 Vite 构建产物嵌入 Python 包，一个容器同时提供静态 UI 与 WebSocket API。
+
+## 架构概览
+
+```
+Browser
+   │
+   ▼
+Cloud Run (https://your-service.run.app)
+   ├── /              → React 静态页
+   ├── /api/ws        → WebSocket Agent 流水线
+   └── /api/          → 健康检查
+
+Cloud Run 容器内 ADK Agent
+   ├── BigQuery       → MET RAG 向量检索
+   ├── GCS            → 生成图片/视频存储
+   └── Vertex AI      → Gemini / Imagen / Veo
+```
+
+同域部署时，前端 WebSocket 使用 `wss://<同一域名>/api/ws`，无需额外跨域配置。
+
+---
+
+## 前置条件
+
+- [Google Cloud SDK](https://cloud.google.com/sdk/docs/install)（`gcloud` CLI）
+- Python 3.11.11+（本地 RAG 初始化与测试）
+- Node.js 18+（本地构建前端，或由 Docker 多阶段构建完成）
+- GCP 项目已开通：**BigQuery**、**Vertex AI**、**Imagen 4**、**Veo 3**
+
+---
+
+## 第一步：GCP 项目与认证
+
+```bash
+gcloud init
+gcloud auth application-default login
+
+export PROJECT_ID=<your-project-id>
+export REGION=us-central1
+gcloud config set project $PROJECT_ID
+```
+
+---
+
+## 第二步：启用 API
+
+```bash
+gcloud services enable \
+  run.googleapis.com \
+  artifactregistry.googleapis.com \
+  cloudbuild.googleapis.com \
+  aiplatform.googleapis.com \
+  bigquery.googleapis.com \
+  bigqueryconnection.googleapis.com \
+  storage.googleapis.com \
+  --project=$PROJECT_ID
+```
+
+---
+
+## 第三步：创建 GCS 媒体桶
+
+生成的图片与视频会写入此桶：
+
+```bash
+export BUCKET_NAME=<your-bucket-name>
+gsutil mb -l $REGION gs://$BUCKET_NAME
+```
+
+记下 URI：`gs://$BUCKET_NAME`，后续环境变量 `MEDIA_FILES_BUCKET_GCS_URI` 需要用到。
+
+---
+
+## 第四步：配置环境变量
+
+在项目根目录创建 `.env`（本地开发与 RAG 初始化用，**不要提交到 Git，不要打入 Docker 镜像**）：
+
+```env
+GOOGLE_GENAI_USE_VERTEXAI=1
+GOOGLE_API_KEY=<your_google_api_key>
+GOOGLE_CLOUD_PROJECT=<your-project-id>
+GOOGLE_CLOUD_LOCATION=us-central1
+
+# RAG settings
+BIGQUERY_DATASET_ID=met_data
+BIGQUERY_CONNECTION_ID=met_data_conn
+BIGQUERY_REGION=US
+
+# Embeddings and captioning models
+BIGQUERY_EMBEDDINGS_MODEL_ID=embeddings_model
+BIGQUERY_EMBEDDINGS_MODEL=text-embedding-005
+BIGQUERY_CAPTIONING_MODEL_ID=gemini_model
+BIGQUERY_CAPTIONING_MODEL=gemini-2.5-flash
+BIGQUERY_TABLE_ID=fashion_ai_met
+BIGQUERY_VECTOR_INDEX_ID=met_data_index
+
+VEO2_MODEL_ID=veo-3.0-generate-preview
+IMAGEN_MODEL_ID=imagen-4.0-generate-preview-06-06
+
+MEDIA_FILES_BUCKET_GCS_URI=gs://<your-bucket-name>
+```
+
+说明：
+
+- `GOOGLE_API_KEY` 可从 [Google AI Studio](https://aistudio.google.com/app/apikey) 获取
+- 使用 `GOOGLE_GENAI_USE_VERTEXAI=1` 时，Cloud Run 上主要通过 Service Account ADC 访问 Vertex AI，通常可不配置 API Key
+- `BIGQUERY_CAPTIONING_MODEL` 请使用 `gemini-2.5-flash`（`gemini-2.0-flash` 已不被 BigQuery remote model 支持）
+
+---
+
+## 第五步：初始化 MET RAG（一次性）
+
+在本地或 Cloud Shell 执行（**不属于 Cloud Run 运行时步骤**）：
+
+```bash
+# 安装依赖（若尚未安装）
+uv python install 3.11.11
+uv venv --python 3.11.11
+source .venv/bin/activate
+uv sync
+uv pip install -e .
+
+# 初始化 BigQuery 数据集、连接、向量索引
+ai-fashion-house setup-rag
+```
+
+若自动初始化失败，可使用 `scripts/setup_rag.sql` 手动执行。
+
+---
+
+## 第六步：创建 Service Account 与 IAM
+
+```bash
+export SA=ai-fashion-house-sa@${PROJECT_ID}.iam.gserviceaccount.com
+
+gcloud iam service-accounts create ai-fashion-house-sa \
+  --display-name="AI Fashion House"
+
+# Vertex AI（Gemini / Imagen / Veo）
+gcloud projects add-iam-policy-binding $PROJECT_ID \
+  --member="serviceAccount:$SA" \
+  --role="roles/aiplatform.user"
+
+# BigQuery RAG 查询
+gcloud projects add-iam-policy-binding $PROJECT_ID \
+  --member="serviceAccount:$SA" \
+  --role="roles/bigquery.dataViewer"
+
+gcloud projects add-iam-policy-binding $PROJECT_ID \
+  --member="serviceAccount:$SA" \
+  --role="roles/bigquery.jobUser"
+
+# GCS 媒体桶读写
+gsutil iam ch serviceAccount:$SA:objectAdmin gs://$BUCKET_NAME
+```
+
+Cloud Run 通过 Workload Identity 自动注入 Service Account 凭证，容器内无需挂载 `credentials.json`。
+
+---
+
+## 第七步：部署前代码调整
+
+### 7.1 WebSocket URL（必须）
+
+当前 `ui/src/contexts/WebSocketContext/index.jsx` 硬编码了本地地址：
+
+```javascript
+const WS_URL = `ws://localhost:8080/api/ws`;
+```
+
+部署到 Cloud Run 前，改为同域动态地址（HTTPS 页面必须使用 `wss`）：
+
+```javascript
+const WS_URL =
+  `${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.host}/api/ws`;
+```
+
+否则线上 **Start Design** 按钮将保持禁用（WebSocket 无法连接）。
+
+### 7.2 Uvicorn Workers（必须）
+
+`InMemoryRunner` 的 session 仅存于单进程内存。Cloud Run 启动时必须使用 **1 个 worker**：
+
+```bash
+ai-fashion-house start --host 0.0.0.0 --port ${PORT:-8080} --workers 1
+```
+
+不要使用 CLI 默认的 `(cpu_count * 2) + 1` workers。
+
+---
+
+## 第八步：Docker 镜像
+
+仓库需包含 `Dockerfile` 与 `.dockerignore`。推荐多阶段构建：
+
+### Dockerfile
+
+```dockerfile
+# Stage 1: Build React UI
+FROM node:20-slim AS ui-build
+WORKDIR /app/ui
+COPY ui/package.json ui/package-lock.json ./
+RUN npm ci
+COPY ui/ ./
+RUN npm run build
+
+# Stage 2: Python runtime
+FROM python:3.11-slim
+WORKDIR /app
+
+COPY pyproject.toml uv.lock ./
+COPY src/ ./src/
+COPY --from=ui-build /app/src/ai_fashion_house/web/static ./src/ai_fashion_house/web/static/
+
+RUN pip install --no-cache-dir uv \
+  && uv sync --frozen \
+  && uv pip install -e .
+
+ENV PORT=8080
+EXPOSE 8080
+
+CMD ["sh", "-c", "ai-fashion-house start --host 0.0.0.0 --port ${PORT} --workers 1"]
+```
+
+### .dockerignore
+
+```
+.venv
+__pycache__
+*.pyc
+.env
+.git
+outputs/
+ui/node_modules
+.cursor
+.idea
+```
+
+### 本地验证镜像
+
+```bash
+docker build -t ai-fashion-house:local .
+docker run --rm -p 8080:8080 \
+  --env-file .env \
+  ai-fashion-house:local
+```
+
+访问 http://localhost:8080 验证 UI 与 API。
+
+---
+
+## 第九步：部署到 Cloud Run
+
+### 方式 A：`gcloud run deploy --source`（最简单）
+
+Cloud Build 自动构建镜像并部署：
+
+```bash
+gcloud run deploy ai-fashion-house \
+  --source . \
+  --region $REGION \
+  --service-account $SA \
+  --allow-unauthenticated \
+  --timeout 3600 \
+  --memory 2Gi \
+  --cpu 2 \
+  --min-instances 0 \
+  --max-instances 3 \
+  --session-affinity \
+  --set-env-vars "\
+GOOGLE_GENAI_USE_VERTEXAI=1,\
+GOOGLE_CLOUD_PROJECT=$PROJECT_ID,\
+GOOGLE_CLOUD_LOCATION=$REGION,\
+BIGQUERY_DATASET_ID=met_data,\
+BIGQUERY_CONNECTION_ID=met_data_conn,\
+BIGQUERY_REGION=US,\
+BIGQUERY_EMBEDDINGS_MODEL_ID=embeddings_model,\
+BIGQUERY_EMBEDDINGS_MODEL=text-embedding-005,\
+BIGQUERY_CAPTIONING_MODEL_ID=gemini_model,\
+BIGQUERY_CAPTIONING_MODEL=gemini-2.5-flash,\
+BIGQUERY_TABLE_ID=fashion_ai_met,\
+BIGQUERY_VECTOR_INDEX_ID=met_data_index,\
+VEO2_MODEL_ID=veo-3.0-generate-preview,\
+IMAGEN_MODEL_ID=imagen-4.0-generate-preview-06-06,\
+MEDIA_FILES_BUCKET_GCS_URI=gs://$BUCKET_NAME" \
+  --project $PROJECT_ID
+```
+
+### 方式 B：Artifact Registry + 手动推送
+
+```bash
+# 创建镜像仓库
+gcloud artifacts repositories create ai-fashion-house \
+  --repository-format=docker \
+  --location=$REGION \
+  --project=$PROJECT_ID
+
+# 配置 Docker 认证
+gcloud auth configure-docker ${REGION}-docker.pkg.dev
+
+# 构建并推送
+export IMAGE=${REGION}-docker.pkg.dev/${PROJECT_ID}/ai-fashion-house/app:latest
+docker build -t $IMAGE .
+docker push $IMAGE
+
+# 部署
+gcloud run deploy ai-fashion-house \
+  --image $IMAGE \
+  --region $REGION \
+  --service-account $SA \
+  --allow-unauthenticated \
+  --timeout 3600 \
+  --memory 2Gi \
+  --cpu 2 \
+  --session-affinity \
+  --set-env-vars "..." \
+  --project $PROJECT_ID
+```
+
+### Cloud Run 关键参数
+
+| 参数 | 建议值 | 说明 |
+|------|--------|------|
+| `--timeout` | `3600` | Veo 轮询 + 全流水线可达数分钟（Cloud Run 最大值） |
+| `--workers` | 容器内 `1` | `InMemoryRunner` 不跨进程共享状态 |
+| `--memory` | `2Gi` 或更高 | pandas、PIL、大体积 Base64 artifact |
+| `--cpu` | `2` | Agent 并行与图像处理 |
+| `--session-affinity` | 开启 | 多实例时 WebSocket 连接亲和 |
+| `--min-instances` | `0` 或 `1` | `0` 省成本；`1` 减少冷启动 |
+
+---
+
+## 第十步：环境变量与密钥管理
+
+**不要将 `.env` 打入 Docker 镜像。**
+
+| 类型 | 管理方式 |
+|------|----------|
+| 非敏感配置 | `--set-env-vars`（项目 ID、区域、BigQuery 表名、模型 ID 等） |
+| 敏感密钥 | Secret Manager + `--set-secrets` |
+
+Secret Manager 示例：
+
+```bash
+# 创建密钥（若使用 API Key 模式）
+echo -n "<your-api-key>" | gcloud secrets create google-api-key \
+  --data-file=- --project=$PROJECT_ID
+
+# 授予 SA 读取权限
+gcloud secrets add-iam-policy-binding google-api-key \
+  --member="serviceAccount:$SA" \
+  --role="roles/secretmanager.secretAccessor" \
+  --project=$PROJECT_ID
+
+# 部署时引用
+gcloud run deploy ai-fashion-house \
+  --set-secrets "GOOGLE_API_KEY=google-api-key:latest" \
+  ...
+```
+
+---
+
+## 第十一步：验证部署
+
+部署完成后，记录服务 URL（形如 `https://ai-fashion-house-xxxxx-uc.a.run.app`）。
+
+```bash
+export SERVICE_URL=$(gcloud run services describe ai-fashion-house \
+  --region $REGION --format='value(status.url)')
+echo $SERVICE_URL
+```
+
+验证清单：
+
+1. **健康检查**
+   ```bash
+   curl -s "$SERVICE_URL/api/"
+   ```
+   期望：`{"message":"AI Fashion House API is running!"}`
+
+2. **UI 页面** — 浏览器打开 `$SERVICE_URL`，页面正常加载
+
+3. **WebSocket** — **Start Design** 按钮可点击（表示 WS 已连接）
+
+4. **完整流水线** — 提交 fashion prompt，观察：
+   - Agents Log 流式输出
+   - Design Log 显示 markdown 状态
+   - Media Gallery 展示 moodboard、图片、视频
+
+5. **日志** — 无权限错误：
+   ```bash
+   gcloud run services logs read ai-fashion-house --region $REGION --limit 50
+   ```
+
+---
+
+## 第十二步：自定义域名（可选）
+
+```bash
+gcloud run domain-mappings create \
+  --service ai-fashion-house \
+  --domain fashion.example.com \
+  --region $REGION
+```
+
+按控制台提示配置 DNS。Cloud Run 自动提供 TLS 证书；HTTPS 环境下前端 WebSocket 必须使用 `wss://`。
+
+---
+
+## 第十三步：CI/CD（可选）
+
+使用 Cloud Build 在 push 时自动构建并部署。在项目根目录创建 `cloudbuild.yaml`：
+
+```yaml
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -t
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/ai-fashion-house/app:$SHORT_SHA
+      - .
+
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - push
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/ai-fashion-house/app:$SHORT_SHA
+
+  - name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - ai-fashion-house
+      - --image=${_REGION}-docker.pkg.dev/$PROJECT_ID/ai-fashion-house/app:$SHORT_SHA
+      - --region=${_REGION}
+      - --service-account=${_SA}
+      - --timeout=3600
+      - --memory=2Gi
+      - --cpu=2
+      - --session-affinity
+
+substitutions:
+  _REGION: us-central1
+  _SA: ai-fashion-house-sa@${PROJECT_ID}.iam.gserviceaccount.com
+
+images:
+  - ${_REGION}-docker.pkg.dev/$PROJECT_ID/ai-fashion-house/app:$SHORT_SHA
+```
+
+创建触发器：
+
+```bash
+gcloud builds triggers create github \
+  --name=deploy-ai-fashion-house \
+  --repo-name=ai-fashion-house \
+  --repo-owner=<your-github-org> \
+  --branch-pattern="^main$" \
+  --build-config=cloudbuild.yaml
+```
+
+---
+
+## 本地开发 vs GCP 生产对照
+
+| 本地 | GCP 生产 |
+|------|----------|
+| `ai-fashion-house start --reload` | Cloud Run 容器 CMD |
+| `cd ui && npm run dev`（:5173） | `npm run build` 嵌入 static |
+| `ws://localhost:8080/api/ws` | `wss://<service-url>/api/ws` |
+| `.env` 文件 | Cloud Run 环境变量 / Secret Manager |
+| `gcloud auth application-default login` | Service Account Workload Identity |
+
+---
+
+## 故障排查
+
+| 现象 | 可能原因 | 处理 |
+|------|----------|------|
+| Start Design 按钮灰色 | WebSocket 未连接 | 确认已修改 WS URL；后端在运行；刷新页面 |
+| `Cloud AI API is not enabled` | Vertex AI API 未启用 | 执行第二步 `gcloud services enable` |
+| BigQuery 权限错误 | SA 缺少角色 | 检查 `bigquery.dataViewer` / `bigquery.jobUser` |
+| GCS 写入失败 | SA 无桶权限 | `gsutil iam ch serviceAccount:$SA:objectAdmin gs://...` |
+| 请求超时 | Cloud Run timeout 过短 | 设置 `--timeout 3600` |
+| Session 状态异常 | 多 worker | 确保 `--workers 1` |
+| `gemini-2.0-flash was not found` |  caption 模型过旧 | 设置 `BIGQUERY_CAPTIONING_MODEL=gemini-2.5-flash` |
+| 冷启动慢 | min-instances=0 | 可设 `--min-instances 1`（增加固定成本） |
+
+---
+
+## 成本与运维提示
+
+| 组件 | 计费要点 |
+|------|----------|
+| Cloud Run | 请求数、CPU/内存时长、最小实例数 |
+| BigQuery | RAG 向量查询按扫描数据量 |
+| Vertex AI | Gemini token、Imagen 出图、Veo 出视频 |
+| GCS | 存储容量与出站流量 |
+| Artifact Registry | 镜像存储 |
+
+运维注意：
+
+- 容器重启后 `InMemoryRunner` session 丢失，用户需重新提交任务
+- 视频等大文件经 WebSocket Base64 传输，高并发时建议改为 GCS Signed URL
+- `veo.py` 使用 `time.sleep(20)` 阻塞轮询，高负载时可改为 `asyncio.sleep`
+
+---
+
+## 相关文件
+
+| 文件 | 说明 |
+|------|------|
+| `README.md` | 本地安装与开发说明 |
+| `src/ai_fashion_house/web/api.py` | WebSocket 与 ADK Runner |
+| `src/ai_fashion_house/web/app.py` | FastAPI 应用挂载 |
+| `ui/vite.config.js` | 前端构建输出目录 |
+| `ui/src/contexts/WebSocketContext/index.jsx` | WebSocket 客户端 |
+| `scripts/setup_rag.sql` | RAG 手动初始化 SQL |
