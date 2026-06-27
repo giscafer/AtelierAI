@@ -1,0 +1,78 @@
+{
+  "common": {
+    "brand": "Atelier AI",
+    "brandSubtitle": "时尚工坊",
+    "loading": "加载中…",
+    "close": "关闭",
+    "download": "下载",
+    "reset": "重新开始",
+    "optional": "可选",
+    "viewCsv": "查看 CSV",
+    "noArtifacts": "暂无生成内容。",
+    "wsDisconnected": "正在连接工作室服务…",
+    "language": "语言",
+    "english": "English",
+    "chinese": "中文"
+  },
+  "nav": {
+    "main": "工作室",
+    "home": "设计工坊",
+    "laceVisual": "蕾丝视觉导演",
+    "about": "项目介绍"
+  },
+  "home": {
+    "eyebrow": "多智能体时尚工坊",
+    "title": "勾勒你的下一季灵感",
+    "subtitle": "描述一件服装、一种氛围或一个年代——智能体将检索档案、撰写提示词并生成视觉作品。",
+    "promptLabel": "设计简报",
+    "promptPlaceholder": "描述面料、廓形、年代与场合…",
+    "defaultPrompt": "我想寻找一条红色维多利亚风格蕾丝花卉连衣裙的灵感，适合 19 世纪皇家舞会。",
+    "startDesign": "开始设计",
+    "agentsWorking": "智能体工作中…",
+    "tabLogs": "智能体日志",
+    "tabState": "设计日志",
+    "tabGallery": "媒体画廊"
+  },
+  "lace": {
+    "eyebrow": "从面料到秀场",
+    "title": "蕾丝视觉导演",
+    "subtitle": "上传蕾丝面料图生成成衣效果图，满意后可继续生成动态视频。两个功能相互独立，可按需使用。",
+    "garmentSection": "成衣生图",
+    "videoSection": "动态视频",
+    "videoOptional": "可选，需先完成成衣生图",
+    "uploadTitle": "拖拽或点击上传面料图",
+    "uploadHint": "蕾丝花样细节与人体对比图（JPEG / PNG）",
+    "generatingImages": "正在解析蕾丝比例并生成 4 张成衣效果图，请稍候…",
+    "analysisTitle": "面料解析结果",
+    "selectImage": "选择参考成衣图",
+    "imageN": "第 {{n}} 张",
+    "sceneLabel": "视频场景描述",
+    "scenePlaceholder": "例如：模特走在巴黎街头、在极简工作室微风吹拂",
+    "generateVideo": "生成动态展示视频",
+    "generatingVideo": "正在生成视频…",
+    "videoHintEmpty": "生成成衣图后，可在此选择图片并描述场景，继续生成动态展示视频。",
+    "videoHintReady": "已生成 {{count}} 张成衣效果图。如需动态视频，请选择图片并描述场景。",
+    "invalidFile": "请上传图片文件（JPEG 或 PNG）。",
+    "wsError": "WebSocket 未连接，请稍后重试。",
+    "needImagesFirst": "请先生成成衣效果图。",
+    "needScene": "请填写视频场景描述。",
+    "unknownError": "发生未知错误。"
+  },
+  "about": {
+    "eyebrow": "项目",
+    "title": "项目介绍",
+    "p1": "本工作室是基于 Google AI 打造的创意工作空间。多个智能体协同工作，将自然语言描述转化为调研洞察、精炼提示词与视觉成果——从静态画面到动态影像，覆盖创意表达的主要环节。",
+    "p2": "依托 Google 的智能体与生成式 AI 能力，系统在各创作阶段分工协作：理解意图、收集参考、梳理方向、生成媒体内容。各角色并行运作，让探索过程更连贯，而非僵化的逐步操作。",
+    "p3": "面向服装品牌、设计工作室与工厂团队，帮助在立项与打样前更快完成款式方向的对齐——从面料意向、廓形参考到成衣效果图，让内部评审与客户沟通有可视依据。",
+    "p4": "对服装行业而言，瓶颈往往不在「有没有想法」，而在找参考、出效果图、反复对齐款式细节所消耗的时间。Google AI 希望把这些前置工作压缩到更短的周期里——设计师把精力放在廓形、面料与工艺决策上，工厂与业务团队也能更早参与讨论；最终是否投产、如何打样，仍由团队自己拍板。"
+  },
+  "logs": {
+    "calling": "调用：{{name}}",
+    "responseFrom": "响应：{{name}}",
+    "says": "{{author}}：{{text}}",
+    "log": "日志：{{text}}",
+    "event": "事件：{{name}}",
+    "state": "状态",
+    "other": "其他"
+  }
+}

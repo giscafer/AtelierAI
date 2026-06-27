@@ -11,7 +11,7 @@ from google.adk.tools import ToolContext
 from google.cloud import bigquery, storage
 from pydantic import BaseModel
 
-from ai_fashion_house.utils.gcp_utils import get_authenticated_genai_client
+from ai_fashion_house.utils.genai_client import generate_text, get_genai_client
 from ai_fashion_house.utils.image_utils import pil_image_to_png_bytes, create_moodboard
 
 logger = logging.getLogger(__name__)
@@ -34,7 +34,6 @@ GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
 # --- Initialize Clients ---
 bq_client = bigquery.Client(project=GOOGLE_PROJECT_ID, location=BIGQUERY_REGION)
 gcs_client = storage.Client(project=GOOGLE_PROJECT_ID)
-genai_client = get_authenticated_genai_client()
 
 class TimePeriod(BaseModel):
     """
@@ -120,13 +119,7 @@ def enhance_query(query: str) -> str:
     """
 
     # Run prompt through Gemini model
-    response = genai_client.models.generate_content(
-        model="gemini-2.5-flash",
-        contents=[types.Part.from_text(text=rag_query_prompt)]
-    )
-
-    # Safely extract text
-    return response.text.strip() if response.text else query
+    return generate_text(rag_query_prompt) or query
 
 def extract_start_end_year_from_prompt(prompt: str) -> TimePeriod:
     """
@@ -145,7 +138,7 @@ def extract_start_end_year_from_prompt(prompt: str) -> TimePeriod:
         "User Query: "
         f"{prompt}"
     )
-    response = genai_client.models.generate_content(
+    response = get_genai_client().models.generate_content(
         model="gemini-2.5-flash",
         contents=[types.Part.from_text(text=query)],
         config=types.GenerateContentConfig(

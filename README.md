@@ -1,11 +1,20 @@
 # AI Fashion House
 
-**AI Fashion House** is a project created for the [ADK Hackathon with Google Cloud](https://devpost.com/software/fashion-olu3gj). 
-It's a modular, multi-agent system that transforms fashion design ideas into beautiful visuals. 
-It automates the entire creative pipeline — from finding design inspirations to generating fashion images and then cinematic runway 
+**AI Fashion House** is a project created for the [ADK Hackathon with Google Cloud](https://devpost.com/software/fashion-olu3gj).
+It's a modular, multi-agent system that transforms fashion design ideas into beautiful visuals.
+It automates the entire creative pipeline — from finding design inspirations to generating fashion images and cinematic runway
 videos — by coordinating a set of specialized, intelligent agents. It's built with [ADK](https://google.github.io/adk-docs/) and various Google Cloud tech.
-Read [our blog post for the project on Medium](https://medium.com/google-cloud/ai-fashion-house-adk-google-cloud-d12983cd3393) 
+Read [our blog post for the project on Medium](https://medium.com/google-cloud/ai-fashion-house-adk-google-cloud-d12983cd3393)
 for details on how we built the project.
+
+## Features
+
+| Workflow | Description |
+|----------|-------------|
+| **Start Design** | Full multi-agent pipeline: MET RAG → web search → prompt synthesis → Imagen/Gemini image → Veo video |
+| **Lace Visual Director** | Upload a lace fabric reference photo; Gemini analyzes proportions and generates 4 editorial garment images, then a cinematic video |
+
+Both workflows run over a **WebSocket** connection (`/api/ws`) for real-time, bidirectional agent events and artifact delivery.
 
 ## How It Works
 
@@ -15,24 +24,32 @@ The system relies on a multi-agent framework, where each agent handles a specifi
    Interprets user input to identify themes, fashion concepts, and stylistic cues.
 
 2. **Visual Reference Retrieval**
-   The `met_rag_agent` agent searches the Metropolitan Museum of Art's open-access archive (over 500,000 images) to retrieve relevant historical designn references.
+   The `met_rag_agent` searches the Metropolitan Museum of Art's open-access archive (over 500,000 images) to retrieve relevant historical design references.
 
    * **BigQuery RAG**: Performs semantic retrieval using Retrieval-Augmented Generation (RAG) with BigQuery.
    * **GenAI Embeddings**: Embeds captions using the `text-embedding-005` model for similarity comparison (image search).
    * **Gemini Multimodal Analysis**: Processes both images and text to extract stylistic and structural fashion details.
 
 3. **Internet Search Expansion**
-   The `search_agent` agent uses Google Search Grounding to retrieve contemporary fashion references from the web.
+   The `search_agent` uses Google Search Grounding to retrieve contemporary fashion references from the web.
 
 4. **Style Prompt Generation**
-   The `promp_writer_agent` & `fashion_design` agents organize visual data using a sequential pattern and combines it via an aggregator assistant to produce a detailed, fashion-specific prompt.
+   The `prompt_writer_agent` and `fashion_design_agent` organize visual data using a sequential pattern and combine it via an aggregator assistant to produce a detailed, fashion-specific prompt.
 
 5. **Artifact Creation and Orchestration**
-   The `marketing_agent` agent uses the style prompt to generate visual outputs:
+   The `marketing_agent` uses the style prompt to generate visual outputs:
 
-   * **Imagen 3** is used to produce high-quality fashion images.
+   * **Gemini / Imagen** produces high-quality fashion images (`gemini-2.5-flash-image` or `imagen-4.0-generate-001`).
    * **Veo 3** generates stylized runway videos.
    * **Gemini** writes social media posts.
+
+6. **Lace Visual Director** (`lace_visual_agent`)
+   A standalone workflow (also available in the UI) that:
+
+   * Uploads a lace fabric reference image to GCS
+   * Uses **Gemini 2.5 Flash** vision to analyze lace scale, density, and texture
+   * Generates **4 editorial garment images** via **Gemini 2.5 Flash Image**
+   * Generates a **cinematic runway video** via **Veo 3** from a selected garment image
 
 ## Target Audience
 
@@ -43,26 +60,76 @@ The system relies on a multi-agent framework, where each agent handles a specifi
 
 ## Technology Stack
 
-* Agent Development Kit [(ADK)](https://google.github.io/adk-docs/)
-* Google Cloud (Vertex AI(Agent Platform), BigQuery, Cloud Storage)
-* Gemini API and GenAI text/image embedding models
-* Imagen 3 and Veo 3 for advanced image and video synthesis
-* A modular, multi-agent orchestration system
+* [Agent Development Kit (ADK)](https://google.github.io/adk-docs/) — multi-agent orchestration
+* [Google Gen AI SDK](https://googleapis.github.io/python-genai/) (`google-genai`) — unified client for Gemini, Imagen, and Veo
+* **FastAPI + WebSocket** — real-time UI ↔ backend event channel
+* **Google Cloud** — Vertex AI, BigQuery, Cloud Storage
+* **React 19 + Vite + shadcn/ui + Tailwind CSS** — frontend with i18n (English / 中文)
 
-## Multi-Agent Architecture
+## Architecture
+
+### Multi-Agent Pipeline
 
 ![Multi-Agent Architecture](https://raw.githubusercontent.com/margaretmz/ai-fashion-house/main/images/agents-architecture.png)
 
-Each step of the workflow is managed by a dedicated agent:
+Each step of the **Start Design** workflow is managed by a dedicated agent:
 
 1. Input Analysis
-2. Visual Reference Retrieval (`met_rag` agent)
+2. Visual Reference Retrieval (`met_rag_agent`)
    * BigQuery-based semantic search
    * Embedding generation and filtering
    * Multimodal image analysis
-3. Web Search (`research_agent` agent)
-4. Prompt Generation (`fashion_design` agent and aggregator)
-5. Visual and Video Generation (`marketing_agent` agent using Imagen 3 and Veo 4)
+3. Web Search (`search_agent`)
+4. Prompt Generation (`fashion_design_agent` and aggregator)
+5. Visual and Video Generation (`marketing_agent` using Gemini/Imagen and Veo 3)
+
+### Real-Time Communication (WebSocket)
+
+The UI maintains a persistent WebSocket to `/api/ws`. This supports:
+
+* **Server → Client**: agent logs, function calls, text responses, artifacts (images/video as Base64), session state
+* **Client → Server**: `start_design`, `start_lace_visual`, `lace_visual_video`
+
+SSE is not used because the app needs **full-duplex** messaging on a single connection (prompts, image uploads, multi-step lace workflow).
+
+### Gen AI SDK Layer
+
+All generative model calls go through `src/ai_fashion_house/utils/genai_client.py`:
+
+| Helper | API |
+|--------|-----|
+| `generate_text()` | `models.generate_content` |
+| `generate_vision_from_gcs()` | multimodal `generate_content` |
+| `generate_image_from_prompt()` | `generate_content` (Gemini image models) or `generate_images` (Imagen) |
+| `generate_video_from_prompt()` | `models.generate_videos` |
+
+When `GOOGLE_GENAI_USE_VERTEXAI=1`, the client is initialized as:
+
+```python
+genai.Client(vertexai=True, project=..., location=...)
+```
+
+> **Important:** `gemini-2.5-flash-image` must use `generate_content`, not the legacy Vertex `:predict` endpoint. The project handles this automatically in `genai_client.py`.
+
+### Project Layout
+
+```
+src/ai_fashion_house/
+├── agents/
+│   ├── fashion_design_agent/
+│   ├── lace_visual_agent/      # Lace fabric → garment images → video
+│   ├── marketing_agent/        # Imagen/Gemini image + Veo video + copy
+│   ├── met_rag_agent/          # BigQuery RAG over MET collection
+│   └── search_agent/
+├── utils/
+│   ├── genai_client.py         # Google Gen AI SDK (single entry point)
+│   └── gcp_utils.py            # GCS upload/download helpers
+└── web/
+    ├── api.py                  # WebSocket + ADK runner
+    └── static/                 # Production UI build output
+
+ui/                             # React frontend (Vite dev server in development)
+```
 
 ## Installation
 
@@ -71,7 +138,7 @@ Each step of the workflow is managed by a dedicated agent:
 1. **Google Cloud SDK** ([gcloud CLI](https://cloud.google.com/sdk/docs/install)) for authentication.
 2. **Python 3.11.11+** (see `.python-version`).
 3. **Node.js 18+** (only needed for local frontend development).
-4. GCP access to **BigQuery**, **Vertex AI (Agent Platform)**, **Gemini**, **Imagen 4**, and **Veo 3**.
+4. GCP access to **BigQuery**, **Vertex AI**, **Gemini**, **Imagen 4**, and **Veo 3**.
 
 Authenticate and select your project:
 
@@ -136,6 +203,7 @@ BIGQUERY_CAPTIONING_MODEL=gemini-2.5-flash
 BIGQUERY_TABLE_ID=fashion_ai_met
 BIGQUERY_VECTOR_INDEX_ID=met_data_index
 
+# Image and video generation models
 VEO2_MODEL_ID=veo-3.0-generate-preview
 IMAGEN_MODEL_ID=gemini-2.5-flash-image
 
@@ -144,9 +212,17 @@ MEDIA_FILES_BUCKET_GCS_URI=gs://<your-bucket-name>
 
 Replace:
 
-* `GOOGLE_API_KEY` — from [Google AI Studio](https://aistudio.google.com/app/apikey)
+* `GOOGLE_API_KEY` — from [Google AI Studio](https://aistudio.google.com/app/apikey) (used when `GOOGLE_GENAI_USE_VERTEXAI` is not set)
 * `GOOGLE_CLOUD_PROJECT` — your GCP project ID (must match `gcloud init`)
 * `MEDIA_FILES_BUCKET_GCS_URI` — the GCS bucket created above
+
+**Image model options for `IMAGEN_MODEL_ID`:**
+
+| Value | API used |
+|-------|----------|
+| `gemini-2.5-flash-image` | `generate_content` with `response_modalities=["IMAGE"]` (default) |
+| `imagen-4.0-generate-001` | `generate_images` (Imagen predict path) |
+| `imagen-4.0-fast-generate-001` | `generate_images` (faster variant) |
 
 > **Note:** Use `gemini-2.5-flash` for `BIGQUERY_CAPTIONING_MODEL`. The older `gemini-2.0-flash` value is no longer supported by BigQuery remote models.
 
@@ -217,6 +293,12 @@ npm run dev
 
 Open [http://localhost:5173](http://localhost:5173).
 
+The UI uses **shadcn/ui** + Tailwind CSS with an editorial studio layout (sidebar navigation, warm stone palette). **Internationalization** is built in:
+
+- Default language follows the browser (`navigator.language`)
+- Users can switch **English / 中文** from the sidebar language menu
+- Preference is saved to `localStorage` (`ai-fashion-house-lang`)
+
 > The **Start Design** button stays disabled until the WebSocket connection to the backend is open. Make sure the backend is running on port 8080, then refresh the page.
 
 ### 3. Build frontend for production
@@ -232,6 +314,8 @@ Output is written to `src/ai_fashion_house/web/static/`. After building, `ai-fas
 
 > The UI is a [React.js](https://reactjs.org/) app using [Vite](https://vite.dev/).
 
+For GCP deployment (Cloud Run, WebSocket URL, session affinity), see [DEPLOY.md](DEPLOY.md).
+
 ---
 
 ## Troubleshooting
@@ -241,7 +325,8 @@ Output is written to `src/ai_fashion_house/web/static/`. After building, `ai-fas
 | `setup-rag` fails with `/projects//datasets` | `GOOGLE_CLOUD_PROJECT` is empty in `.env` | Set it to your GCP project ID |
 | `Cloud AI API is not enabled` | Vertex AI API not enabled | Run the `gcloud services enable` command above |
 | `Publisher model gemini-2.0-flash was not found` | Outdated Gemini model in agents or `.env` | Agents use `gemini-2.5-flash`; set `BIGQUERY_CAPTIONING_MODEL=gemini-2.5-flash` and restart the backend |
-| `Publisher model imagen-4.0-generate-preview-06-06 was not found` | Imagen 4 preview models discontinued | Set `IMAGEN_MODEL_ID=gemini-2.5-flash-image` (or `imagen-4.0-fast-generate-001`) and restart the backend |
+| `Gemini cannot be accessed through Vertex Predict/RawPredict API` | `gemini-2.5-flash-image` called via Imagen `predict` | Use `IMAGEN_MODEL_ID=gemini-2.5-flash-image` (handled by `genai_client.py`) or switch to `imagen-4.0-generate-001` |
+| `Publisher model imagen-4.0-generate-preview-06-06 was not found` | Imagen 4 preview models discontinued | Set `IMAGEN_MODEL_ID=gemini-2.5-flash-image` or `imagen-4.0-generate-001` and restart the backend |
 | `Using SOCKS proxy, but the 'socksio' package is not installed` | `all_proxy=socks5://...` without SOCKS support | Re-run `uv sync` (includes `httpx[socks]`) or `pip install httpx[socks]` |
 | **Start Design** button is greyed out | Backend not running or WebSocket failed | Start `ai-fashion-house start --reload`, confirm [http://localhost:8080](http://localhost:8080) returns 200, refresh the frontend |
 | `[Errno 48] Address already in use` | Port 8080 occupied by a crashed process | `lsof -ti :8080 \| xargs kill -9`, then restart the backend |

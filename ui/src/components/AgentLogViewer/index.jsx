@@ -1,96 +1,63 @@
-import React from 'react';
-import {
-  Accordion,
-  AccordionSummary,
-  AccordionDetails,
-  Typography,
-  Chip,
-  Box,
-} from '@mui/material';
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
-import CodeIcon from '@mui/icons-material/Code';
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import ChatBubbleIcon from '@mui/icons-material/ChatBubble';
-import InfoIcon from '@mui/icons-material/Info';
-import HelpIcon from '@mui/icons-material/Help';
+import { useTranslation } from 'react-i18next';
+import { CheckCircle2, Code2, HelpCircle, Info, MessageSquare } from 'lucide-react';
 
-const EVENT_DETAILS = {
-  function_call: {
-    color: 'info',
-    icon: <CodeIcon fontSize="small" />,
-  },
-  function_response: {
-    color: 'success',
-    icon: <CheckCircleIcon fontSize="small" />,
-  },
-  text_response: {
-    color: 'primary',
-    icon: <ChatBubbleIcon fontSize="small" />,
-  },
-  log: {
-    color: 'default',
-    icon: <InfoIcon fontSize="small" />,
-  },
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
+import { Badge } from '@/components/ui/badge';
+
+const EVENT_META = {
+  function_call: { variant: 'info', icon: Code2 },
+  function_response: { variant: 'success', icon: CheckCircle2 },
+  text_response: { variant: 'default', icon: MessageSquare },
+  log: { variant: 'secondary', icon: Info },
 };
 
 export default function AgentLogViewer({ logs }) {
-  const renderLogMessage = (log, index) => {
-    const { event, data } = log;
-    const eventDetail = EVENT_DETAILS[event] || {
-      color: 'secondary',
-      icon: <HelpIcon fontSize="small" />,
-    };
-
-    let summaryText = '';
-    let detailContent = '';
-
-    if (event === 'function_call') {
-      summaryText = `🔧 Calling: ${data.function_name}`;
-      detailContent = JSON.stringify(data.arguments, null, 2);
-    } else if (event === 'function_response') {
-      summaryText = `✅ Response from: ${data.function_name}`;
-      detailContent = JSON.stringify(data.response, null, 2);
-    } else if (event === 'text_response') {
-      summaryText = `💬 ${data.author} says: ${data.text}`;
-      detailContent = data.text;
-    } else if (event === 'log') {
-      summaryText = `📘 Log: ${data}`;
-      detailContent = data;
-    } else {
-      summaryText = `🔍 Event: ${event}`;
-      detailContent = JSON.stringify(data, null, 2);
-    }
-
-    return (
-      <Accordion key={index} sx={{ mb: 1 }}>
-        <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-          <Box display="flex" alignItems="center" gap={1}>
-            {eventDetail.icon}
-            <Chip label={event} color={eventDetail.color} size="small" />
-            <Typography variant="body2" sx={{ fontWeight: 500 }}>
-              {summaryText}
-            </Typography>
-          </Box>
-        </AccordionSummary>
-        <AccordionDetails>
-          <Typography
-            variant="body2"
-            sx={{
-              whiteSpace: 'pre-wrap',
-              fontFamily: 'monospace',
-              color: 'text.secondary',
-            }}
-          >
-            {detailContent}
-          </Typography>
-        </AccordionDetails>
-      </Accordion>
-    );
-  };
+  const { t } = useTranslation();
 
   return (
-    <Box>
-      {logs.map((log, index) => renderLogMessage(log, index))}
-    </Box>
+    <Accordion type="multiple" className="w-full">
+      {logs.map((log, index) => {
+        const { event, data } = log;
+        const meta = EVENT_META[event] || { variant: 'outline', icon: HelpCircle };
+        const Icon = meta.icon;
+
+        let summaryText = '';
+        let detailContent = '';
+
+        if (event === 'function_call') {
+          summaryText = t('logs.calling', { name: data.function_name });
+          detailContent = JSON.stringify(data.arguments, null, 2);
+        } else if (event === 'function_response') {
+          summaryText = t('logs.responseFrom', { name: data.function_name });
+          detailContent = JSON.stringify(data.response, null, 2);
+        } else if (event === 'text_response') {
+          summaryText = t('logs.says', { author: data.author, text: data.text });
+          detailContent = data.text;
+        } else if (event === 'log') {
+          summaryText = t('logs.log', { text: data });
+          detailContent = String(data);
+        } else {
+          summaryText = t('logs.event', { name: event });
+          detailContent = JSON.stringify(data, null, 2);
+        }
+
+        return (
+          <AccordionItem key={index} value={`log-${index}`}>
+            <AccordionTrigger className="hover:no-underline">
+              <div className="flex flex-wrap items-center gap-2 text-left">
+                <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
+                <Badge variant={meta.variant}>{event}</Badge>
+                <span className="text-sm font-medium">{summaryText}</span>
+              </div>
+            </AccordionTrigger>
+            <AccordionContent>
+              <pre className="overflow-x-auto rounded-md bg-muted/50 p-3 text-xs text-muted-foreground whitespace-pre-wrap font-mono">
+                {detailContent}
+              </pre>
+            </AccordionContent>
+          </AccordionItem>
+        );
+      })}
+    </Accordion>
   );
 }

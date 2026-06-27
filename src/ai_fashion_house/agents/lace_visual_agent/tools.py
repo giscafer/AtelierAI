@@ -1,11 +1,9 @@
 import logging
 import os
-import time
 from io import BytesIO
 from pathlib import Path
 from typing import Optional
 
-from google.genai import types
 from google.genai.errors import ClientError
 from PIL import Image
 
@@ -14,17 +12,19 @@ from ai_fashion_house.agents.lace_visual_agent.prompts import (
     get_garment_image_prompt,
     get_scene_video_prompt,
 )
+from ai_fashion_house.utils.genai_client import (
+    generate_image_from_prompt,
+    generate_video_from_prompt,
+    generate_vision_from_gcs,
+)
 from ai_fashion_house.utils.gcp_utils import (
     download_media_file_from_gcs,
-    get_authenticated_genai_client,
     parse_gcs_uri,
     resolve_gcs_output_uri,
     upload_media_file_to_gcs,
 )
 
 logger = logging.getLogger(__name__)
-
-genai_client = get_authenticated_genai_client()
 
 
 def upload_reference_image(image_bytes: bytes, mime_type: str, session_id: str) -> str:
@@ -43,15 +43,10 @@ def upload_reference_image(image_bytes: bytes, mime_type: str, session_id: str) 
 
 def analyze_lace_fabric(image_gcs_uri: str) -> str:
     """Use Gemini vision to analyze lace fabric proportions and characteristics."""
-    mime_type = "image/png" if image_gcs_uri.endswith(".png") else "image/jpeg"
-    response = genai_client.models.generate_content(
-        model="gemini-2.5-flash",
-        contents=[
-            types.Part.from_uri(file_uri=image_gcs_uri, mime_type=mime_type),
-            types.Part.from_text(text=get_fabric_analysis_prompt()),
-        ],
+    return generate_vision_from_gcs(
+        image_gcs_uri,
+        get_fabric_analysis_prompt(),
     )
-    return response.text or ""
 
 
 async def generate_garment_images(
@@ -70,25 +65,18 @@ async def generate_garment_images(
 
     for i in range(1, 5):
         prompt = get_garment_image_prompt(fabric_analysis, i)
-        response = genai_client.models.generate_images(
-            model=os.getenv("IMAGEN_MODEL_ID", "gemini-2.5-flash-image"),
+        generated = generate_image_from_prompt(
             prompt=prompt,
-            config=types.GenerateImagesConfig(
-                aspect_ratio="3:4",
-                number_of_images=1,
-                output_gcs_uri=bucket_uri,
-            ),
+            aspect_ratio="3:4",
+            output_gcs_uri=bucket_uri,
+            gcs_blob_path=f"lace_visual/{session_id}/garment_image_{i}.png",
         )
-        if not response.generated_images:
-            raise RuntimeError(f"No image generated for variation {i}.")
-
-        image = response.generated_images[0].image
-        gcs_uri = image.gcs_uri
+        gcs_uri = generated["gcs_uri"]
         if not gcs_uri:
             raise ValueError(f"Missing GCS URI for garment image {i}.")
 
-        bucket_name, blob_path = parse_gcs_uri(gcs_uri)
-        image_bytes, image_mime = download_media_file_from_gcs(bucket_name, blob_path)
+        image_bytes = generated["bytes"]
+        image_mime = generated["mime_type"]
 
         filename = f"garment_image_{i}.png"
         local_path = output_folder / filename
@@ -105,39 +93,12 @@ async def generate_garment_images(
     return results
 
 
-def _try_generate_video(prompt: str, gcs_image_uri: Optional[str] = None) -> types.Video:
-    bucket_uri = os.getenv("MEDIA_FILES_BUCKET_GCS_URI")
-    if not bucket_uri:
-        raise ValueError("MEDIA_FILES_BUCKET_GCS_URI environment variable is not set.")
-
-    image_input = None
-    if gcs_image_uri:
-        image_input = types.Image(gcs_uri=gcs_image_uri, mime_type="image/png")
-
-    operation = genai_client.models.generate_videos(
-        model=os.getenv("VEO2_MODEL_ID", "veo-3.0-generate-preview"),
-        prompt=prompt,
-        image=image_input,
-        config=types.GenerateVideosConfig(
-            number_of_videos=1,
-            person_generation="allow_adult",
-            aspect_ratio="16:9",
-            duration_seconds=8,
-            output_gcs_uri=bucket_uri,
-        ),
+def _try_generate_video(prompt: str, gcs_image_uri: Optional[str] = None):
+    return generate_video_from_prompt(
+        prompt,
+        gcs_image_uri=gcs_image_uri,
+        image_mime_type="image/png",
     )
-
-    while not operation.done:
-        time.sleep(20)
-        operation = genai_client.operations.get(operation)
-        if operation.error:
-            raise ClientError(f"Video generation failed: {operation.error}")
-
-    response = operation.response
-    if not response or not response.generated_videos:
-        raise RuntimeError("No videos were generated.")
-
-    return response.generated_videos[0].video
 
 
 async def generate_scene_video(image_gcs_uri: str, scene_description: str) -> dict:

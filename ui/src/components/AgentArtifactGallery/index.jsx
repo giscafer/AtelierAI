@@ -1,28 +1,25 @@
-import React, { useState, useMemo } from 'react';
-import {
-  Accordion,
-  AccordionSummary,
-  AccordionDetails,
-  Typography,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  Button,
-  Table,
-  TableHead,
-  TableRow,
-  TableCell,
-  TableBody,
-  Box,
-  Stack,
-  CardMedia
-} from '@mui/material';
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
-import ImageIcon from '@mui/icons-material/Image';
-import VideoLibraryIcon from '@mui/icons-material/VideoLibrary';
-import TableChartIcon from '@mui/icons-material/TableChart';
+import { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { FileSpreadsheet, Film, ImageIcon } from 'lucide-react';
 import Papa from 'papaparse';
+
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
+import { Button } from '@/components/ui/button';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 
 const columnsToShow = [
   'object_id',
@@ -30,10 +27,11 @@ const columnsToShow = [
   'object_begin_date',
   'object_end_date',
   'distance',
-  "gcs_url"
+  'gcs_url',
 ];
 
 export default function AgentArtifactGallery({ artifacts }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [selectedItem, setSelectedItem] = useState(null);
 
@@ -44,21 +42,11 @@ export default function AgentArtifactGallery({ artifacts }) {
     return item.url;
   };
 
-  const handleOpen = (item) => {
-    setSelectedItem(item);
-    setOpen(true);
-  };
-
-  const handleClose = () => {
-    setOpen(false);
-    setSelectedItem(null);
-  };
-
   const getIcon = (mimeType) => {
     if (!mimeType) return null;
-    if (mimeType.startsWith('image/')) return <ImageIcon fontSize="small" />;
-    if (mimeType.startsWith('video/')) return <VideoLibraryIcon fontSize="small" />;
-    if (mimeType === 'text/csv') return <TableChartIcon fontSize="small" />;
+    if (mimeType.startsWith('image/')) return <ImageIcon className="h-4 w-4" />;
+    if (mimeType.startsWith('video/')) return <Film className="h-4 w-4" />;
+    if (mimeType === 'text/csv') return <FileSpreadsheet className="h-4 w-4" />;
     return null;
   };
 
@@ -66,161 +54,120 @@ export default function AgentArtifactGallery({ artifacts }) {
     if (selectedItem?.mime_type === 'text/csv' && selectedItem.content) {
       try {
         const csvString = atob(selectedItem.content);
-        const result = Papa.parse(csvString, {
-          header: true,
-          skipEmptyLines: true,
-        });
-        return result.data;
-      } catch (err) {
-        console.error('Error parsing CSV with PapaParse:', err);
+        return Papa.parse(csvString, { header: true, skipEmptyLines: true }).data;
+      } catch {
         return null;
       }
     }
     return null;
   }, [selectedItem]);
 
-  // Group artifacts by section_name
   const groupedArtifacts = useMemo(() => {
     const groups = {};
     artifacts?.forEach((item) => {
-      const section = item.section_name || 'Other';
+      const section = item.section_name || t('logs.other');
       if (!groups[section]) groups[section] = [];
       groups[section].push(item);
     });
     return groups;
-  }, [artifacts]);
+  }, [artifacts, t]);
 
-  if (!artifacts || artifacts.length === 0) {
-    return (
-      <Typography variant="body1" color="text.secondary">
-        No artifacts available yet.
-      </Typography>
-    );
+  if (!artifacts?.length) {
+    return <p className="text-sm text-muted-foreground">{t('common.noArtifacts')}</p>;
   }
 
   return (
     <>
-      <Stack spacing={2}>
-        {Object.entries(groupedArtifacts).map(([sectionName, sectionArtifacts], idx) => (
-          <Accordion key={idx} defaultExpanded>
-            <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-              <Typography variant="h6">{sectionName}</Typography>
-            </AccordionSummary>
-            <AccordionDetails>
-              <Stack spacing={2}>
+      <Accordion type="multiple" defaultValue={Object.keys(groupedArtifacts)} className="w-full">
+        {Object.entries(groupedArtifacts).map(([sectionName, sectionArtifacts]) => (
+          <AccordionItem key={sectionName} value={sectionName}>
+            <AccordionTrigger className="font-serif text-lg">{sectionName}</AccordionTrigger>
+            <AccordionContent>
+              <div className="grid gap-4 sm:grid-cols-2">
                 {sectionArtifacts.map((item, i) => (
-                  <Box key={i}>
+                  <div key={i} className="overflow-hidden rounded-lg border bg-background">
                     {item.mime_type?.startsWith('image/') && (
-                      <CardMedia
-                        component="img"
-                        image={getMediaSource(item)}
-                        alt={item.caption || 'Image'}
-                        onClick={() => handleOpen(item)}
-                        sx={{ cursor: 'pointer', width: '100%', objectFit: 'contain' }}
-                      />
+                      <button type="button" onClick={() => { setSelectedItem(item); setOpen(true); }} className="block w-full">
+                        <img
+                          src={getMediaSource(item)}
+                          alt={item.caption || 'Image'}
+                          className="aspect-video w-full object-cover transition-opacity hover:opacity-90"
+                        />
+                      </button>
                     )}
                     {item.mime_type?.startsWith('video/') && (
-                      <Box
-                        onClick={() => handleOpen(item)}
-                        sx={{ cursor: 'pointer', width: '100%' }}
-                      >
-                        <video
-                          src={getMediaSource(item)}
-                          controls={false}
-                          style={{
-                            width: '100%',
-                            objectFit: 'contain',
-                            pointerEvents: 'none',
-                          }}
-                        />
-                      </Box>
+                      <button type="button" onClick={() => { setSelectedItem(item); setOpen(true); }} className="block w-full">
+                        <video src={getMediaSource(item)} className="aspect-video w-full object-cover" />
+                      </button>
                     )}
                     {item.mime_type === 'text/csv' && (
-                      <Box>
-                        <Typography variant="body2" fontWeight="bold">
-                          {item.filename}
-                        </Typography>
-                        <Button
-                          variant="outlined"
-                          size="small"
-                          onClick={() => handleOpen(item)}
-                          sx={{ mt: 1 }}
-                        >
-                          View CSV
+                      <div className="p-4">
+                        <p className="text-sm font-medium">{item.filename}</p>
+                        <Button variant="outline" size="sm" className="mt-2" onClick={() => { setSelectedItem(item); setOpen(true); }}>
+                          {t('common.viewCsv')}
                         </Button>
-                      </Box>
+                      </div>
                     )}
-                    <Box display="flex" alignItems="center" gap={1} mt={1}>
+                    <div className="flex items-center gap-2 border-t px-3 py-2 text-xs text-muted-foreground">
                       {getIcon(item.mime_type)}
-                      <Typography variant="caption" color="text.secondary">
-                        {item.caption || item.filename}
-                      </Typography>
-                    </Box>
-                  </Box>
+                      <span>{item.caption || item.filename}</span>
+                    </div>
+                  </div>
                 ))}
-
-              </Stack>
-            </AccordionDetails>
-          </Accordion>
+              </div>
+            </AccordionContent>
+          </AccordionItem>
         ))}
-      </Stack>
+      </Accordion>
 
-      <Dialog open={open} onClose={handleClose} maxWidth="lg" fullWidth>
-        <DialogTitle>{selectedItem?.filename || 'Preview'}</DialogTitle>
-        <DialogContent dividers>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{selectedItem?.filename || 'Preview'}</DialogTitle>
+          </DialogHeader>
+
           {selectedItem?.mime_type?.startsWith('image/') && (
             <img
               src={getMediaSource(selectedItem)}
               alt={selectedItem.caption || 'Preview'}
-              style={{ width: '100%', maxHeight: '70vh', objectFit: 'contain' }}
+              className="max-h-[60vh] w-full object-contain"
             />
           )}
           {selectedItem?.mime_type?.startsWith('video/') && (
-            <video
-              src={getMediaSource(selectedItem)}
-              controls
-              style={{ width: '100%', maxHeight: '70vh' }}
-            />
+            <video src={getMediaSource(selectedItem)} controls className="max-h-[60vh] w-full" />
           )}
           {selectedItem?.mime_type === 'text/csv' && parsedCsv && (
-            <Table size="small">
-              <TableHead>
+            <Table>
+              <TableHeader>
                 <TableRow>
-                  {columnsToShow.map((col, idx) => (
-                    <TableCell key={idx}>{col}</TableCell>
+                  {columnsToShow.map((col) => (
+                    <TableHead key={col}>{col}</TableHead>
                   ))}
                 </TableRow>
-              </TableHead>
+              </TableHeader>
               <TableBody>
                 {parsedCsv.map((row, rowIdx) => (
                   <TableRow key={rowIdx}>
-                    {columnsToShow.map((col, colIdx) => (
-                      <TableCell key={colIdx}>
-                        {row[col] !== undefined ? row[col] : ''}
-                      </TableCell>
+                    {columnsToShow.map((col) => (
+                      <TableCell key={col}>{row[col] ?? ''}</TableCell>
                     ))}
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
           )}
+
+          <DialogFooter>
+            {selectedItem && (
+              <a href={getMediaSource(selectedItem)} download={selectedItem.filename || 'download'}>
+                <Button>{t('common.download')}</Button>
+              </a>
+            )}
+            <Button variant="outline" onClick={() => setOpen(false)}>
+              {t('common.close')}
+            </Button>
+          </DialogFooter>
         </DialogContent>
-        <DialogActions>
-          {selectedItem && (
-            <a
-              href={getMediaSource(selectedItem)}
-              download={selectedItem.filename || 'download'}
-              style={{ textDecoration: 'none' }}
-            >
-              <Button variant="contained" color="primary">
-                Download
-              </Button>
-            </a>
-          )}
-          <Button onClick={handleClose} color="secondary">
-            Close
-          </Button>
-        </DialogActions>
       </Dialog>
     </>
   );
