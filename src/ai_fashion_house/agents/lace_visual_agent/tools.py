@@ -49,11 +49,14 @@ def analyze_lace_fabric(image_gcs_uri: str) -> str:
     )
 
 
+GARMENT_IMAGE_COUNT = 2
+
+
 async def generate_garment_images(
     fabric_analysis: str,
     session_id: str,
 ) -> list[dict[str, str]]:
-    """Generate 4 editorial garment images based on fabric analysis."""
+    """Generate editorial garment images based on fabric analysis."""
     bucket_uri = os.getenv("MEDIA_FILES_BUCKET_GCS_URI")
     output_folder = Path(os.getenv("OUTPUT_FOLDER", "outputs"))
     output_folder.mkdir(parents=True, exist_ok=True)
@@ -63,7 +66,7 @@ async def generate_garment_images(
 
     results: list[dict[str, str]] = []
 
-    for i in range(1, 5):
+    for i in range(1, GARMENT_IMAGE_COUNT + 1):
         prompt = get_garment_image_prompt(fabric_analysis, i)
         generated = generate_image_from_prompt(
             prompt=prompt,

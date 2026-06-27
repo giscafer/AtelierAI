@@ -28,7 +28,7 @@ def get_session(session_id: str) -> LaceVisualSession | None:
 
 
 async def run_garment_generation(image_b64: str, mime_type: str, session_id: str) -> dict:
-    """Upload reference, analyze fabric, and generate 4 garment images."""
+    """Upload reference, analyze fabric, and generate garment images."""
     image_bytes = base64.b64decode(image_b64)
     reference_uri = upload_reference_image(image_bytes, mime_type, session_id)
     logger.info("Uploaded reference image to %s", reference_uri)

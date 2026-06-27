@@ -28,28 +28,69 @@ logger = logging.getLogger(__name__)
 DEFAULT_TEXT_MODEL = "gemini-2.5-flash"
 DEFAULT_IMAGE_MODEL = "gemini-2.5-flash-image"
 DEFAULT_VIDEO_MODEL = "veo-3.0-generate-preview"
+_API_KEY_CLIENT_KEY = "__api_key__"
 
 
 def use_vertexai() -> bool:
     return os.getenv("GOOGLE_GENAI_USE_VERTEXAI", "").strip().lower() == "1"
 
 
+def _resolve_vertex_project() -> str:
+    project_id = os.getenv("GOOGLE_CLOUD_PROJECT")
+    if not project_id:
+        raise EnvironmentError("GOOGLE_CLOUD_PROJECT must be set for Vertex AI usage.")
+    return project_id
+
+
+def resolve_vertex_location(*, purpose: str = "default") -> str:
+    """Return Vertex region. Image generation may use a dedicated override."""
+    if purpose == "image":
+        location = os.getenv("GOOGLE_CLOUD_IMAGE_LOCATION") or os.getenv("GOOGLE_CLOUD_LOCATION")
+    else:
+        location = os.getenv("GOOGLE_CLOUD_LOCATION")
+    if not location:
+        raise EnvironmentError(
+            "GOOGLE_CLOUD_LOCATION must be set for Vertex AI usage."
+        )
+    return location
+
+
+@lru_cache(maxsize=8)
+def _get_genai_client_cached(location_key: str) -> genai.Client:
+    """Cached Gen AI client keyed by Vertex region or API-key mode."""
+    if location_key == _API_KEY_CLIENT_KEY:
+        api_key = os.getenv("GOOGLE_API_KEY")
+        if not api_key:
+            raise EnvironmentError("GOOGLE_API_KEY must be set when not using Vertex AI.")
+        return genai.Client(api_key=api_key)
+
+    project_id = _resolve_vertex_project()
+    logger.info("Initializing Gen AI client for Vertex location: %s", location_key)
+    return genai.Client(vertexai=True, project=project_id, location=location_key)
+
+
 @lru_cache(maxsize=1)
 def get_genai_client() -> genai.Client:
-    """Return a cached Google Gen AI SDK client (Vertex AI or Gemini API)."""
+    """Default client — text, vision, video, ADK-adjacent calls."""
     if use_vertexai():
-        project_id = os.getenv("GOOGLE_CLOUD_PROJECT")
-        location = os.getenv("GOOGLE_CLOUD_LOCATION")
-        if not project_id or not location:
-            raise EnvironmentError(
-                "GOOGLE_CLOUD_PROJECT and GOOGLE_CLOUD_LOCATION must be set for Vertex AI usage."
-            )
-        return genai.Client(vertexai=True, project=project_id, location=location)
+        return _get_genai_client_cached(resolve_vertex_location(purpose="default"))
+    return _get_genai_client_cached(_API_KEY_CLIENT_KEY)
 
-    api_key = os.getenv("GOOGLE_API_KEY")
-    if not api_key:
-        raise EnvironmentError("GOOGLE_API_KEY must be set when not using Vertex AI.")
-    return genai.Client(api_key=api_key)
+
+@lru_cache(maxsize=1)
+def get_image_genai_client() -> genai.Client:
+    """Image-generation client — may target a different Vertex region to avoid 429."""
+    if use_vertexai():
+        location = resolve_vertex_location(purpose="image")
+        default_location = resolve_vertex_location(purpose="default")
+        if location != default_location:
+            logger.info(
+                "Image generation uses dedicated location %s (default: %s)",
+                location,
+                default_location,
+            )
+        return _get_genai_client_cached(location)
+    return _get_genai_client_cached(_API_KEY_CLIENT_KEY)
 
 
 def get_authenticated_genai_client() -> genai.Client:
@@ -101,6 +142,47 @@ def is_gemini_native_image_model(model_id: str) -> bool:
     return normalized.startswith("gemini") and "image" in normalized
 
 
+def _image_gen_max_retries() -> int:
+    return max(1, int(os.getenv("IMAGE_GEN_MAX_RETRIES", "3")))
+
+
+def _image_gen_retry_delay_sec() -> float:
+    return max(0.0, float(os.getenv("IMAGE_GEN_RETRY_DELAY_SEC", "5")))
+
+
+def _generate_gemini_image_content(
+    client: genai.Client,
+    *,
+    model: str,
+    contents: str,
+) -> typing.Any:
+    """Call generate_content for Gemini image models with 429 backoff."""
+    max_retries = _image_gen_max_retries()
+    base_delay = _image_gen_retry_delay_sec()
+
+    for attempt in range(1, max_retries + 1):
+        try:
+            return client.models.generate_content(
+                model=model,
+                contents=contents,
+                config=types.GenerateContentConfig(response_modalities=["IMAGE"]),
+            )
+        except ClientError as exc:
+            is_rate_limited = exc.code == 429
+            if not is_rate_limited or attempt >= max_retries:
+                raise
+            delay = base_delay * attempt
+            logger.warning(
+                "Image generation rate limited (429), retry %s/%s in %.1fs",
+                attempt,
+                max_retries,
+                delay,
+            )
+            time.sleep(delay)
+
+    raise RuntimeError("Image generation failed after retries.")
+
+
 def generate_image_from_prompt(
     *,
     prompt: str,
@@ -112,17 +194,17 @@ def generate_image_from_prompt(
 ) -> dict[str, typing.Any]:
     """Generate one image via Gemini generate_content or Imagen generate_images."""
     resolved_model = model or os.getenv("IMAGEN_MODEL_ID", DEFAULT_IMAGE_MODEL)
-    genai = client or get_genai_client()
+    genai = client or get_image_genai_client()
 
     if is_gemini_native_image_model(resolved_model):
         effective_prompt = prompt
         if aspect_ratio:
             effective_prompt = f"{prompt}\n\nImage aspect ratio: {aspect_ratio}."
 
-        response = genai.models.generate_content(
+        response = _generate_gemini_image_content(
+            genai,
             model=resolved_model,
             contents=effective_prompt,
-            config=types.GenerateContentConfig(response_modalities=["IMAGE"]),
         )
 
         image_bytes: bytes | None = None

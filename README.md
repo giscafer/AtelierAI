@@ -12,7 +12,7 @@ for details on how we built the project.
 | Workflow | Description |
 |----------|-------------|
 | **Start Design** | Full multi-agent pipeline: MET RAG → web search → prompt synthesis → Imagen/Gemini image → Veo video |
-| **Lace Visual Director** | Upload a lace fabric reference photo; Gemini analyzes proportions and generates 4 editorial garment images, then a cinematic video |
+| **Lace Visual Director** | Upload a lace fabric reference photo; Gemini analyzes proportions and generates 2 editorial garment images, then a cinematic video |
 
 Both workflows run over a **WebSocket** connection (`/api/ws`) for real-time, bidirectional agent events and artifact delivery.
 
@@ -48,7 +48,7 @@ The system relies on a multi-agent framework, where each agent handles a specifi
 
    * Uploads a lace fabric reference image to GCS
    * Uses **Gemini 2.5 Flash** vision to analyze lace scale, density, and texture
-   * Generates **4 editorial garment images** via **Gemini 2.5 Flash Image**
+   * Generates **2 editorial garment images** via **Gemini 2.5 Flash Image**
    * Generates a **cinematic runway video** via **Veo 3** from a selected garment image
 
 ## Target Audience
@@ -96,18 +96,24 @@ SSE is not used because the app needs **full-duplex** messaging on a single conn
 
 All generative model calls go through `src/ai_fashion_house/utils/genai_client.py`:
 
-| Helper | API |
-|--------|-----|
-| `generate_text()` | `models.generate_content` |
-| `generate_vision_from_gcs()` | multimodal `generate_content` |
-| `generate_image_from_prompt()` | `generate_content` (Gemini image models) or `generate_images` (Imagen) |
-| `generate_video_from_prompt()` | `models.generate_videos` |
+| Helper | API | Client |
+|--------|-----|--------|
+| `generate_text()` | `models.generate_content` | default |
+| `generate_vision_from_gcs()` | multimodal `generate_content` | default |
+| `generate_image_from_prompt()` | `generate_content` (Gemini image) or `generate_images` (Imagen) | **image** (`GOOGLE_CLOUD_IMAGE_LOCATION`) |
+| `generate_video_from_prompt()` | `models.generate_videos` | default |
 
 When `GOOGLE_GENAI_USE_VERTEXAI=1`, the client is initialized as:
 
 ```python
-genai.Client(vertexai=True, project=..., location=...)
+# Default (text, vision, video)
+genai.Client(vertexai=True, project=..., location=GOOGLE_CLOUD_LOCATION)
+
+# Image generation only (when GOOGLE_CLOUD_IMAGE_LOCATION is set)
+genai.Client(vertexai=True, project=..., location=GOOGLE_CLOUD_IMAGE_LOCATION)
 ```
+
+BigQuery RAG, embeddings, and other GCP resources continue to use `GOOGLE_CLOUD_LOCATION` / `BIGQUERY_REGION` — only `generate_image_from_prompt()` routes through the image client.
 
 > **Important:** `gemini-2.5-flash-image` must use `generate_content`, not the legacy Vertex `:predict` endpoint. The project handles this automatically in `genai_client.py`.
 
@@ -189,6 +195,8 @@ GOOGLE_GENAI_USE_VERTEXAI=1
 GOOGLE_API_KEY=<your_google_api_key>
 GOOGLE_CLOUD_PROJECT=<your_google_cloud_project_id>
 GOOGLE_CLOUD_LOCATION=us-central1
+# Optional: dedicated Vertex region for image generation (avoids 429 in busy regions)
+GOOGLE_CLOUD_IMAGE_LOCATION=us-east4
 
 # RAG settings
 BIGQUERY_DATASET_ID=met_data
@@ -326,6 +334,7 @@ For GCP deployment (Cloud Run, WebSocket URL, session affinity), see [DEPLOY.md]
 | `Cloud AI API is not enabled` | Vertex AI API not enabled | Run the `gcloud services enable` command above |
 | `Publisher model gemini-2.0-flash was not found` | Outdated Gemini model in agents or `.env` | Agents use `gemini-2.5-flash`; set `BIGQUERY_CAPTIONING_MODEL=gemini-2.5-flash` and restart the backend |
 | `Gemini cannot be accessed through Vertex Predict/RawPredict API` | `gemini-2.5-flash-image` called via Imagen `predict` | Use `IMAGEN_MODEL_ID=gemini-2.5-flash-image` (handled by `genai_client.py`) or switch to `imagen-4.0-generate-001` |
+| `429 RESOURCE_EXHAUSTED` on image generation | Region quota saturated (common in `us-central1`) | Set `GOOGLE_CLOUD_IMAGE_LOCATION=us-east4` (or another [supported region](https://cloud.google.com/vertex-ai/generative-ai/docs/learn/locations)); optional `IMAGE_GEN_MAX_RETRIES=3` |
 | `Publisher model imagen-4.0-generate-preview-06-06 was not found` | Imagen 4 preview models discontinued | Set `IMAGEN_MODEL_ID=gemini-2.5-flash-image` or `imagen-4.0-generate-001` and restart the backend |
 | `Using SOCKS proxy, but the 'socksio' package is not installed` | `all_proxy=socks5://...` without SOCKS support | Re-run `uv sync` (includes `httpx[socks]`) or `pip install httpx[socks]` |
 | **Start Design** button is greyed out | Backend not running or WebSocket failed | Start `ai-fashion-house start --reload`, confirm [http://localhost:8080](http://localhost:8080) returns 200, refresh the frontend |
