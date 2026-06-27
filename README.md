@@ -328,65 +328,62 @@ Output is written to `src/ai_fashion_house/web/static/`. After building, `ai-fas
 
 **First-time setup** (project, APIs, GCS bucket, Service Account, RAG, Dockerfile): see the full guide in [DEPLOY.md](DEPLOY.md).
 
-After the initial deployment, use the steps below to **rebuild and redeploy** when you change application code.
+After the initial deployment, use the deploy script to **rebuild and redeploy** when you change application code. It reads all runtime config from your project root `.env` — no manual `export` needed.
 
-### Environment variables
-
-Set these once per shell session (adjust values for your project):
+### Quick redeploy
 
 ```bash
-export PROJECT_ID=<your-project-id>
-export REGION=us-central1
-export BUCKET_NAME=<your-bucket-name>
-export SA=ai-fashion-house-sa@${PROJECT_ID}.iam.gserviceaccount.com
-export IMAGE=${REGION}-docker.pkg.dev/${PROJECT_ID}/cloud-run-source-deploy/ai-fashion-house:latest
+./scripts/deploy-gcp.sh
 ```
 
-### Rebuild and redeploy
+This will:
 
-The production image is built with Cloud Build (Docker multi-stage: React UI + Python backend). Run from the **project root**:
+1. Build and push the Docker image via Cloud Build
+2. Deploy to Cloud Run with env vars from `.env`
+3. Run a health check against `/api/`
+
+Other modes:
 
 ```bash
-# 1. Build and push image
-gcloud builds submit --region=$REGION --tag $IMAGE --project=$PROJECT_ID .
-
-# 2. Deploy to Cloud Run
-gcloud run deploy ai-fashion-house \
-  --image $IMAGE \
-  --region $REGION \
-  --service-account $SA \
-  --allow-unauthenticated \
-  --timeout 3600 \
-  --memory 2Gi \
-  --cpu 2 \
-  --min-instances 0 \
-  --max-instances 3 \
-  --session-affinity \
-  --set-env-vars "\
-GOOGLE_GENAI_USE_VERTEXAI=1,\
-GOOGLE_CLOUD_PROJECT=$PROJECT_ID,\
-GOOGLE_CLOUD_LOCATION=$REGION,\
-GOOGLE_CLOUD_IMAGE_LOCATION=global,\
-BIGQUERY_DATASET_ID=met_data,\
-BIGQUERY_CONNECTION_ID=met_data_conn,\
-BIGQUERY_REGION=US,\
-BIGQUERY_EMBEDDINGS_MODEL_ID=embeddings_model,\
-BIGQUERY_EMBEDDINGS_MODEL=text-embedding-005,\
-BIGQUERY_CAPTIONING_MODEL_ID=gemini_model,\
-BIGQUERY_CAPTIONING_MODEL=gemini-2.5-flash,\
-BIGQUERY_TABLE_ID=fashion_ai_met,\
-BIGQUERY_VECTOR_INDEX_ID=met_data_index,\
-VEO2_MODEL_ID=veo-3.1-fast-generate-001,\
-IMAGEN_MODEL_ID=gemini-2.5-flash-image,\
-MEDIA_FILES_BUCKET_GCS_URI=gs://$BUCKET_NAME" \
-  --project $PROJECT_ID
+./scripts/deploy-gcp.sh --build       # build image only
+./scripts/deploy-gcp.sh --deploy      # deploy existing image only
+./scripts/deploy-gcp.sh --verify      # health check only
+./scripts/deploy-gcp.sh --no-verify   # build + deploy, skip health check
+./scripts/deploy-gcp.sh --env-file /path/to/.env
 ```
+
+Required in `.env`:
+
+| Variable | Example |
+|----------|---------|
+| `GOOGLE_CLOUD_PROJECT` | `my-gcp-project` |
+| `GOOGLE_CLOUD_LOCATION` | `us-central1` |
+| `MEDIA_FILES_BUCKET_GCS_URI` | `gs://my-bucket` |
+
+Optional overrides (env file or shell):
+
+| Variable | Default |
+|----------|---------|
+| `GCP_SERVICE_NAME` | `ai-fashion-house` |
+| `GCP_SA_NAME` | `ai-fashion-house-sa` |
+| `GCP_MEMORY` / `GCP_CPU` | `2Gi` / `2` |
+| `GCP_TIMEOUT` | `3600` |
 
 > **Note:** The container runs with `--workers 1` (set in `Dockerfile`) because `InMemoryRunner` session state is not shared across processes. Do not increase workers on Cloud Run.
 
+### Manual redeploy (alternative)
+
+If you prefer running `gcloud` directly, set `PROJECT_ID`, `REGION`, `BUCKET_NAME`, and `SA` yourself — see [DEPLOY.md](DEPLOY.md) or inspect `scripts/deploy-gcp.sh` for the exact flags.
+
 ### Update environment variables only
 
-To change config without rebuilding the image:
+Change values in `.env`, then redeploy:
+
+```bash
+./scripts/deploy-gcp.sh --deploy --no-verify
+```
+
+Or update a single var without rebuilding the image:
 
 ```bash
 gcloud run services update ai-fashion-house \
@@ -400,16 +397,17 @@ For secrets (e.g. `GOOGLE_API_KEY`), use [Secret Manager](https://cloud.google.c
 ### Verify deployment
 
 ```bash
+./scripts/deploy-gcp.sh --verify
+```
+
+Or manually:
+
+```bash
+source .env
 export SERVICE_URL=$(gcloud run services describe ai-fashion-house \
-  --region $REGION --format='value(status.url)' --project=$PROJECT_ID)
-echo $SERVICE_URL
-
-# Health check
+  --region "$GOOGLE_CLOUD_LOCATION" --format='value(status.url)' --project="$GOOGLE_CLOUD_PROJECT")
 curl -s "$SERVICE_URL/api/"
-# Expected: {"message":"Atelier AI API is running!"}
-
-# Recent logs
-gcloud run services logs read ai-fashion-house --region $REGION --limit 50 --project=$PROJECT_ID
+gcloud run services logs read ai-fashion-house --region "$GOOGLE_CLOUD_LOCATION" --limit 50
 ```
 
 In the browser:
