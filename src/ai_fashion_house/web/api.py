@@ -127,11 +127,19 @@ async def websocket_receiver(websocket: WebSocket):
 
 async def handle_lace_visual_images(websocket: WebSocket, data: dict) -> None:
     """Handle lace fabric upload: analyze and generate garment images."""
-    image_b64 = data.get("image")
-    mime_type = data.get("mime_type", "image/png")
     session_id = data.get("session_id", str(uuid.uuid4()))
+    extra_constraints = data.get("extra_constraints", "")
 
-    if not image_b64:
+    images_payload = data.get("images")
+    if not images_payload:
+        image_b64 = data.get("image")
+        if image_b64:
+            images_payload = [{
+                "data": image_b64,
+                "mime_type": data.get("mime_type", "image/png"),
+            }]
+
+    if not images_payload:
         await websocket.send_json({
             "event": "error",
             "data": {"workflow": "lace_visual", "phase": "images", "message": "No image provided."},
@@ -144,7 +152,7 @@ async def handle_lace_visual_images(websocket: WebSocket, data: dict) -> None:
     })
 
     try:
-        result = await run_garment_generation(image_b64, mime_type, session_id)
+        result = await run_garment_generation(images_payload, session_id, extra_constraints)
 
         await websocket.send_json({
             "event": "text_response",

@@ -15,7 +15,7 @@ from ai_fashion_house.agents.lace_visual_agent.prompts import (
 from ai_fashion_house.utils.genai_client import (
     generate_image_from_prompt,
     generate_video_from_prompt,
-    generate_vision_from_gcs,
+    generate_vision_from_gcs_multi,
 )
 from ai_fashion_house.utils.gcp_utils import (
     download_media_file_from_gcs,
@@ -26,35 +26,47 @@ from ai_fashion_house.utils.gcp_utils import (
 
 logger = logging.getLogger(__name__)
 
+MAX_REFERENCE_IMAGES = 2
+GARMENT_IMAGE_COUNT = 2
 
-def upload_reference_image(image_bytes: bytes, mime_type: str, session_id: str) -> str:
-    """Upload user reference image to GCS and return its URI."""
+
+def upload_reference_images(
+    images: list[tuple[bytes, str]],
+    session_id: str,
+) -> list[str]:
+    """Upload up to two user reference images to GCS."""
     bucket_uri = os.getenv("MEDIA_FILES_BUCKET_GCS_URI")
     if not bucket_uri:
         raise ValueError("MEDIA_FILES_BUCKET_GCS_URI environment variable is not set.")
+    if not images:
+        raise ValueError("At least one reference image is required.")
+    if len(images) > MAX_REFERENCE_IMAGES:
+        raise ValueError(f"At most {MAX_REFERENCE_IMAGES} reference images are supported.")
 
-    ext = "png" if "png" in mime_type else "jpg"
-    relative_path = f"lace_visual/{session_id}/reference.{ext}"
-    gcs_uri = resolve_gcs_output_uri(bucket_uri, relative_path)
-    bucket_name, blob_path = parse_gcs_uri(gcs_uri)
-    upload_media_file_to_gcs(bucket_name, blob_path, image_bytes, mime_type)
-    return gcs_uri
+    uris: list[str] = []
+    for index, (image_bytes, mime_type) in enumerate(images, start=1):
+        ext = "png" if "png" in mime_type else "jpg"
+        relative_path = f"lace_visual/{session_id}/reference_{index}.{ext}"
+        gcs_uri = resolve_gcs_output_uri(bucket_uri, relative_path)
+        bucket_name, blob_path = parse_gcs_uri(gcs_uri)
+        upload_media_file_to_gcs(bucket_name, blob_path, image_bytes, mime_type)
+        uris.append(gcs_uri)
+    return uris
 
 
-def analyze_lace_fabric(image_gcs_uri: str) -> str:
-    """Use Gemini vision to analyze lace fabric proportions and characteristics."""
-    return generate_vision_from_gcs(
-        image_gcs_uri,
+def analyze_lace_fabric(image_gcs_uris: list[str], mime_types: list[str]) -> str:
+    """Use Gemini vision to analyze lace fabric from one or two reference images."""
+    return generate_vision_from_gcs_multi(
+        image_gcs_uris,
         get_fabric_analysis_prompt(),
+        mime_types=mime_types,
     )
-
-
-GARMENT_IMAGE_COUNT = 2
 
 
 async def generate_garment_images(
     fabric_analysis: str,
     session_id: str,
+    extra_constraints: str = "",
 ) -> list[dict[str, str]]:
     """Generate editorial garment images based on fabric analysis."""
     bucket_uri = os.getenv("MEDIA_FILES_BUCKET_GCS_URI")
@@ -67,7 +79,7 @@ async def generate_garment_images(
     results: list[dict[str, str]] = []
 
     for i in range(1, GARMENT_IMAGE_COUNT + 1):
-        prompt = get_garment_image_prompt(fabric_analysis, i)
+        prompt = get_garment_image_prompt(fabric_analysis, i, extra_constraints)
         generated = generate_image_from_prompt(
             prompt=prompt,
             aspect_ratio="3:4",

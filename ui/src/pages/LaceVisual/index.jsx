@@ -1,11 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import ReactMarkdown from 'react-markdown';
 import { ReadyState } from 'react-use-websocket';
-import { CloudUpload, Film, ImageIcon, Loader2 } from 'lucide-react';
+import { CloudUpload, Film, ImageIcon, Loader2, Sparkles, X } from 'lucide-react';
 
 import AgentArtifactGallery from '@/components/AgentArtifactGallery/index.jsx';
 import { useWebSocketContext } from '@/contexts/WebSocketContext/index.jsx';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '@/components/ui/accordion';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
@@ -13,6 +20,17 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
+
+const MAX_REFERENCE_IMAGES = 2;
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
 
 export default function LaceVisualPage() {
   const { t } = useTranslation();
@@ -22,7 +40,8 @@ export default function LaceVisualPage() {
   const [loadingImages, setLoadingImages] = useState(false);
   const [loadingVideo, setLoadingVideo] = useState(false);
   const [sessionId, setSessionId] = useState(null);
-  const [previewUrl, setPreviewUrl] = useState(null);
+  const [referenceImages, setReferenceImages] = useState([]);
+  const [garmentConstraints, setGarmentConstraints] = useState('');
   const [analysis, setAnalysis] = useState('');
   const [imageArtifacts, setImageArtifacts] = useState([]);
   const [videoArtifacts, setVideoArtifacts] = useState([]);
@@ -33,6 +52,15 @@ export default function LaceVisualPage() {
 
   const isWsReady = useMemo(() => readyState === ReadyState.OPEN, [readyState]);
   const hasGarmentImages = imageArtifacts.length > 0;
+  const canGenerateGarments = referenceImages.length > 0 && !loadingImages;
+
+  const clearGenerationResults = useCallback(() => {
+    setAnalysis('');
+    setImageArtifacts([]);
+    setVideoArtifacts([]);
+    setSessionId(null);
+    setSelectedImage('1');
+  }, []);
 
   useEffect(() => {
     if (!lastJsonMessage) return;
@@ -76,57 +104,96 @@ export default function LaceVisualPage() {
     }
   }, [lastJsonMessage, t]);
 
-  const handleFileSelect = useCallback(
-    (file) => {
-      if (!file || !file.type.startsWith('image/')) {
+  const addReferenceFiles = useCallback(
+    (fileList) => {
+      const incoming = Array.from(fileList || []).filter((f) => f.type.startsWith('image/'));
+      if (incoming.length === 0) {
         setImageError(t('lace.invalidFile'));
-        return;
-      }
-
-      if (!isWsReady) {
-        setImageError(t('lace.wsError'));
         return;
       }
 
       setImageError('');
       setVideoError('');
-      setImageArtifacts([]);
-      setVideoArtifacts([]);
-      setAnalysis('');
-      setSessionId(null);
-      setSelectedImage('1');
+      clearGenerationResults();
 
-      const reader = new FileReader();
-      reader.onload = () => setPreviewUrl(reader.result);
-      reader.readAsDataURL(file);
-
-      setLoadingImages(true);
-      const newSessionId = crypto.randomUUID();
-
-      const fileReader = new FileReader();
-      fileReader.onload = () => {
-        const base64 = fileReader.result.split(',')[1];
-        sendJsonMessage({
-          event: 'start_lace_visual',
-          data: {
-            session_id: newSessionId,
-            image: base64,
-            mime_type: file.type,
-          },
-        });
-      };
-      fileReader.readAsDataURL(file);
+      setReferenceImages((prev) => {
+        const merged = [...prev];
+        for (const file of incoming) {
+          if (merged.length >= MAX_REFERENCE_IMAGES) break;
+          merged.push({
+            id: crypto.randomUUID(),
+            file,
+            previewUrl: URL.createObjectURL(file),
+          });
+        }
+        return merged;
+      });
     },
-    [isWsReady, sendJsonMessage, t],
+    [clearGenerationResults, t],
   );
+
+  const removeReferenceImage = useCallback((id) => {
+    setReferenceImages((prev) => {
+      const target = prev.find((item) => item.id === id);
+      if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((item) => item.id !== id);
+    });
+    clearGenerationResults();
+  }, [clearGenerationResults]);
 
   const handleDrop = useCallback(
     (e) => {
       e.preventDefault();
-      handleFileSelect(e.dataTransfer.files[0]);
+      addReferenceFiles(e.dataTransfer.files);
     },
-    [handleFileSelect],
+    [addReferenceFiles],
   );
+
+  const handleGenerateGarments = useCallback(async () => {
+    if (!canGenerateGarments) return;
+    if (!isWsReady) {
+      setImageError(t('lace.wsError'));
+      return;
+    }
+
+    setImageError('');
+    setVideoError('');
+    clearGenerationResults();
+    setLoadingImages(true);
+
+    const newSessionId = crypto.randomUUID();
+    try {
+      const images = await Promise.all(
+        referenceImages.map(async ({ file }) => {
+          const dataUrl = await readFileAsDataUrl(file);
+          return {
+            data: dataUrl.split(',')[1],
+            mime_type: file.type,
+          };
+        }),
+      );
+
+      sendJsonMessage({
+        event: 'start_lace_visual',
+        data: {
+          session_id: newSessionId,
+          images,
+          extra_constraints: garmentConstraints.trim(),
+        },
+      });
+    } catch {
+      setLoadingImages(false);
+      setImageError(t('lace.unknownError'));
+    }
+  }, [
+    canGenerateGarments,
+    clearGenerationResults,
+    garmentConstraints,
+    isWsReady,
+    referenceImages,
+    sendJsonMessage,
+    t,
+  ]);
 
   const handleGenerateVideo = useCallback(() => {
     if (!sessionId) {
@@ -154,7 +221,9 @@ export default function LaceVisualPage() {
     setLoadingImages(false);
     setLoadingVideo(false);
     setSessionId(null);
-    setPreviewUrl(null);
+    referenceImages.forEach(({ previewUrl }) => URL.revokeObjectURL(previewUrl));
+    setReferenceImages([]);
+    setGarmentConstraints('');
     setAnalysis('');
     setImageArtifacts([]);
     setVideoArtifacts([]);
@@ -162,7 +231,7 @@ export default function LaceVisualPage() {
     setSceneDescription('');
     setImageError('');
     setVideoError('');
-  }, []);
+  }, [referenceImages]);
 
   return (
     <div className="mx-auto max-w-3xl space-y-8">
@@ -191,19 +260,30 @@ export default function LaceVisualPage() {
             tabIndex={0}
             onDrop={handleDrop}
             onDragOver={(e) => e.preventDefault()}
-            onClick={() => !loadingImages && fileInputRef.current?.click()}
-            onKeyDown={(e) => e.key === 'Enter' && !loadingImages && fileInputRef.current?.click()}
+            onClick={() => !loadingImages && referenceImages.length < MAX_REFERENCE_IMAGES && fileInputRef.current?.click()}
+            onKeyDown={(e) =>
+              e.key === 'Enter'
+              && !loadingImages
+              && referenceImages.length < MAX_REFERENCE_IMAGES
+              && fileInputRef.current?.click()
+            }
             className={cn(
               'rounded-xl border-2 border-dashed border-border bg-muted/30 p-8 text-center transition-colors',
-              loadingImages ? 'cursor-default' : 'cursor-pointer hover:border-primary/50 hover:bg-muted/50',
+              loadingImages || referenceImages.length >= MAX_REFERENCE_IMAGES
+                ? 'cursor-default'
+                : 'cursor-pointer hover:border-primary/50 hover:bg-muted/50',
             )}
           >
             <input
               ref={fileInputRef}
               type="file"
               accept="image/*"
+              multiple
               hidden
-              onChange={(e) => handleFileSelect(e.target.files[0])}
+              onChange={(e) => {
+                addReferenceFiles(e.target.files);
+                e.target.value = '';
+              }}
             />
             {loadingImages ? (
               <div className="flex flex-col items-center gap-3">
@@ -215,21 +295,92 @@ export default function LaceVisualPage() {
                 <CloudUpload className="h-10 w-10 text-muted-foreground" />
                 <p className="font-medium">{t('lace.uploadTitle')}</p>
                 <p className="text-sm text-muted-foreground">{t('lace.uploadHint')}</p>
-                {previewUrl && (
-                  <img src={previewUrl} alt="" className="mt-2 max-h-44 rounded-lg border object-contain" />
-                )}
+                <p className="text-xs text-muted-foreground">
+                  {t('lace.uploadCount', { current: referenceImages.length, max: MAX_REFERENCE_IMAGES })}
+                </p>
               </div>
             )}
           </div>
 
-          {analysis && (
-            <Alert variant="info">
-              <AlertTitle>{t('lace.analysisTitle')}</AlertTitle>
-              <AlertDescription className="whitespace-pre-wrap">{analysis}</AlertDescription>
-            </Alert>
+          {referenceImages.length > 0 && (
+            <div className="grid grid-cols-2 gap-3">
+              {referenceImages.map(({ id, previewUrl }, index) => (
+                <div key={id} className="relative overflow-hidden rounded-lg border bg-background">
+                  <img
+                    src={previewUrl}
+                    alt=""
+                    className="aspect-[3/4] w-full object-contain"
+                  />
+                  <div className="absolute inset-x-0 top-0 flex items-center justify-between bg-gradient-to-b from-black/50 to-transparent px-2 py-1.5">
+                    <span className="text-xs font-medium text-white">
+                      {t('lace.referenceN', { n: index + 1 })}
+                    </span>
+                    {!loadingImages && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7 text-white hover:bg-white/20 hover:text-white"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          removeReferenceImage(id);
+                        }}
+                      >
+                        <X className="h-4 w-4" />
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
           )}
 
+          <div className="space-y-2">
+            <Label htmlFor="garment-constraints">{t('lace.constraintsLabel')}</Label>
+            <Textarea
+              id="garment-constraints"
+              rows={3}
+              value={garmentConstraints}
+              placeholder={t('lace.constraintsPlaceholder')}
+              onChange={(e) => setGarmentConstraints(e.target.value)}
+              disabled={loadingImages}
+            />
+          </div>
+
+          <Button
+            className="w-full sm:w-auto"
+            onClick={handleGenerateGarments}
+            disabled={!canGenerateGarments || !isWsReady}
+          >
+            {loadingImages ? (
+              <>
+                <Loader2 className="animate-spin" />
+                {t('lace.generatingImages')}
+              </>
+            ) : (
+              <>
+                <Sparkles />
+                {t('lace.generateGarments')}
+              </>
+            )}
+          </Button>
+
           {hasGarmentImages && <AgentArtifactGallery artifacts={imageArtifacts} />}
+
+          {analysis && (
+            <Accordion type="single" collapsible className="rounded-lg border px-4">
+              <AccordionItem value="analysis" className="border-none">
+                <AccordionTrigger className="py-3 hover:no-underline">
+                  {t('lace.analysisTitle')}
+                </AccordionTrigger>
+                <AccordionContent>
+                  <div className="prose prose-sm max-w-none text-muted-foreground dark:prose-invert">
+                    <ReactMarkdown>{analysis}</ReactMarkdown>
+                  </div>
+                </AccordionContent>
+              </AccordionItem>
+            </Accordion>
+          )}
         </CardContent>
       </Card>
 
@@ -240,7 +391,9 @@ export default function LaceVisualPage() {
           <div className="flex flex-wrap items-center gap-2">
             <Film className="h-5 w-5 text-accent-foreground" />
             <CardTitle>{t('lace.videoSection')}</CardTitle>
-            <CardDescription className="ml-0 w-full sm:ml-2 sm:w-auto">({t('lace.videoOptional')})</CardDescription>
+            <CardDescription className="ml-0 w-full sm:ml-2 sm:w-auto">
+              ({t('lace.videoOptional')})
+            </CardDescription>
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -312,7 +465,7 @@ export default function LaceVisualPage() {
         </CardContent>
       </Card>
 
-      {(hasGarmentImages || videoArtifacts.length > 0) && (
+      {(hasGarmentImages || videoArtifacts.length > 0 || referenceImages.length > 0) && (
         <Button variant="outline" onClick={handleReset}>
           {t('common.reset')}
         </Button>
