@@ -67,6 +67,8 @@ async def generate_garment_images(
     fabric_analysis: str,
     session_id: str,
     extra_constraints: str = "",
+    reference_gcs_uris: list[str] | None = None,
+    reference_mime_types: list[str] | None = None,
 ) -> list[dict[str, str]]:
     """Generate editorial garment images based on fabric analysis."""
     bucket_uri = os.getenv("MEDIA_FILES_BUCKET_GCS_URI")
@@ -85,6 +87,8 @@ async def generate_garment_images(
             aspect_ratio="3:4",
             output_gcs_uri=bucket_uri,
             gcs_blob_path=f"lace_visual/{session_id}/garment_image_{i}.png",
+            reference_image_uris=reference_gcs_uris,
+            reference_mime_types=reference_mime_types,
         )
         gcs_uri = generated["gcs_uri"]
         if not gcs_uri:

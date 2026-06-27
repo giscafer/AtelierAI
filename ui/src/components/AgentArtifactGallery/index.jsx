@@ -87,17 +87,25 @@ export default function AgentArtifactGallery({ artifacts }) {
                 {sectionArtifacts.map((item, i) => (
                   <div key={i} className="overflow-hidden rounded-lg border bg-background">
                     {item.mime_type?.startsWith('image/') && (
-                      <button type="button" onClick={() => { setSelectedItem(item); setOpen(true); }} className="block w-full">
+                      <button
+                        type="button"
+                        onClick={() => { setSelectedItem(item); setOpen(true); }}
+                        className="flex aspect-[3/4] w-full items-center justify-center bg-muted/30 p-2"
+                      >
                         <img
                           src={getMediaSource(item)}
                           alt={item.caption || 'Image'}
-                          className="aspect-video w-full object-cover transition-opacity hover:opacity-90"
+                          className="max-h-full max-w-full object-contain transition-opacity hover:opacity-90"
                         />
                       </button>
                     )}
                     {item.mime_type?.startsWith('video/') && (
-                      <button type="button" onClick={() => { setSelectedItem(item); setOpen(true); }} className="block w-full">
-                        <video src={getMediaSource(item)} className="aspect-video w-full object-cover" />
+                      <button
+                        type="button"
+                        onClick={() => { setSelectedItem(item); setOpen(true); }}
+                        className="flex aspect-video w-full items-center justify-center bg-muted/30 p-2"
+                      >
+                        <video src={getMediaSource(item)} className="max-h-full max-w-full object-contain" />
                       </button>
                     )}
                     {item.mime_type === 'text/csv' && (

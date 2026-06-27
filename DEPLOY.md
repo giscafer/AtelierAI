@@ -1,4 +1,4 @@
-# AI Fashion House — GCP 部署指南
+# Atelier AI — GCP 部署指南
 
 本文档说明如何将 **前端（React）与后端（FastAPI + ADK）** 统一部署到 Google Cloud Platform。
 
@@ -139,7 +139,7 @@ ai-fashion-house setup-rag
 export SA=ai-fashion-house-sa@${PROJECT_ID}.iam.gserviceaccount.com
 
 gcloud iam service-accounts create ai-fashion-house-sa \
-  --display-name="AI Fashion House"
+  --display-name="Atelier AI"
 
 # Vertex AI（Gemini / Imagen / Veo）
 gcloud projects add-iam-policy-binding $PROJECT_ID \
@@ -381,7 +381,7 @@ echo $SERVICE_URL
    ```bash
    curl -s "$SERVICE_URL/api/"
    ```
-   期望：`{"message":"AI Fashion House API is running!"}`
+   期望：`{"message":"Atelier AI API is running!"}`
 
 2. **UI 页面** — 浏览器打开 `$SERVICE_URL`，页面正常加载
 

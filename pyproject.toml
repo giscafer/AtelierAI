@@ -1,7 +1,7 @@
 [project]
 name = "ai-fashion-house"
 version = "0.1.10"
-description = "AI Fashion House, A multi agent adk application for fashion design"
+description = "Atelier AI, A multi agent adk application for fashion design"
 readme = "README.md"
 authors = [
     { name = "Nicky", email = "giscafer@outlook.com" },

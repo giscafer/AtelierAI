@@ -1,11 +1,23 @@
 def get_fabric_analysis_prompt() -> str:
     return (
         "你是一位顶级时装视觉导演与面料解析专家。"
-        "请仔细分析用户上传的「蕾丝花样细节与人体对比图」（可能包含 1–2 张参考图），提取以下信息：\n"
-        "1. 解析比例：仔细观察蕾丝花纹与人体的比例关系，准确提取花纹的实际大小、镂空密度和边缘形态。\n"
-        "2. 视觉约束：极简主义审美 (Minimalist aesthetic)，高级时尚杂志排版感 (High fashion editorial style)。背景必须是干净的纯色或几何光影空间。\n"
-        "3. 采用柔和的自然漫反射光 (Soft natural diffuse lighting)，必须 1:1 还原用户上传的蕾丝花纹大小与质感\n"
-        "请用 **Markdown** 结构化中文输出分析结果（可使用标题、列表），供后续成衣效果图生成使用。"
+        "请仔细分析用户上传的「面料花样细节与人体对比图」（可能包含 1–2 张参考图），提取以下可量化信息：\n\n"
+        "## 1. 花纹几何与比例（最高优先级）\n"
+        "- 单个花型/单元格的物理尺寸（相对人体部位：如相对手指宽度、胸围宽度、肩宽的比例）\n"
+        "- 花纹重复单元（repeat unit）的宽高比与排列方式（直线排列/对角/错位）\n"
+        "- 镂空面积占比（稀疏/中等/密集，估算百分比范围）\n"
+        "- 边缘形态：scalloped / straight / floral vine / geometric 等\n"
+        "- 线迹粗细层级：主骨架线 vs 填充细线的相对粗细\n\n"
+        "## 2. 色彩与材质\n"
+        "- 主色、辅色、透明度层次\n"
+        "- 质感：棉质面料 / 刺绣面料 / 水溶面料 / 网纱叠加等\n"
+        "- 光泽：哑光 / 半光 / 高光点缀\n\n"
+        "## 3. 成图约束摘要\n"
+        "- 输出一段 **Lace Fidelity Spec**（英文，供图像模型严格遵循），明确写清：\n"
+        "  * pattern scale must NOT be enlarged or reduced\n"
+        "  * do NOT substitute a different lace motif\n"
+        "  * preserve openwork density and edge morphology exactly\n\n"
+        "请用 **Markdown** 结构化中文输出，并包含独立的 `## Lace Fidelity Spec` 英文段落。"
     )
 
 
@@ -15,24 +27,38 @@ def get_garment_image_prompt(
     extra_constraints: str = "",
 ) -> str:
     variations = [
-        "front-facing editorial pose, full body",
-        "three-quarter angle, walking pose",
-        "close-up upper body with subtle movement",
-        "dramatic side profile, elongated silhouette",
+        "front-facing editorial pose, full body, garment clearly visible from neckline to hem",
+        "three-quarter angle, walking pose, lace pattern readable on bodice and skirt",
     ]
     pose = variations[(variation - 1) % len(variations)]
     constraints_block = ""
     if extra_constraints.strip():
-        constraints_block = f"\n\nAdditional creative constraints from the director:\n{extra_constraints.strip()}"
+        constraints_block = (
+            f"\n\n## Director's additional constraints\n{extra_constraints.strip()}"
+        )
     return (
-        f"High fashion editorial photograph of a model wearing a garment made from the exact lace fabric described below. "
-        f"Minimalist aesthetic, luxury fashion magazine cover quality. "
-        f"Clean solid-color or geometric light-and-shadow studio background. "
-        f"Soft natural diffuse lighting. "
-        f"CRITICAL: reproduce the lace pattern size, density, edge morphology, and texture at 1:1 scale as analyzed. "
-        f"Pose: {pose}.\n\n"
-        f"Fabric analysis:\n{fabric_analysis}"
-        f"{constraints_block}"
+        "TASK: Generate a high-fashion editorial photograph. The garment MUST use the EXACT lace "
+        "fabric shown in the attached reference image(s) — this is a fabric fidelity task, NOT a creative re-interpretation.\n\n"
+        "## NON-NEGOTIABLE FIDELITY RULES\n"
+        "1. **Pattern identity**: The lace motif, repeat unit, and geometry must match the reference — "
+        "do NOT invent a new floral/geometric lace design.\n"
+        "2. **Pattern scale**: Reproduce the SAME physical scale as the reference (relative to the model's body). "
+        "Do NOT zoom in, zoom out, or resize the pattern.\n"
+        "3. **Openwork density**: Match the exact ratio of solid vs void areas; do NOT make the lace sparser or denser.\n"
+        "4. **Edge morphology**: Preserve scalloped/straight/vine edges exactly as in the reference.\n"
+        "5. **Thread weight & texture**: Match line thickness hierarchy and material finish (matte/sheer/gloss).\n"
+        "6. **Color**: Match hue, value, and transparency; no arbitrary recoloring unless specified below.\n"
+        "7. The lace must read as the SAME textile swatch applied to a garment — not a similar lace, not an inspired-by lace.\n\n"
+        "## Scene & styling\n"
+        "- Minimalist aesthetic, luxury fashion magazine cover quality\n"
+        "- Clean solid-color or geometric light-and-shadow studio background\n"
+        "- Soft natural diffuse lighting\n"
+        f"- Pose: {pose}\n\n"
+        "## Fabric analysis (from reference)\n"
+        f"{fabric_analysis}"
+        f"{constraints_block}\n\n"
+        "FINAL CHECK: If the output lace would be mistaken for a different fabric swatch, the image is incorrect. "
+        "Prioritize textile fidelity over pose drama."
     )
 
 
@@ -43,4 +69,3 @@ def get_scene_video_prompt(scene_description: str) -> str:
         f"Maintain the exact lace pattern, scale, and texture from the reference image. "
         f"Smooth camera movement, high-end editorial production value."
     )
-

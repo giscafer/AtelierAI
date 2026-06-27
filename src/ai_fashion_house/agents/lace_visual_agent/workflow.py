@@ -59,6 +59,8 @@ async def run_garment_generation(
         fabric_analysis,
         session_id,
         extra_constraints=extra_constraints,
+        reference_gcs_uris=reference_uris,
+        reference_mime_types=mime_types,
     )
 
     session = LaceVisualSession(
