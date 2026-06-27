@@ -1,0 +1,78 @@
+{
+  "common": {
+    "brand": "Atelier AI",
+    "brandSubtitle": "Fashion House Studio",
+    "loading": "Loading…",
+    "close": "Close",
+    "download": "Download",
+    "reset": "Start over",
+    "optional": "Optional",
+    "viewCsv": "View CSV",
+    "noArtifacts": "No artifacts available yet.",
+    "wsDisconnected": "Connecting to studio server…",
+    "language": "Language",
+    "english": "English",
+    "chinese": "中文"
+  },
+  "nav": {
+    "main": "Studio",
+    "home": "Design Studio",
+    "laceVisual": "Lace Visual Director",
+    "about": "About Project"
+  },
+  "home": {
+    "eyebrow": "Multi-agent fashion atelier",
+    "title": "Shape your next collection",
+    "subtitle": "Describe a garment, mood, or era — our agents will research archives, craft prompts, and generate visuals.",
+    "promptLabel": "Your design brief",
+    "promptPlaceholder": "Describe fabric, silhouette, era, and occasion…",
+    "defaultPrompt": "I'm looking for inspiration for a red Victorian dress with lace and floral patterns, suitable for a royal ball in the 1800s.",
+    "startDesign": "Start Design",
+    "agentsWorking": "Agents are working…",
+    "tabLogs": "Agent Log",
+    "tabState": "Design Log",
+    "tabGallery": "Media Gallery"
+  },
+  "lace": {
+    "eyebrow": "Fabric to runway",
+    "title": "Lace Visual Director",
+    "subtitle": "Upload a lace swatch to generate garment renders. Video generation is optional and uses the same session.",
+    "garmentSection": "Garment renders",
+    "videoSection": "Motion video",
+    "videoOptional": "Optional — requires garment renders first",
+    "uploadTitle": "Drop or click to upload fabric",
+    "uploadHint": "Lace detail with human-scale reference (JPEG / PNG)",
+    "generatingImages": "Analyzing lace proportions and generating 4 garment renders…",
+    "analysisTitle": "Fabric analysis",
+    "selectImage": "Select reference render",
+    "imageN": "Render {{n}}",
+    "sceneLabel": "Scene description",
+    "scenePlaceholder": "e.g. Model walking a Paris street, breeze in a minimal studio",
+    "generateVideo": "Generate motion video",
+    "generatingVideo": "Generating video…",
+    "videoHintEmpty": "After garment renders are ready, pick one and describe a scene to create a motion clip.",
+    "videoHintReady": "{{count}} garment renders ready. Pick one and describe the scene for video.",
+    "invalidFile": "Please upload an image file (JPEG or PNG).",
+    "wsError": "WebSocket disconnected. Please wait and try again.",
+    "needImagesFirst": "Generate garment renders first.",
+    "needScene": "Please enter a scene description.",
+    "unknownError": "An unknown error occurred."
+  },
+  "about": {
+    "eyebrow": "Project",
+    "title": "About This Studio",
+    "p1": "This studio is a creative workspace powered by Google AI. It brings together multiple intelligent agents that collaborate to turn natural-language ideas into research, refined prompts, and visual outputs — from still images to motion clips.",
+    "p2": "Built on Google’s agent and generative AI capabilities, the system coordinates specialized roles across the creative pipeline: understanding intent, gathering references, shaping direction, and producing media. Agents work in parallel so exploration feels fluid rather than step-by-step.",
+    "p3": "Built for fashion brands, design studios, and factory teams, it helps align on style direction before sampling begins — from fabric intent and silhouette references to garment visuals that support internal reviews and client conversations.",
+    "p4": "In apparel, the bottleneck is rarely a lack of ideas. It is the time spent hunting references, building look visuals, and reconciling details across design, production, and sales. Google AI aims to shorten that front-end cycle — so designers can focus on cut, fabric, and construction, and factory and merchandising teams can weigh in earlier. What goes into sampling and what ships remains a human call."
+  },
+  "logs": {
+    "calling": "Calling: {{name}}",
+    "responseFrom": "Response from: {{name}}",
+    "says": "{{author}} says: {{text}}",
+    "log": "Log: {{text}}",
+    "event": "Event: {{name}}",
+    "state": "state",
+    "other": "Other"
+  }
+}

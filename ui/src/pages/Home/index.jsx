@@ -1,55 +1,50 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  Box,
-  Button,
-  CircularProgress,
-  Container,
-  Paper,
-  Stack,
-  Tab,
-  Tabs,
-  TextField,
-  Typography,
-} from '@mui/material';
-import BoldIcon from '@mui/icons-material/Bolt';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ReadyState } from 'react-use-websocket';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Loader2, Wand2 } from 'lucide-react';
 
-import AgentLogViewer from '../../components/AgentLogViewer/index.jsx';
-import AgentArtifactGallery from '../../components/AgentArtifactGallery/index.jsx';
-
-import { useWebSocketContext } from '../../contexts/WebSocketContext/index.jsx';
-import StateViewer from "../../components/StateViewer/index.jsx";
+import AgentLogViewer from '@/components/AgentLogViewer/index.jsx';
+import AgentArtifactGallery from '@/components/AgentArtifactGallery/index.jsx';
+import StateViewer from '@/components/StateViewer/index.jsx';
+import { useWebSocketContext } from '@/contexts/WebSocketContext/index.jsx';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 
 export default function HomePage() {
+  const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const { sendJsonMessage, lastJsonMessage, readyState } = useWebSocketContext();
 
   const [loading, setLoading] = useState(false);
-  const [tab, setTab] = useState(0);
+  const [tab, setTab] = useState('logs');
 
-  const initialPrompt =
-    'I’m looking for inspiration for a red Victorian dress with lace and floral patterns, suitable for a royal ball in the 1800s.';
+  const lang = i18n.resolvedLanguage?.startsWith('zh') ? 'zh' : 'en';
+  const defaultPrompt = t('home.defaultPrompt');
 
-  // Load persisted prompt from cache
-  const { data: cachedPrompt = initialPrompt } = useQuery({
-    queryKey: ['agentPrompt'],
-    queryFn: () => initialPrompt,
+  const { data: cachedPrompt = defaultPrompt } = useQuery({
+    queryKey: ['agentPrompt', lang],
+    queryFn: () => defaultPrompt,
     staleTime: Infinity,
-    initialData: initialPrompt,
   });
 
   const [inputValue, setInputValue] = useState(cachedPrompt);
 
-  // Sync prompt to cache after delay
+  useEffect(() => {
+    setInputValue(cachedPrompt);
+  }, [cachedPrompt, lang]);
+
   useEffect(() => {
     const timeout = setTimeout(() => {
-      queryClient.setQueryData(['agentPrompt'], inputValue);
+      queryClient.setQueryData(['agentPrompt', lang], inputValue);
     }, 300);
     return () => clearTimeout(timeout);
-  }, [inputValue, queryClient]);
+  }, [inputValue, queryClient, lang]);
 
-  // Load logs and artifacts
   const { data: agentLogs = [] } = useQuery({
     queryKey: ['agentLogs'],
     queryFn: () => [],
@@ -57,12 +52,12 @@ export default function HomePage() {
     initialData: [],
   });
 
-    const { data: agentState = {} } = useQuery({
+  const { data: agentState = {} } = useQuery({
     queryKey: ['agentState'],
     queryFn: () => ({}),
     staleTime: Infinity,
     initialData: {},
-    });
+  });
 
   const { data: agentArtifacts = [] } = useQuery({
     queryKey: ['agentArtifacts'],
@@ -71,7 +66,6 @@ export default function HomePage() {
     initialData: [],
   });
 
-  // Handle WebSocket messages
   useEffect(() => {
     if (!lastJsonMessage) return;
     const { event, data } = lastJsonMessage;
@@ -83,12 +77,9 @@ export default function HomePage() {
   const isWsReady = useMemo(() => readyState === ReadyState.OPEN, [readyState]);
 
   const handleClick = useCallback(() => {
-    if (!isWsReady) {
-      console.error('WebSocket is not open. Current state:', readyState);
-      return;
-    }
+    if (!isWsReady) return;
 
-    queryClient.setQueryData(['agentPrompt'], inputValue);
+    queryClient.setQueryData(['agentPrompt', lang], inputValue);
     queryClient.setQueryData(['agentLogs'], []);
     queryClient.setQueryData(['agentState'], {});
     queryClient.setQueryData(['agentArtifacts'], []);
@@ -98,90 +89,87 @@ export default function HomePage() {
       event: 'start_design',
       data: { prompt: inputValue },
     });
-  }, [inputValue, isWsReady, queryClient, sendJsonMessage, readyState]);
+  }, [inputValue, isWsReady, queryClient, sendJsonMessage, lang]);
 
   return (
-    <div style={{
-          width: '100%',
-          minHeight: '100vh',  // ✅ Ensures full screen height
-          overflow: 'auto',
-          background: 'linear-gradient(-45deg, #1e3c72, #2a5298, #2980b9, #6dd5fa)',
-          backgroundSize: '400% 400%',  // ✅ Required for animated flow effect
-          animation: 'gradientFlow 18s ease infinite',
-        }}>
-      <style>{`
-        @keyframes gradientFlow {
-          0% { background-position: 0% 50%; }
-          50% { background-position: 100% 50%; }
-          100% { background-position: 0% 50%; }
-        }
-      `}</style>
+    <div className="mx-auto max-w-3xl space-y-8">
+      <header className="space-y-2">
+        <p className="text-xs font-medium uppercase tracking-[0.2em] text-primary">{t('home.eyebrow')}</p>
+        <h1 className="font-serif text-4xl font-semibold sm:text-5xl">{t('home.title')}</h1>
+        <p className="max-w-2xl text-muted-foreground">{t('home.subtitle')}</p>
+      </header>
 
-      <Container
-           sx={{
-            flex: 1,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            px: 2,
-          }}
-      >
-        <Paper
-          elevation={3}
-          sx={{
-            p: 4,
-            my: 10,
-            borderRadius: 4,
-            maxWidth: 900,
-            width: '100%',
-          }}
-        >
-          <Stack spacing={4} alignItems="center">
-            <Typography variant="h4" align="center">
-              Welcome to AI Fashion House
-            </Typography>
-            <Typography variant="subtitle1" align="center" color="text.secondary">
-              Let’s bring your dream dress to life. What would you like to design today?
-            </Typography>
-
-            <TextField
-              label="Describe your fashion idea"
-              multiline
-              rows={4}
-              variant="outlined"
-              fullWidth
+      <Card className="border-border/80 shadow-md">
+        <CardHeader>
+          <CardTitle className="text-xl">{t('home.promptLabel')}</CardTitle>
+          <CardDescription>{t('home.subtitle')}</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          <div className="space-y-2">
+            <Label htmlFor="design-prompt">{t('home.promptLabel')}</Label>
+            <Textarea
+              id="design-prompt"
+              rows={5}
               value={inputValue}
+              placeholder={t('home.promptPlaceholder')}
               onChange={(e) => setInputValue(e.target.value)}
+              className="resize-none bg-background/60"
             />
+          </div>
 
-            <Button
-              variant="contained"
-              endIcon={!loading ? <BoldIcon /> : <CircularProgress size={20} />}
-              onClick={handleClick}
-              disabled={loading || !isWsReady}
-              sx={{ py: 1.5, px: 4, minWidth: 200 }}
-            >
-              {loading ? 'Agents are working...' : 'Start Design'}
-            </Button>
+          {!isWsReady && (
+            <Alert variant="info">
+              <AlertDescription>{t('common.wsDisconnected')}</AlertDescription>
+            </Alert>
+          )}
 
-            {agentLogs.length > 0 && (
-              <Box sx={{ width: '100%' }}>
-                <Tabs value={tab} onChange={(_, newValue) => setTab(newValue)} centered>
-                  <Tab label="Agents Log" />
-                  <Tab label="Design Log" disabled={Object.keys(agentState).length === 0} />
-                  <Tab label="Media Gallery" disabled={agentArtifacts.length === 0} />
-                </Tabs>
-
-                <Box sx={{ mt: 3 }}>
-                  {tab === 0 && <AgentLogViewer logs={agentLogs} />}
-                {tab === 1 && <StateViewer state={agentState} />}
-                  {tab === 2 && <AgentArtifactGallery artifacts={agentArtifacts} />}
-                </Box>
-              </Box>
+          <Button
+            size="lg"
+            onClick={handleClick}
+            disabled={loading || !isWsReady}
+            className="min-w-[200px]"
+          >
+            {loading ? (
+              <>
+                <Loader2 className="animate-spin" />
+                {t('home.agentsWorking')}
+              </>
+            ) : (
+              <>
+                <Wand2 />
+                {t('home.startDesign')}
+              </>
             )}
-          </Stack>
-        </Paper>
-      </Container>
+          </Button>
+        </CardContent>
+      </Card>
+
+      {agentLogs.length > 0 && (
+        <Card>
+          <CardContent className="pt-6">
+            <Tabs value={tab} onValueChange={setTab}>
+              <TabsList className="grid w-full grid-cols-3">
+                <TabsTrigger value="logs">{t('home.tabLogs')}</TabsTrigger>
+                <TabsTrigger value="state" disabled={Object.keys(agentState).length === 0}>
+                  {t('home.tabState')}
+                </TabsTrigger>
+                <TabsTrigger value="gallery" disabled={agentArtifacts.length === 0}>
+                  {t('home.tabGallery')}
+                </TabsTrigger>
+              </TabsList>
+              <TabsContent value="logs">
+                <AgentLogViewer logs={agentLogs} />
+              </TabsContent>
+              <TabsContent value="state">
+                <StateViewer state={agentState} />
+              </TabsContent>
+              <TabsContent value="gallery">
+                <AgentArtifactGallery artifacts={agentArtifacts} />
+              </TabsContent>
+            </Tabs>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

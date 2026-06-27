@@ -1,49 +1,13 @@
 import io
-import os
 import typing
 from datetime import timedelta
 from urllib.parse import urlparse
 
 import aiohttp
-
-from google import genai
 from google.cloud import storage
 import mimetypes
 from PIL.Image import Image as PIlImage
 from PIL import Image
-
-def use_vertexai() -> bool:
-    """
-    Determines whether Vertex AI is being used, based on environment configuration.
-
-    Returns:
-        bool: True if Vertex AI is enabled, False otherwise.
-    """
-    return os.getenv("GOOGLE_GENAI_USE_VERTEXAI", "").strip().lower() == "1"
-
-def get_authenticated_genai_client() -> genai.Client:
-    """
-    Resolve and return a genai.Client instance based on environment configuration.
-
-    If GOOGLE_GENAI_USE_VERTEXAI is set to "1" (case-insensitive), the client will be initialized
-    using Vertex AI with GOOGLE_PROJECT_ID and GOOGLE_LOCATION.
-    Otherwise, it uses the GOOGLE_API_KEY for standard API access.
-    """
-    if use_vertexai():
-        project_id = os.getenv("GOOGLE_CLOUD_PROJECT")
-        location = os.getenv("GOOGLE_CLOUD_LOCATION")
-
-        if not project_id or not location:
-            raise EnvironmentError("GOOGLE_CLOUD_PROJECT and GOOGLE_CLOUD_LOCATION must be set for Vertex AI usage.")
-
-        return genai.Client(project=project_id, location=location)
-
-    # Default to using API key
-    api_key = os.getenv("GOOGLE_API_KEY")
-    if not api_key:
-        raise EnvironmentError("GOOGLE_API_KEY must be set when not using Vertex AI.")
-
-    return genai.Client(api_key=api_key)
 
 
 def parse_gcs_uri(gcs_uri: str) -> tuple[str, str]:
@@ -138,6 +102,7 @@ async def async_download_media_file_from_gcs(bucket_name: str, blob_path: str) -
             media_bytes = await response.read()
 
     return media_bytes, mime_type
+
 
 def upload_media_file_to_gcs(
     bucket_name: str, blob_path: str, media_bytes: bytes, mime_type: str

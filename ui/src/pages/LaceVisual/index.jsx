@@ -1,30 +1,21 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Box,
-  Button,
-  CircularProgress,
-  Container,
-  Divider,
-  FormControl,
-  FormControlLabel,
-  FormLabel,
-  Paper,
-  Radio,
-  RadioGroup,
-  Stack,
-  TextField,
-  Typography,
-  Alert,
-} from '@mui/material';
-import CloudUploadIcon from '@mui/icons-material/CloudUpload';
-import ImageIcon from '@mui/icons-material/Image';
-import MovieIcon from '@mui/icons-material/Movie';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ReadyState } from 'react-use-websocket';
+import { CloudUpload, Film, ImageIcon, Loader2 } from 'lucide-react';
 
-import AgentArtifactGallery from '../../components/AgentArtifactGallery/index.jsx';
-import { useWebSocketContext } from '../../contexts/WebSocketContext/index.jsx';
+import AgentArtifactGallery from '@/components/AgentArtifactGallery/index.jsx';
+import { useWebSocketContext } from '@/contexts/WebSocketContext/index.jsx';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Label } from '@/components/ui/label';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Separator } from '@/components/ui/separator';
+import { Textarea } from '@/components/ui/textarea';
+import { cn } from '@/lib/utils';
 
 export default function LaceVisualPage() {
+  const { t } = useTranslation();
   const { sendJsonMessage, lastJsonMessage, readyState } = useWebSocketContext();
   const fileInputRef = useRef(null);
 
@@ -74,7 +65,7 @@ export default function LaceVisualPage() {
     }
 
     if (event === 'error') {
-      const message = typeof data === 'string' ? data : data.message || '发生未知错误';
+      const message = typeof data === 'string' ? data : data.message || t('lace.unknownError');
       if (phase === 'video') {
         setVideoError(message);
         setLoadingVideo(false);
@@ -83,17 +74,17 @@ export default function LaceVisualPage() {
         setLoadingImages(false);
       }
     }
-  }, [lastJsonMessage]);
+  }, [lastJsonMessage, t]);
 
   const handleFileSelect = useCallback(
     (file) => {
       if (!file || !file.type.startsWith('image/')) {
-        setImageError('请上传图片文件（JPEG 或 PNG）');
+        setImageError(t('lace.invalidFile'));
         return;
       }
 
       if (!isWsReady) {
-        setImageError('WebSocket 未连接，请稍后重试');
+        setImageError(t('lace.wsError'));
         return;
       }
 
@@ -126,7 +117,7 @@ export default function LaceVisualPage() {
       };
       fileReader.readAsDataURL(file);
     },
-    [isWsReady, sendJsonMessage],
+    [isWsReady, sendJsonMessage, t],
   );
 
   const handleDrop = useCallback(
@@ -139,11 +130,11 @@ export default function LaceVisualPage() {
 
   const handleGenerateVideo = useCallback(() => {
     if (!sessionId) {
-      setVideoError('请先生成成衣效果图');
+      setVideoError(t('lace.needImagesFirst'));
       return;
     }
     if (!sceneDescription.trim()) {
-      setVideoError('请填写视频场景描述');
+      setVideoError(t('lace.needScene'));
       return;
     }
 
@@ -157,7 +148,7 @@ export default function LaceVisualPage() {
         scene_description: sceneDescription.trim(),
       },
     });
-  }, [sessionId, sceneDescription, selectedImage, sendJsonMessage]);
+  }, [sessionId, sceneDescription, selectedImage, sendJsonMessage, t]);
 
   const handleReset = useCallback(() => {
     setLoadingImages(false);
@@ -174,177 +165,158 @@ export default function LaceVisualPage() {
   }, []);
 
   return (
-    <Box
-      sx={{
-        width: '100%',
-        minHeight: '100vh',
-        overflow: 'auto',
-        background: 'linear-gradient(135deg, #0f0c29, #302b63, #24243e)',
-      }}
-    >
-      <Container sx={{ py: 6 }}>
-        <Paper elevation={4} sx={{ p: { xs: 3, md: 5 }, borderRadius: 3, maxWidth: 960, mx: 'auto' }}>
-          <Stack spacing={5}>
-            <Box>
-              <Typography variant="h4" gutterBottom fontWeight={300} letterSpacing={2}>
-                蕾丝视觉导演
-              </Typography>
-              <Typography variant="body1" color="text.secondary">
-                上传蕾丝面料图生成成衣效果图，满意后可随时继续生成动态视频。两个功能相互独立，可按需使用。
-              </Typography>
-            </Box>
+    <div className="mx-auto max-w-3xl space-y-8">
+      <header className="space-y-2">
+        <p className="text-xs font-medium uppercase tracking-[0.2em] text-primary">{t('lace.eyebrow')}</p>
+        <h1 className="font-serif text-4xl font-semibold">{t('lace.title')}</h1>
+        <p className="text-muted-foreground">{t('lace.subtitle')}</p>
+      </header>
 
-            {/* Section 1: Garment images */}
-            <Stack spacing={3}>
-              <Stack direction="row" alignItems="center" spacing={1}>
-                <ImageIcon color="primary" />
-                <Typography variant="h6">成衣生图</Typography>
-              </Stack>
+      <Card>
+        <CardHeader>
+          <div className="flex items-center gap-2">
+            <ImageIcon className="h-5 w-5 text-primary" />
+            <CardTitle>{t('lace.garmentSection')}</CardTitle>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {imageError && (
+            <Alert variant="destructive">
+              <AlertDescription>{imageError}</AlertDescription>
+            </Alert>
+          )}
 
-              {imageError && <Alert severity="error">{imageError}</Alert>}
-
-              <Box
-                onDrop={handleDrop}
-                onDragOver={(e) => e.preventDefault()}
-                onClick={() => !loadingImages && fileInputRef.current?.click()}
-                sx={{
-                  border: '2px dashed',
-                  borderColor: loadingImages ? 'primary.main' : 'divider',
-                  borderRadius: 2,
-                  p: 5,
-                  textAlign: 'center',
-                  cursor: loadingImages ? 'default' : 'pointer',
-                  bgcolor: 'background.default',
-                  transition: 'border-color 0.2s',
-                  '&:hover': { borderColor: loadingImages ? 'primary.main' : 'primary.light' },
-                }}
-              >
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  hidden
-                  onChange={(e) => handleFileSelect(e.target.files[0])}
-                />
-                {loadingImages ? (
-                  <Stack alignItems="center" spacing={2}>
-                    <CircularProgress />
-                    <Typography color="text.secondary">
-                      正在解析蕾丝比例并生成 4 张成衣效果图，请稍候...
-                    </Typography>
-                  </Stack>
-                ) : (
-                  <Stack alignItems="center" spacing={2}>
-                    <CloudUploadIcon sx={{ fontSize: 48, color: 'text.secondary' }} />
-                    <Typography variant="h6">拖拽或点击上传面料图</Typography>
-                    <Typography variant="body2" color="text.secondary">
-                      蕾丝花样细节与人体对比图（JPEG / PNG）
-                    </Typography>
-                    {previewUrl && (
-                      <Box
-                        component="img"
-                        src={previewUrl}
-                        alt="预览"
-                        sx={{ maxHeight: 180, maxWidth: '100%', mt: 1, borderRadius: 1 }}
-                      />
-                    )}
-                  </Stack>
-                )}
-              </Box>
-
-              {analysis && (
-                <Alert severity="info" sx={{ whiteSpace: 'pre-wrap' }}>
-                  <Typography variant="subtitle2" gutterBottom>
-                    面料解析结果
-                  </Typography>
-                  {analysis}
-                </Alert>
-              )}
-
-              {hasGarmentImages && (
-                <AgentArtifactGallery artifacts={imageArtifacts} />
-              )}
-            </Stack>
-
-            <Divider />
-
-            {/* Section 2: Video generation (optional, linked via session) */}
-            <Stack spacing={3}>
-              <Stack direction="row" alignItems="center" spacing={1}>
-                <MovieIcon color="secondary" />
-                <Typography variant="h6">动态视频</Typography>
-                <Typography variant="body2" color="text.secondary">
-                  （可选，需先完成成衣生图）
-                </Typography>
-              </Stack>
-
-              {videoError && <Alert severity="error">{videoError}</Alert>}
-
-              {!hasGarmentImages ? (
-                <Alert severity="info">
-                  生成成衣图后，可在此选择满意的图片并描述场景，继续生成动态展示视频。
-                </Alert>
-              ) : (
-                <Stack spacing={3}>
-                  <Alert severity="success">
-                    已生成 {imageArtifacts.length} 张成衣效果图。如需动态视频，请选择图片并描述场景。
-                  </Alert>
-
-                  <FormControl>
-                    <FormLabel>选择参考成衣图</FormLabel>
-                    <RadioGroup
-                      row
-                      value={selectedImage}
-                      onChange={(e) => setSelectedImage(e.target.value)}
-                    >
-                      {imageArtifacts.map((_, i) => (
-                        <FormControlLabel
-                          key={i + 1}
-                          value={String(i + 1)}
-                          control={<Radio />}
-                          label={`第 ${i + 1} 张`}
-                        />
-                      ))}
-                    </RadioGroup>
-                  </FormControl>
-
-                  <TextField
-                    label="视频场景描述"
-                    placeholder="例如：模特走在巴黎街头、在极简工作室微风吹拂"
-                    multiline
-                    rows={3}
-                    fullWidth
-                    value={sceneDescription}
-                    onChange={(e) => setSceneDescription(e.target.value)}
-                  />
-
-                  <Button
-                    variant="contained"
-                    color="secondary"
-                    size="large"
-                    endIcon={loadingVideo ? <CircularProgress size={20} color="inherit" /> : <MovieIcon />}
-                    onClick={handleGenerateVideo}
-                    disabled={loadingVideo || !isWsReady || !sceneDescription.trim()}
-                    sx={{ alignSelf: 'flex-start' }}
-                  >
-                    {loadingVideo ? '正在生成视频...' : '生成动态展示视频'}
-                  </Button>
-
-                  {videoArtifacts.length > 0 && (
-                    <AgentArtifactGallery artifacts={videoArtifacts} />
-                  )}
-                </Stack>
-              )}
-            </Stack>
-
-            {(hasGarmentImages || videoArtifacts.length > 0) && (
-              <Button variant="outlined" onClick={handleReset} sx={{ alignSelf: 'flex-start' }}>
-                重新开始
-              </Button>
+          <div
+            role="button"
+            tabIndex={0}
+            onDrop={handleDrop}
+            onDragOver={(e) => e.preventDefault()}
+            onClick={() => !loadingImages && fileInputRef.current?.click()}
+            onKeyDown={(e) => e.key === 'Enter' && !loadingImages && fileInputRef.current?.click()}
+            className={cn(
+              'rounded-xl border-2 border-dashed border-border bg-muted/30 p-8 text-center transition-colors',
+              loadingImages ? 'cursor-default' : 'cursor-pointer hover:border-primary/50 hover:bg-muted/50',
             )}
-          </Stack>
-        </Paper>
-      </Container>
-    </Box>
+          >
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={(e) => handleFileSelect(e.target.files[0])}
+            />
+            {loadingImages ? (
+              <div className="flex flex-col items-center gap-3">
+                <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                <p className="text-sm text-muted-foreground">{t('lace.generatingImages')}</p>
+              </div>
+            ) : (
+              <div className="flex flex-col items-center gap-3">
+                <CloudUpload className="h-10 w-10 text-muted-foreground" />
+                <p className="font-medium">{t('lace.uploadTitle')}</p>
+                <p className="text-sm text-muted-foreground">{t('lace.uploadHint')}</p>
+                {previewUrl && (
+                  <img src={previewUrl} alt="" className="mt-2 max-h-44 rounded-lg border object-contain" />
+                )}
+              </div>
+            )}
+          </div>
+
+          {analysis && (
+            <Alert variant="info">
+              <AlertTitle>{t('lace.analysisTitle')}</AlertTitle>
+              <AlertDescription className="whitespace-pre-wrap">{analysis}</AlertDescription>
+            </Alert>
+          )}
+
+          {hasGarmentImages && <AgentArtifactGallery artifacts={imageArtifacts} />}
+        </CardContent>
+      </Card>
+
+      <Separator />
+
+      <Card>
+        <CardHeader>
+          <div className="flex flex-wrap items-center gap-2">
+            <Film className="h-5 w-5 text-accent-foreground" />
+            <CardTitle>{t('lace.videoSection')}</CardTitle>
+            <CardDescription className="ml-0 w-full sm:ml-2 sm:w-auto">({t('lace.videoOptional')})</CardDescription>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {videoError && (
+            <Alert variant="destructive">
+              <AlertDescription>{videoError}</AlertDescription>
+            </Alert>
+          )}
+
+          {!hasGarmentImages ? (
+            <Alert variant="info">
+              <AlertDescription>{t('lace.videoHintEmpty')}</AlertDescription>
+            </Alert>
+          ) : (
+            <div className="space-y-4">
+              <Alert variant="success">
+                <AlertDescription>
+                  {t('lace.videoHintReady', { count: imageArtifacts.length })}
+                </AlertDescription>
+              </Alert>
+
+              <div className="space-y-3">
+                <Label>{t('lace.selectImage')}</Label>
+                <RadioGroup
+                  className="flex flex-wrap gap-4"
+                  value={selectedImage}
+                  onValueChange={setSelectedImage}
+                >
+                  {imageArtifacts.map((_, i) => (
+                    <div key={i + 1} className="flex items-center gap-2">
+                      <RadioGroupItem value={String(i + 1)} id={`img-${i + 1}`} />
+                      <Label htmlFor={`img-${i + 1}`}>{t('lace.imageN', { n: i + 1 })}</Label>
+                    </div>
+                  ))}
+                </RadioGroup>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="scene">{t('lace.sceneLabel')}</Label>
+                <Textarea
+                  id="scene"
+                  rows={3}
+                  value={sceneDescription}
+                  placeholder={t('lace.scenePlaceholder')}
+                  onChange={(e) => setSceneDescription(e.target.value)}
+                />
+              </div>
+
+              <Button
+                onClick={handleGenerateVideo}
+                disabled={loadingVideo || !isWsReady || !sceneDescription.trim()}
+              >
+                {loadingVideo ? (
+                  <>
+                    <Loader2 className="animate-spin" />
+                    {t('lace.generatingVideo')}
+                  </>
+                ) : (
+                  <>
+                    <Film />
+                    {t('lace.generateVideo')}
+                  </>
+                )}
+              </Button>
+
+              {videoArtifacts.length > 0 && <AgentArtifactGallery artifacts={videoArtifacts} />}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {(hasGarmentImages || videoArtifacts.length > 0) && (
+        <Button variant="outline" onClick={handleReset}>
+          {t('common.reset')}
+        </Button>
+      )}
+    </div>
   );
 }
