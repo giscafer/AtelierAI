@@ -137,7 +137,7 @@ BIGQUERY_TABLE_ID=fashion_ai_met
 BIGQUERY_VECTOR_INDEX_ID=met_data_index
 
 VEO2_MODEL_ID=veo-3.0-generate-preview
-IMAGEN_MODEL_ID=imagen-4.0-generate-001
+IMAGEN_MODEL_ID=gemini-2.5-flash-image
 
 MEDIA_FILES_BUCKET_GCS_URI=gs://<your-bucket-name>
 ```
@@ -241,7 +241,7 @@ Output is written to `src/ai_fashion_house/web/static/`. After building, `ai-fas
 | `setup-rag` fails with `/projects//datasets` | `GOOGLE_CLOUD_PROJECT` is empty in `.env` | Set it to your GCP project ID |
 | `Cloud AI API is not enabled` | Vertex AI API not enabled | Run the `gcloud services enable` command above |
 | `Publisher model gemini-2.0-flash was not found` | Outdated Gemini model in agents or `.env` | Agents use `gemini-2.5-flash`; set `BIGQUERY_CAPTIONING_MODEL=gemini-2.5-flash` and restart the backend |
-| `Publisher model imagen-4.0-generate-preview-06-06 was not found` | Imagen 4 preview models discontinued | Set `IMAGEN_MODEL_ID=imagen-4.0-generate-001` (or `imagen-4.0-fast-generate-001`) and restart the backend |
+| `Publisher model imagen-4.0-generate-preview-06-06 was not found` | Imagen 4 preview models discontinued | Set `IMAGEN_MODEL_ID=gemini-2.5-flash-image` (or `imagen-4.0-fast-generate-001`) and restart the backend |
 | `Using SOCKS proxy, but the 'socksio' package is not installed` | `all_proxy=socks5://...` without SOCKS support | Re-run `uv sync` (includes `httpx[socks]`) or `pip install httpx[socks]` |
 | **Start Design** button is greyed out | Backend not running or WebSocket failed | Start `ai-fashion-house start --reload`, confirm [http://localhost:8080](http://localhost:8080) returns 200, refresh the frontend |
 | `[Errno 48] Address already in use` | Port 8080 occupied by a crashed process | `lsof -ti :8080 \| xargs kill -9`, then restart the backend |
