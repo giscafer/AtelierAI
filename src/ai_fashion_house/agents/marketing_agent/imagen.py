@@ -78,7 +78,7 @@ async def generate_image(enhanced_prompt: str, tool_context: Optional[ToolContex
         if not enhanced_prompt.strip():
             raise ValueError("Prompt must not be empty.")
         response = genai_client.models.generate_images(
-            model=os.getenv("IMAGEN_MODEL_ID","imagen-4.0-generate-preview-06-06"),
+            model=os.getenv("IMAGEN_MODEL_ID", "imagen-4.0-generate-001"),
             prompt=enhanced_prompt,
             config=types.GenerateImagesConfig(
                 aspect_ratio="16:9",

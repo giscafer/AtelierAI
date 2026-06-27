@@ -1,7 +1,7 @@
 
 CREATE OR REPLACE MODEL `met_data.gemini_model`
   REMOTE WITH CONNECTION `us.met_data_conn`
-  OPTIONS (ENDPOINT = 'gemini-2.0-flash');
+  OPTIONS (ENDPOINT = 'gemini-2.5-flash');
 
 CREATE OR REPLACE MODEL `met_data.embeddings_model`
   REMOTE WITH CONNECTION `us.met_data_conn`

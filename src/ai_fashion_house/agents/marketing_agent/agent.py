@@ -12,7 +12,7 @@ from ai_fashion_house.agents.marketing_agent.prompts import get_instructions
 fashion_design_agent_tool = agent_tool.AgentTool(agent=fashion_design_agent)
 
 root_agent = Agent(
-    model="gemini-2.0-flash",
+    model="gemini-2.5-flash",
     name="marketing_agent",
     instruction=get_instructions(),
     description="Coordinates the fashion creative process by running style agent and generating fashion media.",
