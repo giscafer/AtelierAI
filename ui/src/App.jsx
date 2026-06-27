@@ -13,11 +13,11 @@ export default function App() {
     const { event, data } = lastJsonMessage;
 
     if (['function_call', 'function_response', 'text_response'].includes(event)) {
-      if (data?.workflow === 'lace_visual') return;
+      if (data?.workflow === 'lace_visual' || data?.workflow === 'garment_three_view') return;
       queryClient.setQueryData(['agentLogs'], (prev = []) => [...prev, { event, data }]);
     }
     if (event === 'artifact') {
-      if (data?.workflow === 'lace_visual') return;
+      if (data?.workflow === 'lace_visual' || data?.workflow === 'garment_three_view') return;
       queryClient.setQueryData(['agentArtifacts'], (prev = []) => [...prev, data]);
     }
     if (event === 'state') {

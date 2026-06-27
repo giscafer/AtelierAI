@@ -8,6 +8,7 @@ from google.genai.errors import ClientError
 from PIL import Image
 
 from ai_fashion_house.agents.lace_visual_agent.prompts import (
+    get_editorial_grid_prompt,
     get_fabric_analysis_prompt,
     get_garment_image_prompt,
     get_scene_video_prompt,
@@ -69,6 +70,7 @@ async def generate_garment_images(
     extra_constraints: str = "",
     reference_gcs_uris: list[str] | None = None,
     reference_mime_types: list[str] | None = None,
+    include_grid: bool = True,
 ) -> list[dict[str, str]]:
     """Generate editorial garment images based on fabric analysis."""
     bucket_uri = os.getenv("MEDIA_FILES_BUCKET_GCS_URI")
@@ -81,10 +83,17 @@ async def generate_garment_images(
     results: list[dict[str, str]] = []
 
     for i in range(1, GARMENT_IMAGE_COUNT + 1):
-        prompt = get_garment_image_prompt(fabric_analysis, i, extra_constraints)
+        use_grid = include_grid and i == 2
+        if use_grid:
+            prompt = get_editorial_grid_prompt(fabric_analysis, extra_constraints)
+            aspect_ratio = "1:1"
+        else:
+            prompt = get_garment_image_prompt(fabric_analysis, i, extra_constraints)
+            aspect_ratio = "3:4"
+
         generated = generate_image_from_prompt(
             prompt=prompt,
-            aspect_ratio="3:4",
+            aspect_ratio=aspect_ratio,
             output_gcs_uri=bucket_uri,
             gcs_blob_path=f"lace_visual/{session_id}/garment_image_{i}.png",
             reference_image_uris=reference_gcs_uris,
@@ -107,6 +116,7 @@ async def generate_garment_images(
             "gcs_uri": gcs_uri,
             "mime_type": image_mime,
             "bytes": image_bytes,
+            "is_grid": use_grid,
         })
 
     return results

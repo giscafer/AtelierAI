@@ -32,6 +32,7 @@ async def run_garment_generation(
     images: list[dict[str, str]],
     session_id: str,
     extra_constraints: str = "",
+    include_grid: bool = True,
 ) -> dict:
     """Upload references, analyze fabric, and generate garment images."""
     if not images:
@@ -61,6 +62,7 @@ async def run_garment_generation(
         extra_constraints=extra_constraints,
         reference_gcs_uris=reference_uris,
         reference_mime_types=mime_types,
+        include_grid=include_grid,
     )
 
     session = LaceVisualSession(
@@ -76,6 +78,8 @@ async def run_garment_generation(
             "filename": img["filename"],
             "mime_type": img["mime_type"],
             "section_name": "成衣效果图",
+            "caption": img["filename"],
+            "is_grid": img.get("is_grid", False),
             "content": base64.b64encode(img["bytes"]).decode("utf-8"),
         }
         for img in garment_images

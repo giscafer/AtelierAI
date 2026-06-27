@@ -18,6 +18,7 @@
     "main": "Studio",
     "home": "Design Studio",
     "laceVisual": "Lace Visual Director",
+    "garmentThreeView": "Garment Three Views",
     "about": "About Project"
   },
   "home": {
@@ -46,11 +47,14 @@
     "referenceN": "Reference {{n}}",
     "constraintsLabel": "Creative direction (optional)",
     "constraintsPlaceholder": "e.g. A-line midi skirt, cap sleeves — avoid changing lace motif or scale",
+    "includeGridLabel": "Include four-panel editorial grid",
+    "includeGridHint": "When enabled, the 2nd render uses a 2×2 fashion editorial grid layout",
     "generateGarments": "Atelier Compose",
     "generatingImages": "Analyzing lace and composing garment renders…",
     "analysisTitle": "Fabric analysis",
     "selectImage": "Select reference render",
     "imageN": "Render {{n}}",
+    "gridImage": "Four-panel grid",
     "sceneLabel": "Scene description",
     "scenePlaceholder": "e.g. Model walking a Paris street, breeze in a minimal studio",
     "generateVideo": "Generate motion video",
@@ -61,6 +65,22 @@
     "wsError": "WebSocket disconnected. Please wait and try again.",
     "needImagesFirst": "Generate garment renders first.",
     "needScene": "Please enter a scene description.",
+    "unknownError": "An unknown error occurred."
+  },
+  "threeView": {
+    "eyebrow": "Image-to-image · Three views",
+    "title": "Garment Three Views",
+    "subtitle": "Upload one garment reference: first a hollow front view, then a hollow three-view sheet — pure white, no body or mannequin.",
+    "section": "Three-view generation",
+    "uploadTitle": "Drop or click to upload a garment reference",
+    "uploadHint": "Photo or render showing the garment (JPEG / PNG, 1 image)",
+    "aspectRatioLabel": "Aspect ratio",
+    "aspectRatioHint": "Landscape ratios work best for side-by-side three views",
+    "generate": "Generate three views",
+    "generating": "Generating front view and three-view sheet…",
+    "resultN": "Option {{n}}",
+    "invalidFile": "Please upload an image file (JPEG or PNG).",
+    "wsError": "WebSocket disconnected. Please wait and try again.",
     "unknownError": "An unknown error occurred."
   },
   "about": {

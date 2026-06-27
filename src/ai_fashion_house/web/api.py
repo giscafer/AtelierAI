@@ -11,6 +11,7 @@ from google.adk.agents import BaseAgent
 from google.adk.runners import InMemoryRunner
 from google.adk.events.event import Event as ADKEvent
 from google.genai import types
+from ai_fashion_house.agents.garment_three_view_agent.workflow import run_three_view_generation
 from ai_fashion_house.agents.lace_visual_agent.workflow import run_garment_generation, run_video_generation
 from ai_fashion_house.agents.marketing_agent.agent import root_agent
 
@@ -81,6 +82,10 @@ async def websocket_receiver(websocket: WebSocket):
                 await handle_lace_visual_video(websocket, data)
                 continue
 
+            if event_type == "start_garment_three_view":
+                await handle_garment_three_view(websocket, data)
+                continue
+
             if event_type != "start_design":
                 await websocket.send_json({"event": "error", "data": "Unknown event type."})
                 continue
@@ -129,6 +134,7 @@ async def handle_lace_visual_images(websocket: WebSocket, data: dict) -> None:
     """Handle lace fabric upload: analyze and generate garment images."""
     session_id = data.get("session_id", str(uuid.uuid4()))
     extra_constraints = data.get("extra_constraints", "")
+    include_grid = data.get("include_grid", True)
 
     images_payload = data.get("images")
     if not images_payload:
@@ -152,7 +158,9 @@ async def handle_lace_visual_images(websocket: WebSocket, data: dict) -> None:
     })
 
     try:
-        result = await run_garment_generation(images_payload, session_id, extra_constraints)
+        result = await run_garment_generation(
+            images_payload, session_id, extra_constraints, include_grid=include_grid
+        )
 
         await websocket.send_json({
             "event": "text_response",
@@ -185,6 +193,62 @@ async def handle_lace_visual_images(websocket: WebSocket, data: dict) -> None:
         await websocket.send_json({
             "event": "error",
             "data": {"workflow": "lace_visual", "phase": "images", "message": str(e)},
+        })
+
+
+async def handle_garment_three_view(websocket: WebSocket, data: dict) -> None:
+    """Handle garment reference upload and generate front/side/back views."""
+    session_id = data.get("session_id", str(uuid.uuid4()))
+
+    images_payload = data.get("images")
+    if not images_payload:
+        image_b64 = data.get("image")
+        if image_b64:
+            images_payload = [{
+                "data": image_b64,
+                "mime_type": data.get("mime_type", "image/png"),
+            }]
+
+    if not images_payload:
+        await websocket.send_json({
+            "event": "error",
+            "data": {"workflow": "garment_three_view", "message": "No image provided."},
+        })
+        return
+
+    await websocket.send_json({
+        "event": "log",
+        "data": {"workflow": "garment_three_view", "message": "正在生成服装三视图…"},
+    })
+
+    aspect_ratio = data.get("aspect_ratio", "")
+
+    try:
+        result = await run_three_view_generation(
+            images_payload,
+            session_id,
+            aspect_ratio=aspect_ratio,
+        )
+
+        for artifact in result["artifacts"]:
+            await websocket.send_json({
+                "event": "artifact",
+                "data": {"workflow": "garment_three_view", **artifact},
+            })
+
+        await websocket.send_json({
+            "event": "garment_three_view_complete",
+            "data": {
+                "workflow": "garment_three_view",
+                "session_id": result["session_id"],
+            },
+        })
+    except Exception as e:
+        logger.error(f"❌ Garment three-view generation error: {e}")
+        logger.debug(traceback.format_exc())
+        await websocket.send_json({
+            "event": "error",
+            "data": {"workflow": "garment_three_view", "message": str(e)},
         })
 
 
