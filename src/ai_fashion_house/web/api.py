@@ -11,6 +11,7 @@ from google.adk.agents import BaseAgent
 from google.adk.runners import InMemoryRunner
 from google.adk.events.event import Event as ADKEvent
 from google.genai import types
+from ai_fashion_house.agents.lace_visual_agent.workflow import run_garment_generation, run_video_generation
 from ai_fashion_house.agents.marketing_agent.agent import root_agent
 
 # Load environment variables
@@ -72,6 +73,14 @@ async def websocket_receiver(websocket: WebSocket):
 
             logger.info(f"📥 Event '{event_type}' from {client_info}: {data}")
 
+            if event_type == "start_lace_visual":
+                await handle_lace_visual_images(websocket, data)
+                continue
+
+            if event_type == "lace_visual_video":
+                await handle_lace_visual_video(websocket, data)
+                continue
+
             if event_type != "start_design":
                 await websocket.send_json({"event": "error", "data": "Unknown event type."})
                 continue
@@ -114,6 +123,106 @@ async def websocket_receiver(websocket: WebSocket):
         logger.error(f"❗ Unexpected WebSocket error from {client_info}: {e}")
         logger.debug(traceback.format_exc())
         await websocket.close(code=1011, reason="Internal server error")
+
+
+async def handle_lace_visual_images(websocket: WebSocket, data: dict) -> None:
+    """Handle lace fabric upload: analyze and generate 4 garment images."""
+    image_b64 = data.get("image")
+    mime_type = data.get("mime_type", "image/png")
+    session_id = data.get("session_id", str(uuid.uuid4()))
+
+    if not image_b64:
+        await websocket.send_json({
+            "event": "error",
+            "data": {"workflow": "lace_visual", "phase": "images", "message": "No image provided."},
+        })
+        return
+
+    await websocket.send_json({
+        "event": "log",
+        "data": {"workflow": "lace_visual", "phase": "images", "message": "正在解析蕾丝面料比例并生成成衣效果图..."},
+    })
+
+    try:
+        result = await run_garment_generation(image_b64, mime_type, session_id)
+
+        await websocket.send_json({
+            "event": "text_response",
+            "data": {
+                "workflow": "lace_visual",
+                "phase": "images",
+                "author": "lace_visual_director",
+                "text": result["fabric_analysis"],
+                "is_final": True,
+            },
+        })
+
+        for artifact in result["artifacts"]:
+            await websocket.send_json({
+                "event": "artifact",
+                "data": {"workflow": "lace_visual", "phase": "images", **artifact},
+            })
+
+        await websocket.send_json({
+            "event": "lace_visual_images_complete",
+            "data": {
+                "workflow": "lace_visual",
+                "phase": "images",
+                "session_id": result["session_id"],
+            },
+        })
+    except Exception as e:
+        logger.error(f"❌ Lace visual image generation error: {e}")
+        logger.debug(traceback.format_exc())
+        await websocket.send_json({
+            "event": "error",
+            "data": {"workflow": "lace_visual", "phase": "images", "message": str(e)},
+        })
+
+
+async def handle_lace_visual_video(websocket: WebSocket, data: dict) -> None:
+    """Handle video generation from a selected garment image."""
+    session_id = data.get("session_id")
+    selected_image = data.get("selected_image")
+    scene_description = data.get("scene_description", "")
+
+    if not session_id:
+        await websocket.send_json({
+            "event": "error",
+            "data": {"workflow": "lace_visual", "phase": "video", "message": "Missing session_id."},
+        })
+        return
+
+    await websocket.send_json({
+        "event": "log",
+        "data": {"workflow": "lace_visual", "phase": "video", "message": "正在生成动态展示视频..."},
+    })
+
+    try:
+        result = await run_video_generation(session_id, int(selected_image), scene_description)
+
+        for artifact in result["artifacts"]:
+            await websocket.send_json({
+                "event": "artifact",
+                "data": {"workflow": "lace_visual", "phase": "video", **artifact},
+            })
+
+        await websocket.send_json({
+            "event": "lace_visual_video_complete",
+            "data": {
+                "workflow": "lace_visual",
+                "phase": "video",
+                "session_id": result["session_id"],
+                "selected_image": result["selected_image"],
+            },
+        })
+    except Exception as e:
+        logger.error(f"❌ Lace visual video generation error: {e}")
+        logger.debug(traceback.format_exc())
+        await websocket.send_json({
+            "event": "error",
+            "data": {"workflow": "lace_visual", "phase": "video", "message": str(e)},
+        })
 
 
 async def handle_event(event: ADKEvent, websocket: WebSocket) -> None:

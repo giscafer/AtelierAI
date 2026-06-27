@@ -51,24 +51,28 @@ def parse_gcs_uri(gcs_uri: str) -> tuple[str, str]:
     Parses a GCS URI and returns the bucket name and blob path.
 
     Args:
-        gcs_uri (str): A URI in the format gs://bucket-name/path/to/blob
+        gcs_uri (str): A URI in the format gs://bucket-name or gs://bucket-name/path/to/blob
 
     Returns:
-        tuple[str, str]: A tuple containing the bucket name and the blob path.
+        tuple[str, str]: Bucket name and blob path (empty string when URI is bucket-only).
     """
     if not gcs_uri.startswith("gs://"):
         raise ValueError("Invalid GCS URI. Must start with 'gs://'")
 
-    # Remove 'gs://' prefix and split once at the first '/'
     parts = gcs_uri[5:].split("/", 1)
-
-    if len(parts) != 2:
-        raise ValueError("GCS URI must contain both bucket and object path")
+    if not parts[0]:
+        raise ValueError("GCS URI must include a bucket name.")
 
     bucket_name = parts[0]
-    blob_path = parts[1]
-
+    blob_path = parts[1] if len(parts) == 2 else ""
     return bucket_name, blob_path
+
+
+def resolve_gcs_output_uri(base_uri: str, relative_path: str) -> str:
+    """Build a full gs:// URI from a bucket/prefix URI and a relative object path."""
+    bucket_name, prefix = parse_gcs_uri(base_uri)
+    blob_path = f"{prefix}/{relative_path}" if prefix else relative_path
+    return f"gs://{bucket_name}/{blob_path}"
 
 def download_media_file_from_gcs(bucket_name: str, blob_path: str) -> tuple[bytes, str]:
     """

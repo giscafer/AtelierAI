@@ -1,6 +1,7 @@
 import * as React from 'react';
 import HomeIcon from '@mui/icons-material/Home';
 import InfoIcon from '@mui/icons-material/Info';
+import StyleIcon from '@mui/icons-material/Style';
 import { ReactRouterAppProvider } from '@toolpad/core/react-router';
 import { Outlet } from 'react-router';
 import {useEffect} from "react";
@@ -18,6 +19,11 @@ const NAVIGATION = [
   {
     title: 'Home',
     icon: <HomeIcon />,
+  },
+  {
+    segment: 'lace-visual',
+    title: '蕾丝视觉导演',
+    icon: <StyleIcon />,
   },
   {
     segment: 'about',
@@ -79,9 +85,11 @@ export default function App() {
     console.log('Received WebSocket message:', lastJsonMessage);
 
     if (['function_call', 'function_response', 'text_response'].includes(event)) {
+      if (data?.workflow === 'lace_visual') return;
       queryClient.setQueryData(['agentLogs'], (prev = []) => [...prev, { event, data }]);
     }
     if (event === 'artifact') {
+      if (data?.workflow === 'lace_visual') return;
       // reset the artifacts query data
       queryClient.setQueryData(['agentArtifacts'], (prev = []) => [...prev, data]);
     }

@@ -5,6 +5,7 @@ import './index.css'
 import App from './App.jsx'
 import Layout from './layouts/Default/index.jsx';
 import HomePage from './pages/Home/index.jsx';
+import LaceVisualPage from './pages/LaceVisual/index.jsx';
 import ProjectOverviewPage from "./pages/ProjectOverviewPage/index.jsx";
 import {WebSocketProvider} from './contexts/WebSocketContext/index.jsx';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -22,6 +23,10 @@ const router = createBrowserRouter([
           {
             path: '',
             Component: HomePage,
+          },
+          {
+            path: 'lace-visual',
+            Component: LaceVisualPage,
           },
           {
             path: 'about',

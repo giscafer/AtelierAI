@@ -100,7 +100,7 @@ BIGQUERY_TABLE_ID=fashion_ai_met
 BIGQUERY_VECTOR_INDEX_ID=met_data_index
 
 VEO2_MODEL_ID=veo-3.0-generate-preview
-IMAGEN_MODEL_ID=imagen-4.0-generate-preview-06-06
+IMAGEN_MODEL_ID=gemini-2.5-flash-image
 
 MEDIA_FILES_BUCKET_GCS_URI=gs://<your-bucket-name>
 ```
@@ -286,7 +286,7 @@ BIGQUERY_CAPTIONING_MODEL=gemini-2.5-flash,\
 BIGQUERY_TABLE_ID=fashion_ai_met,\
 BIGQUERY_VECTOR_INDEX_ID=met_data_index,\
 VEO2_MODEL_ID=veo-3.0-generate-preview,\
-IMAGEN_MODEL_ID=imagen-4.0-generate-preview-06-06,\
+IMAGEN_MODEL_ID=gemini-2.5-flash-image,\
 MEDIA_FILES_BUCKET_GCS_URI=gs://$BUCKET_NAME" \
   --project $PROJECT_ID
 ```
