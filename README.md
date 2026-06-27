@@ -322,7 +322,113 @@ Output is written to `src/ai_fashion_house/web/static/`. After building, `ai-fas
 
 > The UI is a [React.js](https://reactjs.org/) app using [Vite](https://vite.dev/).
 
-For GCP deployment (Cloud Run, WebSocket URL, session affinity), see [DEPLOY.md](DEPLOY.md).
+---
+
+## GCP Deployment
+
+**First-time setup** (project, APIs, GCS bucket, Service Account, RAG, Dockerfile): see the full guide in [DEPLOY.md](DEPLOY.md).
+
+After the initial deployment, use the steps below to **rebuild and redeploy** when you change application code.
+
+### Environment variables
+
+Set these once per shell session (adjust values for your project):
+
+```bash
+export PROJECT_ID=<your-project-id>
+export REGION=us-central1
+export BUCKET_NAME=<your-bucket-name>
+export SA=ai-fashion-house-sa@${PROJECT_ID}.iam.gserviceaccount.com
+export IMAGE=${REGION}-docker.pkg.dev/${PROJECT_ID}/cloud-run-source-deploy/ai-fashion-house:latest
+```
+
+### Rebuild and redeploy
+
+The production image is built with Cloud Build (Docker multi-stage: React UI + Python backend). Run from the **project root**:
+
+```bash
+# 1. Build and push image
+gcloud builds submit --region=$REGION --tag $IMAGE --project=$PROJECT_ID .
+
+# 2. Deploy to Cloud Run
+gcloud run deploy ai-fashion-house \
+  --image $IMAGE \
+  --region $REGION \
+  --service-account $SA \
+  --allow-unauthenticated \
+  --timeout 3600 \
+  --memory 2Gi \
+  --cpu 2 \
+  --min-instances 0 \
+  --max-instances 3 \
+  --session-affinity \
+  --set-env-vars "\
+GOOGLE_GENAI_USE_VERTEXAI=1,\
+GOOGLE_CLOUD_PROJECT=$PROJECT_ID,\
+GOOGLE_CLOUD_LOCATION=$REGION,\
+GOOGLE_CLOUD_IMAGE_LOCATION=global,\
+BIGQUERY_DATASET_ID=met_data,\
+BIGQUERY_CONNECTION_ID=met_data_conn,\
+BIGQUERY_REGION=US,\
+BIGQUERY_EMBEDDINGS_MODEL_ID=embeddings_model,\
+BIGQUERY_EMBEDDINGS_MODEL=text-embedding-005,\
+BIGQUERY_CAPTIONING_MODEL_ID=gemini_model,\
+BIGQUERY_CAPTIONING_MODEL=gemini-2.5-flash,\
+BIGQUERY_TABLE_ID=fashion_ai_met,\
+BIGQUERY_VECTOR_INDEX_ID=met_data_index,\
+VEO2_MODEL_ID=veo-3.1-fast-generate-001,\
+IMAGEN_MODEL_ID=gemini-2.5-flash-image,\
+MEDIA_FILES_BUCKET_GCS_URI=gs://$BUCKET_NAME" \
+  --project $PROJECT_ID
+```
+
+> **Note:** The container runs with `--workers 1` (set in `Dockerfile`) because `InMemoryRunner` session state is not shared across processes. Do not increase workers on Cloud Run.
+
+### Update environment variables only
+
+To change config without rebuilding the image:
+
+```bash
+gcloud run services update ai-fashion-house \
+  --region $REGION \
+  --update-env-vars KEY=VALUE \
+  --project $PROJECT_ID
+```
+
+For secrets (e.g. `GOOGLE_API_KEY`), use [Secret Manager](https://cloud.google.com/run/docs/configuring/secrets) with `--set-secrets` — see [DEPLOY.md](DEPLOY.md#第十步环境变量与密钥管理).
+
+### Verify deployment
+
+```bash
+export SERVICE_URL=$(gcloud run services describe ai-fashion-house \
+  --region $REGION --format='value(status.url)' --project=$PROJECT_ID)
+echo $SERVICE_URL
+
+# Health check
+curl -s "$SERVICE_URL/api/"
+# Expected: {"message":"Atelier AI API is running!"}
+
+# Recent logs
+gcloud run services logs read ai-fashion-house --region $REGION --limit 50 --project=$PROJECT_ID
+```
+
+In the browser:
+
+1. Open `$SERVICE_URL` — UI loads
+2. **Start Design** button is enabled (WebSocket connected via `wss://`)
+3. Submit a prompt and confirm agent logs and media artifacts appear
+
+### Production checklist
+
+Before deploying, confirm:
+
+| Item | Requirement |
+|------|-------------|
+| WebSocket URL | `ui/src/contexts/WebSocketContext/index.jsx` uses dynamic `wss://<host>/api/ws` (not `localhost`) |
+| Uvicorn workers | `--workers 1` in `Dockerfile` CMD |
+| Frontend build | Runs inside Docker (`yarn build` → `src/ai_fashion_house/web/static/`) |
+| RAG | `ai-fashion-house setup-rag` completed once per project |
+| `.env` | Never baked into the Docker image |
 
 ---
 
@@ -340,6 +446,10 @@ For GCP deployment (Cloud Run, WebSocket URL, session affinity), see [DEPLOY.md]
 | **Start Design** button is greyed out | Backend not running or WebSocket failed | Start `ai-fashion-house start --reload`, confirm [http://localhost:8080](http://localhost:8080) returns 200, refresh the frontend |
 | `[Errno 48] Address already in use` | Port 8080 occupied by a crashed process | `lsof -ti :8080 \| xargs kill -9`, then restart the backend |
 | `gcloud auth application-default login` consent error | Cloud Platform scope not granted | Re-run the command and accept all requested permissions in the browser |
+| Cloud Run: `ai-fashion-house: not found` | CLI not on `PATH` inside container | Ensure `Dockerfile` sets `ENV PATH="/app/.venv/bin:$PATH"` |
+| Cloud Build: `Could not load .../src/lib/utils` | `lib/` in `.gitignore` excludes `ui/src/lib/` | Use `/lib/` in `.gitignore` (root only) so `ui/src/lib/utils.js` is included |
+| Cloud Run: **Start Design** greyed out | WebSocket still points to `localhost` | Use dynamic `wss://` URL in `WebSocketContext` (see [DEPLOY.md](DEPLOY.md)) |
+| Cloud Run request timeout | Default timeout too short for Veo pipeline | Deploy with `--timeout 3600` |
 
 ---
 
