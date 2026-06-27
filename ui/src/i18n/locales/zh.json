@@ -42,7 +42,7 @@
     "videoOptional": "可选，需先完成成衣生图",
     "uploadTitle": "拖拽或点击上传面料图",
     "uploadHint": "蕾丝花样细节与人体对比图（JPEG / PNG）",
-    "generatingImages": "正在解析蕾丝比例并生成 4 张成衣效果图，请稍候…",
+    "generatingImages": "正在解析蕾丝比例并生成 2 张成衣效果图，请稍候…",
     "analysisTitle": "面料解析结果",
     "selectImage": "选择参考成衣图",
     "imageN": "第 {{n}} 张",

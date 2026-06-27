@@ -42,7 +42,7 @@
     "videoOptional": "Optional — requires garment renders first",
     "uploadTitle": "Drop or click to upload fabric",
     "uploadHint": "Lace detail with human-scale reference (JPEG / PNG)",
-    "generatingImages": "Analyzing lace proportions and generating 4 garment renders…",
+    "generatingImages": "Analyzing lace proportions and generating 2 garment renders…",
     "analysisTitle": "Fabric analysis",
     "selectImage": "Select reference render",
     "imageN": "Render {{n}}",
