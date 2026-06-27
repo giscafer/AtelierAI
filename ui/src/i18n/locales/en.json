@@ -45,7 +45,7 @@
     "uploadCount": "{{current}} / {{max}} references selected",
     "referenceN": "Reference {{n}}",
     "constraintsLabel": "Creative direction (optional)",
-    "constraintsPlaceholder": "e.g. A-line midi skirt, ivory lining, cap sleeves, Parisian minimal studio mood",
+    "constraintsPlaceholder": "e.g. A-line midi skirt, cap sleeves — avoid changing lace motif or scale",
     "generateGarments": "Atelier Compose",
     "generatingImages": "Analyzing lace and composing garment renders…",
     "analysisTitle": "Fabric analysis",

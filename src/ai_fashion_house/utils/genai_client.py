@@ -171,7 +171,7 @@ def _generate_gemini_image_content(
     client: genai.Client,
     *,
     model: str,
-    contents: str,
+    contents: str | list[typing.Any],
 ) -> typing.Any:
     """Call generate_content for Gemini image models with 429 backoff."""
     max_retries = _image_gen_max_retries()
@@ -207,6 +207,8 @@ def generate_image_from_prompt(
     aspect_ratio: str | None = None,
     output_gcs_uri: str | None = None,
     gcs_blob_path: str | None = None,
+    reference_image_uris: list[str] | None = None,
+    reference_mime_types: list[str | None] | None = None,
     client: genai.Client | None = None,
 ) -> dict[str, typing.Any]:
     """Generate one image via Gemini generate_content or Imagen generate_images."""
@@ -218,10 +220,26 @@ def generate_image_from_prompt(
         if aspect_ratio:
             effective_prompt = f"{prompt}\n\nImage aspect ratio: {aspect_ratio}."
 
+        contents: str | list[typing.Any] = effective_prompt
+        if reference_image_uris:
+            parts: list[typing.Any] = []
+            for index, uri in enumerate(reference_image_uris):
+                explicit_mime = (
+                    reference_mime_types[index]
+                    if reference_mime_types and index < len(reference_mime_types)
+                    else None
+                )
+                resolved_mime = explicit_mime or (
+                    "image/png" if uri.endswith(".png") else "image/jpeg"
+                )
+                parts.append(types.Part.from_uri(file_uri=uri, mime_type=resolved_mime))
+            parts.append(types.Part.from_text(text=effective_prompt))
+            contents = parts
+
         response = _generate_gemini_image_content(
             genai,
             model=resolved_model,
-            contents=effective_prompt,
+            contents=contents,
         )
 
         image_bytes: bytes | None = None

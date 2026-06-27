@@ -50,7 +50,7 @@ async def create_adk_session(root_agent: BaseAgent, user_id: str, session_id: st
 @api.get("/")
 async def root() -> dict[str, str]:
     """Health check endpoint."""
-    return {"message": "AI Fashion House API is running!"}
+    return {"message": "Atelier AI API is running!"}
 
 
 @api.websocket("/ws")
@@ -148,7 +148,7 @@ async def handle_lace_visual_images(websocket: WebSocket, data: dict) -> None:
 
     await websocket.send_json({
         "event": "log",
-        "data": {"workflow": "lace_visual", "phase": "images", "message": "正在解析蕾丝面料比例并生成成衣效果图..."},
+        "data": {"workflow": "lace_visual", "phase": "images", "message": "正在解析面料面料比例并生成成衣效果图..."},
     })
 
     try:
