@@ -207,8 +207,10 @@ export default function LibraryPage() {
   const [editNotes, setEditNotes] = useState('');
   const [sceneDescription, setSceneDescription] = useState('');
   const [videoArtifact, setVideoArtifact] = useState(null);
+  const [freshLinkedVideo, setFreshLinkedVideo] = useState(null);
   const [loadingVideo, setLoadingVideo] = useState(false);
   const [videoError, setVideoError] = useState('');
+  const savedVideoSectionRef = useRef(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [saveFeedback, setSaveFeedback] = useState(null);
 
@@ -225,7 +227,9 @@ export default function LibraryPage() {
     mutationFn: ({ itemId, body }) => patchLibraryItem(itemId, body),
     onSuccess: (updated, variables) => {
       queryClient.invalidateQueries({ queryKey: ['library'] });
-      setPreviewItem((prev) => (prev?.id === updated.id ? updated : prev));
+      setPreviewItem((prev) => (
+        prev?.id === updated.id ? { ...updated, linked_video: prev.linked_video ?? updated.linked_video } : prev
+      ));
       if (variables.body.caption !== undefined || variables.body.notes !== undefined) {
         setSaveFeedback('success');
       }
@@ -268,6 +272,17 @@ export default function LibraryPage() {
     }
     return previewItem;
   }, [previewGroup, previewItem]);
+
+  const linkedVideo = useMemo(() => {
+    if (freshLinkedVideo) return freshLinkedVideo;
+    if (videoSourceItem?.linked_video) return videoSourceItem.linked_video;
+    return previewGroup.find((item) => item.linked_video)?.linked_video ?? null;
+  }, [freshLinkedVideo, videoSourceItem, previewGroup]);
+
+  const groupHasLinkedVideo = useCallback(
+    (group) => group.items.some((item) => item.linked_video),
+    [],
+  );
 
   const workflowCounts = useMemo(() => {
     const counts = { all: items.length };
@@ -340,6 +355,7 @@ export default function LibraryPage() {
       setEditNotes(previewItem.notes || '');
       setSceneDescription('');
       setVideoArtifact(null);
+      setFreshLinkedVideo(null);
       setVideoError('');
       setSaveFeedback(null);
     }
@@ -363,12 +379,23 @@ export default function LibraryPage() {
     }
     if (event === 'library_video_complete') {
       setLoadingVideo(false);
+      if (msgData.library_video) {
+        setFreshLinkedVideo(msgData.library_video);
+        queryClient.invalidateQueries({ queryKey: ['library'] });
+        setTimeout(() => {
+          savedVideoSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }, 150);
+      }
     }
     if (event === 'error') {
       setVideoError(msgData.message || t('library.videoError'));
       setLoadingVideo(false);
     }
-  }, [lastJsonMessage, previewItem, videoSourceItem, t]);
+  }, [lastJsonMessage, previewItem, videoSourceItem, t, queryClient]);
+
+  const scrollToSavedVideo = useCallback(() => {
+    savedVideoSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, []);
 
   const toggleFavorite = useCallback(
     (group, e) => {
@@ -414,10 +441,6 @@ export default function LibraryPage() {
       data: { item_id: videoSourceItem.id, scene_description: sceneDescription.trim() },
     });
   };
-
-  const videoSrc = videoArtifact?.content
-    ? `data:${videoArtifact.mime_type};base64,${videoArtifact.content}`
-    : null;
 
   return (
     <div className="mx-auto max-w-6xl space-y-8">
@@ -544,6 +567,12 @@ export default function LibraryPage() {
                         {t('library.groupImages', { count: group.items.length })}
                       </Badge>
                     )}
+                    {groupHasLinkedVideo(group) && (
+                      <Badge variant="outline" className="gap-0.5 text-[10px] font-normal">
+                        <Film className="h-3 w-3" />
+                        {t('library.savedVideoTitle')}
+                      </Badge>
+                    )}
                   </div>
                   <p className="line-clamp-1 text-xs text-muted-foreground">
                     {group.items.length > 1
@@ -641,6 +670,21 @@ export default function LibraryPage() {
               ) : (
                 renderDetailImage(previewItem)
               )}
+
+              {linkedVideo && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button type="button" size="sm" variant="secondary" onClick={scrollToSavedVideo}>
+                    <Film className="h-4 w-4" />
+                    {t('library.viewSavedVideo')}
+                  </Button>
+                  <Button type="button" size="sm" variant="outline" asChild>
+                    <a href={linkedVideo.url} target="_blank" rel="noreferrer">
+                      {t('common.download')}
+                    </a>
+                  </Button>
+                </div>
+              )}
+
               <div className="flex flex-wrap gap-2 text-sm text-muted-foreground">
                 <Badge variant="outline">
                   {t(`library.workflow.${previewItem.workflow}`, { defaultValue: previewItem.workflow })}
@@ -697,6 +741,23 @@ export default function LibraryPage() {
 
               <Separator />
 
+              {linkedVideo && (
+                <div ref={savedVideoSectionRef} className="space-y-3">
+                  <div className="flex items-center gap-2">
+                    <Film className="h-4 w-4 text-primary" />
+                    <p className="text-sm font-medium">{t('library.savedVideoTitle')}</p>
+                  </div>
+                  {linkedVideo.scene_description && (
+                    <p className="text-xs text-muted-foreground">{linkedVideo.scene_description}</p>
+                  )}
+                  <div className="overflow-hidden rounded-lg border border-border bg-black">
+                    <video src={linkedVideo.url} controls className="mx-auto max-h-64 w-full" />
+                  </div>
+                </div>
+              )}
+
+              {linkedVideo && <Separator />}
+
               <div className="space-y-3">
                 <div className="flex items-center gap-2">
                   <Film className="h-4 w-4 text-primary" />
@@ -719,10 +780,19 @@ export default function LibraryPage() {
                   {loadingVideo ? <Loader2 className="h-4 w-4 animate-spin" /> : <Film className="h-4 w-4" />}
                   {loadingVideo ? t('library.generatingVideo') : t('library.generateVideo')}
                 </Button>
-                {videoSrc && (
+                {videoArtifact?.content && (
                   <div className="overflow-hidden rounded-lg border border-border bg-black">
-                    <video src={videoSrc} controls className="mx-auto max-h-64 w-full" />
+                    <video
+                      src={`data:${videoArtifact.mime_type};base64,${videoArtifact.content}`}
+                      controls
+                      className="mx-auto max-h-64 w-full"
+                    />
                   </div>
+                )}
+                {freshLinkedVideo && !loadingVideo && (
+                  <Alert variant="success">
+                    <AlertDescription>{t('library.videoSaved')}</AlertDescription>
+                  </Alert>
                 )}
               </div>
 

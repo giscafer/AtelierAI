@@ -5,7 +5,7 @@
         "action": { "type": "Delete" },
         "condition": {
           "age": 30,
-          "matchesPrefix": ["library/images/"]
+          "matchesPrefix": ["library/images/", "library/videos/"]
         }
       }
     ]

@@ -23,9 +23,11 @@ from ai_fashion_house.agents.marketing_agent.agent import root_agent
 from ai_fashion_house.utils.library import (
     RETENTION_DAYS,
     delete_library_item,
+    find_library_image_by_session_and_filename,
     get_library_item,
     list_library_items,
     persist_artifacts_to_library,
+    persist_video_artifact_to_library,
     read_library_item_content,
     update_library_item,
 )
@@ -76,7 +78,7 @@ async def get_library(
     favorites_only: bool = False,
     search: str | None = None,
 ) -> dict:
-    """List generated images stored in the library (images only, last N days)."""
+    """List generated images stored in the library (last N days), with linked videos."""
     try:
         items = list_library_items(
             days=days,
@@ -372,7 +374,7 @@ async def handle_garment_three_view(websocket: WebSocket, data: dict) -> None:
 
 
 async def handle_library_generate_video(websocket: WebSocket, data: dict) -> None:
-    """Generate a motion video from a library image (video is not saved to library)."""
+    """Generate a motion video from a library image and save it to the library."""
     item_id = data.get("item_id")
     scene_description = data.get("scene_description", "")
 
@@ -391,16 +393,25 @@ async def handle_library_generate_video(websocket: WebSocket, data: dict) -> Non
     try:
         item = get_library_item(item_id)
         result = await run_video_from_gcs_uri(item["gcs_uri"], scene_description)
+        saved_video = None
 
         for artifact in result["artifacts"]:
+            artifact_payload = {
+                "workflow": "library_video",
+                "library_item_id": item_id,
+                **artifact,
+            }
             await websocket.send_json({
                 "event": "artifact",
-                "data": {
-                    "workflow": "library_video",
-                    "library_item_id": item_id,
-                    **artifact,
-                },
+                "data": artifact_payload,
             })
+            saved_video = persist_video_artifact_to_library(
+                artifact,
+                workflow=item.get("workflow", "library_video"),
+                source_image_id=item_id,
+                session_id=item.get("session_id", ""),
+                scene_description=result["scene_description"],
+            )
 
         await websocket.send_json({
             "event": "library_video_complete",
@@ -408,6 +419,7 @@ async def handle_library_generate_video(websocket: WebSocket, data: dict) -> Non
                 "workflow": "library_video",
                 "library_item_id": item_id,
                 "scene_description": result["scene_description"],
+                "library_video": saved_video,
             },
         })
     except FileNotFoundError:
@@ -444,12 +456,23 @@ async def handle_lace_visual_video(websocket: WebSocket, data: dict) -> None:
 
     try:
         result = await run_video_generation(session_id, int(selected_image), scene_description)
+        source_filename = f"garment_image_{int(selected_image)}.png"
+        source_item = find_library_image_by_session_and_filename(session_id, source_filename)
+        source_image_id = source_item["id"] if source_item else ""
+        saved_video = None
 
         for artifact in result["artifacts"]:
             await websocket.send_json({
                 "event": "artifact",
                 "data": {"workflow": "lace_visual", "phase": "video", **artifact},
             })
+            saved_video = persist_video_artifact_to_library(
+                artifact,
+                workflow="lace_visual",
+                source_image_id=source_image_id,
+                session_id=result["session_id"],
+                scene_description=result.get("scene_description", scene_description),
+            )
 
         await websocket.send_json({
             "event": "lace_visual_video_complete",
@@ -458,6 +481,8 @@ async def handle_lace_visual_video(websocket: WebSocket, data: dict) -> None:
                 "phase": "video",
                 "session_id": result["session_id"],
                 "selected_image": result["selected_image"],
+                "library_video": saved_video,
+                "source_image_id": source_image_id,
             },
         })
     except Exception as e:
