@@ -74,18 +74,67 @@ const MARKETING_FILE_ORDER = {
   'generated_image.png': 1,
 };
 
-function sortMarketingItems(items) {
+const LACE_VISUAL_FILE_ORDER = {
+  'garment_image_1.png': 0,
+  'garment_image_2.png': 1,
+};
+
+const THREE_VIEW_FILE_ORDER = {
+  'garment_front_view.png': 0,
+  'garment_three_view_sheet.png': 1,
+};
+
+function sortByFileOrder(items, orderMap) {
   return [...items].sort(
-    (a, b) => (MARKETING_FILE_ORDER[a.filename] ?? 99) - (MARKETING_FILE_ORDER[b.filename] ?? 99),
+    (a, b) => (orderMap[a.filename] ?? 99) - (orderMap[b.filename] ?? 99),
   );
 }
+
+function sortMarketingItems(items) {
+  return sortByFileOrder(items, MARKETING_FILE_ORDER);
+}
+
+function sortLaceVisualItems(items) {
+  return sortByFileOrder(items, LACE_VISUAL_FILE_ORDER);
+}
+
+function sortThreeViewItems(items) {
+  return sortByFileOrder(items, THREE_VIEW_FILE_ORDER);
+}
+
+const SESSION_GROUP_CONFIG = {
+  marketing: {
+    sort: sortMarketingItems,
+    primaryFilename: 'generated_image.png',
+  },
+  lace_visual: {
+    sort: sortLaceVisualItems,
+    primaryFilename: 'garment_image_1.png',
+  },
+  garment_three_view: {
+    sort: sortThreeViewItems,
+    primaryFilename: 'garment_front_view.png',
+  },
+};
 
 function getGallerySectionLabel(item, t) {
   const key = item.section_key || item.section_name;
   if (key === 'designInspirations' || key === 'fashionImage') {
     return t(`home.gallery.${key}`);
   }
+  if (item.workflow === 'lace_visual') {
+    if (item.filename === 'garment_image_2.png') return t('lace.gridImage');
+    return t('lace.imageN', { n: 1 });
+  }
   return item.caption || item.section_name || item.filename;
+}
+
+function getGroupSessionTitle(group, t) {
+  const { workflow } = group.primary;
+  if (workflow === 'marketing') return t('library.sessionTitle');
+  if (workflow === 'lace_visual') return t('library.sessionTitleLace');
+  if (workflow === 'garment_three_view') return t('library.sessionTitleThreeView');
+  return group.primary.caption || getGallerySectionLabel(group.primary, t);
 }
 
 function groupLibraryItems(items) {
@@ -95,16 +144,37 @@ function groupLibraryItems(items) {
   for (const item of items) {
     if (used.has(item.id)) continue;
 
-    if (item.workflow === 'marketing' && item.session_id) {
-      const sessionItems = sortMarketingItems(
-        items.filter((i) => i.workflow === 'marketing' && i.session_id === item.session_id),
-      );
+    const sessionConfig = SESSION_GROUP_CONFIG[item.workflow];
+    if (sessionConfig) {
+      let sessionItems;
+      if (item.session_id) {
+        sessionItems = items.filter(
+          (i) => i.workflow === item.workflow && i.session_id === item.session_id,
+        );
+      } else {
+        const timeKey = item.created_at?.slice(0, 19);
+        sessionItems = items.filter(
+          (i) => i.workflow === item.workflow
+            && !i.session_id
+            && timeKey
+            && i.created_at?.slice(0, 19) === timeKey,
+        );
+        if (sessionItems.length < 2) {
+          used.add(item.id);
+          groups.push({ key: item.id, items: [item], primary: item });
+          continue;
+        }
+      }
+
+      sessionItems = sessionConfig.sort(sessionItems);
       sessionItems.forEach((i) => used.add(i.id));
       groups.push({
-        key: `marketing-${item.session_id}`,
+        key: item.session_id
+          ? `${item.workflow}-${item.session_id}`
+          : `${item.workflow}-time-${item.created_at?.slice(0, 19)}`,
         items: sessionItems,
         primary:
-          sessionItems.find((i) => i.filename === 'generated_image.png') || sessionItems[0],
+          sessionItems.find((i) => i.filename === sessionConfig.primaryFilename) || sessionItems[0],
       });
       continue;
     }
@@ -187,10 +257,17 @@ export default function LibraryPage() {
 
   const displayGroups = useMemo(() => groupLibraryItems(filteredItems), [filteredItems]);
 
-  const videoSourceItem = useMemo(
-    () => previewGroup.find((item) => item.filename === 'generated_image.png') || previewItem,
-    [previewGroup, previewItem],
-  );
+  const videoSourceItem = useMemo(() => {
+    if (!previewGroup.length) return previewItem;
+    const workflow = previewGroup[0]?.workflow;
+    if (workflow === 'marketing') {
+      return previewGroup.find((item) => item.filename === 'generated_image.png') || previewItem;
+    }
+    if (workflow === 'lace_visual') {
+      return previewGroup.find((item) => item.filename === 'garment_image_1.png') || previewItem;
+    }
+    return previewItem;
+  }, [previewGroup, previewItem]);
 
   const workflowCounts = useMemo(() => {
     const counts = { all: items.length };
@@ -469,7 +546,9 @@ export default function LibraryPage() {
                     )}
                   </div>
                   <p className="line-clamp-1 text-xs text-muted-foreground">
-                    {group.primary.caption || getGallerySectionLabel(group.primary, t)}
+                    {group.items.length > 1
+                      ? getGroupSessionTitle(group, t)
+                      : (group.primary.caption || getGallerySectionLabel(group.primary, t))}
                   </p>
                   <p className="flex items-center gap-1 text-[10px] text-muted-foreground/80">
                     <Calendar className="h-3 w-3" />
@@ -543,7 +622,7 @@ export default function LibraryPage() {
               <DialogHeader>
                 <DialogTitle className="font-serif">
                   {previewGroup.length > 1
-                    ? t('library.sessionTitle')
+                    ? getGroupSessionTitle({ primary: previewItem, items: previewGroup }, t)
                     : (previewItem.caption || getGallerySectionLabel(previewItem, t))}
                 </DialogTitle>
               </DialogHeader>
