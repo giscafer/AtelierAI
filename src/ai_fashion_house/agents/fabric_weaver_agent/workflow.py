@@ -2,9 +2,9 @@ import base64
 import logging
 from dataclasses import dataclass, field
 
-from ai_fashion_house.agents.lace_visual_agent.tools import (
+from ai_fashion_house.agents.fabric_weaver_agent.tools import (
     MAX_REFERENCE_IMAGES,
-    analyze_lace_fabric,
+    analyze_fabric_reference,
     generate_garment_images,
     generate_scene_video,
     upload_reference_images,
@@ -14,17 +14,17 @@ logger = logging.getLogger(__name__)
 
 
 @dataclass
-class LaceVisualSession:
+class FabricWeaverSession:
     session_id: str
     reference_image_gcs_uris: list[str] = field(default_factory=list)
     fabric_analysis: str = ""
     garment_images: list[dict] = field(default_factory=list)
 
 
-_sessions: dict[str, LaceVisualSession] = {}
+_sessions: dict[str, FabricWeaverSession] = {}
 
 
-def get_session(session_id: str) -> LaceVisualSession | None:
+def get_session(session_id: str) -> FabricWeaverSession | None:
     return _sessions.get(session_id)
 
 
@@ -53,7 +53,7 @@ async def run_garment_generation(
     reference_uris = upload_reference_images(decoded, session_id)
     logger.info("Uploaded %s reference image(s) for session %s", len(reference_uris), session_id)
 
-    fabric_analysis = analyze_lace_fabric(reference_uris, mime_types)
+    fabric_analysis = analyze_fabric_reference(reference_uris, mime_types)
     logger.info("Fabric analysis complete for session %s", session_id)
 
     garment_images = await generate_garment_images(
@@ -65,7 +65,7 @@ async def run_garment_generation(
         include_grid=include_grid,
     )
 
-    session = LaceVisualSession(
+    session = FabricWeaverSession(
         session_id=session_id,
         reference_image_gcs_uris=reference_uris,
         fabric_analysis=fabric_analysis,

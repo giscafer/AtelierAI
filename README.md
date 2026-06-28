@@ -14,7 +14,7 @@ for details on how we built the project.
 | Workflow | Description |
 |----------|-------------|
 | **Start Design** | Full multi-agent pipeline: MET RAG → web search → prompt synthesis → Imagen/Gemini image → Veo video |
-| **Lace Visual Director** | Upload a lace fabric reference photo; Gemini analyzes proportions and generates 2 editorial garment images, then a cinematic video |
+| **Panorama Weaver** (全景织造师) | Upload fabric reference photos; Gemini analyzes pattern scale and generates 2 editorial garment images, then an optional runway video |
 
 Both workflows run over a **WebSocket** connection (`/api/ws`) for real-time, bidirectional agent events and artifact delivery.
 
@@ -45,11 +45,11 @@ The system relies on a multi-agent framework, where each agent handles a specifi
    * **Veo 3** generates stylized runway videos.
    * **Gemini** writes social media posts.
 
-6. **Lace Visual Director** (`lace_visual_agent`)
+6. **Panorama Weaver** (`fabric_weaver_agent`)
    A standalone workflow (also available in the UI) that:
 
-   * Uploads a lace fabric reference image to GCS
-   * Uses **Gemini 2.5 Flash** vision to analyze lace scale, density, and texture
+   * Uploads fabric reference image(s) to GCS
+   * Uses **Gemini 2.5 Flash** vision to analyze pattern scale, density, and texture
    * Generates **2 editorial garment images** via **Gemini 2.5 Flash Image**
    * Generates a **cinematic runway video** via **Veo 3** from a selected garment image
 
@@ -90,9 +90,9 @@ Each step of the **Start Design** workflow is managed by a dedicated agent:
 The UI maintains a persistent WebSocket to `/api/ws`. This supports:
 
 * **Server → Client**: agent logs, function calls, text responses, artifacts (images/video as Base64), session state
-* **Client → Server**: `start_design`, `start_lace_visual`, `lace_visual_video`
+* **Client → Server**: `start_design`, `start_fabric_weaver`, `fabric_weaver_video` (legacy: `start_lace_visual`, `lace_visual_video`)
 
-SSE is not used because the app needs **full-duplex** messaging on a single connection (prompts, image uploads, multi-step lace workflow).
+SSE is not used because the app needs **full-duplex** messaging on a single connection (prompts, image uploads, multi-step fabric weaver workflow).
 
 > **Alternative:** SSE + `@microsoft/fetch-event-source` migration evaluation — see [docs/SSE_MIGRATION_EVALUATION.md](docs/SSE_MIGRATION_EVALUATION.md).
 
@@ -127,7 +127,7 @@ BigQuery RAG, embeddings, and other GCP resources continue to use `GOOGLE_CLOUD_
 src/ai_fashion_house/
 ├── agents/
 │   ├── fashion_design_agent/
-│   ├── lace_visual_agent/      # Lace fabric → garment images → video
+│   ├── fabric_weaver_agent/    # Fabric reference → garment images → video (Panorama Weaver)
 │   ├── marketing_agent/        # Imagen/Gemini image + Veo video + copy
 │   ├── met_rag_agent/          # BigQuery RAG over MET collection
 │   └── search_agent/

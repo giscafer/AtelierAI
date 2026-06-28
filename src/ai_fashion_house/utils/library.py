@@ -25,7 +25,7 @@ VIDEO_EXTENSIONS = {".mp4", ".webm", ".mov"}
 
 WORKFLOW_LABELS = {
     "fabric_weaver": "Panorama Weaver",
-    "lace_visual": "Panorama Weaver",
+    "lace_visual": "Panorama Weaver",  # legacy library metadata
     "garment_three_view": "Garment Three Views",
     "marketing": "Design Studio",
 }
