@@ -1,0 +1,84 @@
+name: Deploy to GCP (Cloud Run)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Deploy mode
+        required: true
+        default: full
+        type: choice
+        options:
+          - full
+          - build
+          - deploy
+      skip_verify:
+        description: Skip post-deploy health check
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: deploy-gcp-cloud-run
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    name: Build & Deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Write runtime .env
+        env:
+          GCP_ENV_FILE: ${{ secrets.GCP_ENV_FILE }}
+        run: |
+          if [ -z "$GCP_ENV_FILE" ]; then
+            echo "GCP_ENV_FILE secret is not set." >&2
+            exit 1
+          fi
+          printf '%s\n' "$GCP_ENV_FILE" > .env
+
+      - name: Deploy to Cloud Run
+        run: |
+          ARGS=()
+          case "${{ inputs.mode }}" in
+            build) ARGS+=(--build) ;;
+            deploy) ARGS+=(--deploy) ;;
+          esac
+          if [ "${{ inputs.skip_verify }}" = "true" ]; then
+            ARGS+=(--no-verify)
+          fi
+          chmod +x ./scripts/deploy-gcp.sh
+          ./scripts/deploy-gcp.sh "${ARGS[@]}"
+
+      - name: Print service URL
+        if: inputs.mode != 'build'
+        run: |
+          PROJECT_ID="$(grep -E '^GOOGLE_CLOUD_PROJECT=' .env | head -1 | cut -d= -f2- | tr -d '\"')"
+          REGION="$(grep -E '^GOOGLE_CLOUD_LOCATION=' .env | head -1 | cut -d= -f2- | tr -d '\"')"
+          REGION="${REGION:-us-central1}"
+          SERVICE_NAME="$(grep -E '^GCP_SERVICE_NAME=' .env | head -1 | cut -d= -f2- | tr -d '\"')"
+          SERVICE_NAME="${SERVICE_NAME:-ai-fashion-house}"
+          [[ -n "$PROJECT_ID" ]] || { echo "GOOGLE_CLOUD_PROJECT missing in .env" >&2; exit 1; }
+          SERVICE_URL="$(gcloud run services describe "$SERVICE_NAME" \
+            --region="$REGION" \
+            --project="$PROJECT_ID" \
+            --format='value(status.url)')"
+          echo "Service URL: $SERVICE_URL"

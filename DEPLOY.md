@@ -426,6 +426,38 @@ gcloud run domain-mappings create \
 
 ## 第十三步：CI/CD（可选）
 
+### 13.1 GitHub Actions 手动部署（推荐）
+
+仓库已包含 [`.github/workflows/deploy-gcp.yml`](../.github/workflows/deploy-gcp.yml)，在 GitHub **Actions → Deploy to GCP (Cloud Run) → Run workflow** 手动触发，内部调用 `./scripts/deploy-gcp.sh`。
+
+**一次性配置**
+
+```bash
+# 创建 github-actions-deploy SA + Workload Identity Federation（无需 JSON 密钥）
+./scripts/setup-github-actions-sa.sh
+```
+
+若项目启用了 `iam.disableServiceAccountKeyCreation` 组织策略，必须使用此 OIDC 方式（脚本已默认采用）。
+
+在 GitHub 仓库 **Settings → Secrets and variables → Actions** 添加：
+
+| Secret | 说明 |
+|--------|------|
+| `GCP_WORKLOAD_IDENTITY_PROVIDER` | 脚本输出的 Provider 资源名 |
+| `GCP_SERVICE_ACCOUNT` | 脚本输出的部署 SA 邮箱 |
+| `GCP_ENV_FILE` | 本地 `.env` 全文（与本地 `./scripts/deploy-gcp.sh` 相同） |
+
+**工作流参数**
+
+| 参数 | 说明 |
+|------|------|
+| `full`（默认） | 构建镜像 + 部署 + 健康检查 |
+| `build` | 仅 Cloud Build |
+| `deploy` | 仅部署已有镜像（改 env 后可用） |
+| `skip_verify` | 跳过 `/api/` 健康检查 |
+
+### 13.2 Cloud Build 触发器（push 自动部署）
+
 使用 Cloud Build 在 push 时自动构建并部署。在项目根目录创建 `cloudbuild.yaml`：
 
 ```yaml

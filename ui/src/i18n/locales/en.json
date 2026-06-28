@@ -53,7 +53,7 @@
     "explore": "Get started",
     "trustTitle": "Why the output is trustworthy",
     "trust1Title": "References you can verify",
-    "trust1Body": "Historical inspiration from The Met open-access collection. Contemporary visuals from live search. Moodboards and logs stay visible throughout.",
+    "trust1Body": "Historical inspiration from <metLink>The Metropolitan Museum of Art</metLink> open-access collection. Contemporary visuals from live search. Moodboards and logs stay visible throughout.",
     "trust2Title": "Fabric analyzed first",
     "trust2Body": "Panorama Weaver outputs a structured analysis and fidelity rules before rendering, so motif scale is not arbitrarily changed.",
     "trust3Title": "Outputs you can audit",
