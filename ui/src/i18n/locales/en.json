@@ -28,7 +28,7 @@
     "subtitle": "Share your style cues. Multi-agents will search design archives, refine prompts, and project full-dimensional visual outcomes for you.",
     "promptLabel": "Design brief",
     "promptPlaceholder": "Try describing the silhouette, fabric intent, or era mood in your mind…",
-    "defaultPrompt": "I'm looking for inspiration for a red Victorian dress with lace and floral patterns, suitable for a royal ball in the 2100s.",
+    "defaultPrompt": "I'm looking for inspiration for a red Victorian dress with lace and floral patterns, suitable for a royal ball in the 1900s.",
     "startDesign": "Start designing",
     "agentsWorking": "Agents are working…",
     "tabLogs": "Agent Log",

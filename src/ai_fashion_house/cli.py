@@ -30,7 +30,15 @@ def dispatch_fastapi_app(
 
     logging.info(f"Starting FastAPI app on {host}:{port} with {workers} workers (reload={reload})")
     import uvicorn
-    uvicorn.run(app, host=host, port=port, workers=workers, reload=reload)
+    ws_max_size = int(os.getenv("WS_MAX_SIZE", str(32 * 1024 * 1024)))
+    uvicorn.run(
+        app,
+        host=host,
+        port=port,
+        workers=workers,
+        reload=reload,
+        ws_max_size=ws_max_size,
+    )
 
 
 @app.command(name="start")
