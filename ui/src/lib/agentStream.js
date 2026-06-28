@@ -1,6 +1,6 @@
 import { fetchEventSource } from '@microsoft/fetch-event-source';
 
-const API_BASE = import.meta.env.VITE_API_BASE ?? '';
+import { authHeaders, API_BASE } from '@/lib/apiClient.js';
 
 export class StreamDoneError extends Error {
   constructor() {
@@ -26,9 +26,10 @@ export async function checkApiHealth() {
  * @returns {Promise<string>} job_id
  */
 export async function runWorkflow(workflowPath, body, { onEvent, signal } = {}) {
+  const headers = await authHeaders({ 'Content-Type': 'application/json' });
   const res = await fetch(`${API_BASE}/api/workflows/${workflowPath}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify(body),
     signal,
     credentials: 'include',
@@ -44,9 +45,11 @@ export async function runWorkflow(workflowPath, body, { onEvent, signal } = {}) 
     ? streamUrlPath
     : `${window.location.origin}${streamUrlPath}`;
 
+  const sseHeaders = await authHeaders({ Accept: 'text/event-stream' });
+
   await fetchEventSource(streamUrl, {
     method: 'GET',
-    headers: { Accept: 'text/event-stream' },
+    headers: sseHeaders,
     signal,
     credentials: 'include',
     onmessage(ev) {

@@ -1,13 +1,14 @@
 import asyncio
 import logging
-from typing import Any
+from typing import Annotated, Any
 
 from dotenv import load_dotenv, find_dotenv
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 
+from ai_fashion_house.services.audit_usage import record_library_event, record_workflow_start
 from ai_fashion_house.utils.library import (
     RETENTION_DAYS,
     delete_library_item,
@@ -16,6 +17,10 @@ from ai_fashion_house.utils.library import (
     read_library_item_content,
     update_library_item,
 )
+from ai_fashion_house.db.store import hash_ip
+from ai_fashion_house.web.admin import admin_router
+from ai_fashion_house.web.auth import AuthUser, get_current_user
+from ai_fashion_house.web.feedback import feedback_router
 from ai_fashion_house.web.jobs import job_registry
 from ai_fashion_house.web.sse import sse_event_generator
 from ai_fashion_house.web.workflows import (
@@ -40,6 +45,9 @@ api.add_middleware(
     allow_headers=["*"],
 )
 
+api.include_router(admin_router)
+api.include_router(feedback_router)
+
 
 async def lifespan(app: FastAPI):
     logger.info("Starting Atelier AI API")
@@ -56,7 +64,6 @@ class JobStartResponse(BaseModel):
 
 class StartDesignBody(BaseModel):
     prompt: str
-    user_id: str | None = None
     session_id: str | None = None
 
 
@@ -140,20 +147,73 @@ def _images_to_dict(body: FabricWeaverImagesBody | GarmentThreeViewBody) -> dict
     }
 
 
+def _client_ip(request: Request) -> str | None:
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    if request.client:
+        return request.client.host
+    return None
+
+
+def _assert_job_owner(job, user: AuthUser) -> None:
+    if job.user_id and job.user_id != user.uid:
+        raise HTTPException(status_code=403, detail="Job access denied")
+
+
+def _start_workflow_job(
+    user: AuthUser,
+    request: Request,
+    *,
+    workflow: str,
+    phase: str | None,
+    session_id: str | None,
+    payload: dict[str, Any],
+    coro_factory,
+) -> JobStartResponse:
+    job = job_registry.create_job(workflow, user_id=user.uid, phase=phase)
+    payload["user_id"] = user.uid
+    _start_background_job(job, coro_factory(job, payload))
+    record_workflow_start(
+        user,
+        workflow=workflow,
+        job_id=job.id,
+        session_id=session_id,
+        phase=phase,
+        ip_hash=hash_ip(_client_ip(request)),
+    )
+    return _job_response(job, phase=phase)
+
+
 @api.get("/")
 async def root() -> dict[str, str]:
     return {"message": "Atelier AI API is running!"}
 
 
+@api.get("/auth/me")
+async def auth_me(user: Annotated[AuthUser, Depends(get_current_user)]) -> dict:
+    return {
+        "uid": user.uid,
+        "email": user.email,
+        "display_name": user.display_name,
+        "role": user.role,
+        "status": user.status,
+    }
+
+
 @api.get("/library")
 async def get_library(
+    user: Annotated[AuthUser, Depends(get_current_user)],
+    request: Request,
     days: int = Query(default=RETENTION_DAYS, ge=1, le=90),
     workflow: str | None = None,
     favorites_only: bool = False,
     search: str | None = None,
 ) -> dict:
+    record_library_event(user, "library.view", ip_hash=hash_ip(_client_ip(request)))
     try:
         items = list_library_items(
+            user_id=user.uid,
             days=days,
             workflow=workflow,
             favorites_only=favorites_only,
@@ -165,9 +225,14 @@ async def get_library(
 
 
 @api.get("/library/items/{item_id:path}/content")
-async def get_library_item_content(item_id: str) -> Response:
+async def get_library_item_content(
+    item_id: str,
+    user: Annotated[AuthUser, Depends(get_current_user)],
+) -> Response:
     try:
-        data, mime_type = read_library_item_content(item_id)
+        data, mime_type = read_library_item_content(item_id, user_id=user.uid)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
@@ -180,9 +245,14 @@ async def get_library_item_content(item_id: str) -> Response:
 
 
 @api.get("/library/items/{item_id:path}")
-async def get_library_item_endpoint(item_id: str) -> dict:
+async def get_library_item_endpoint(
+    item_id: str,
+    user: Annotated[AuthUser, Depends(get_current_user)],
+) -> dict:
     try:
-        return get_library_item(item_id)
+        return get_library_item(item_id, user_id=user.uid)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
@@ -190,14 +260,26 @@ async def get_library_item_endpoint(item_id: str) -> dict:
 
 
 @api.patch("/library/items/{item_id:path}")
-async def patch_library_item(item_id: str, body: LibraryItemUpdate) -> dict:
+async def patch_library_item(
+    item_id: str,
+    body: LibraryItemUpdate,
+    user: Annotated[AuthUser, Depends(get_current_user)],
+    request: Request,
+) -> dict:
     try:
-        return update_library_item(
+        item = update_library_item(
             item_id,
+            user_id=user.uid,
             caption=body.caption,
             notes=body.notes,
             favorite=body.favorite,
         )
+        record_library_event(
+            user, "library.meta_update", item_id=item_id, ip_hash=hash_ip(_client_ip(request))
+        )
+        return item
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
@@ -205,9 +287,18 @@ async def patch_library_item(item_id: str, body: LibraryItemUpdate) -> dict:
 
 
 @api.delete("/library/items/{item_id:path}")
-async def remove_library_item(item_id: str) -> dict:
+async def remove_library_item(
+    item_id: str,
+    user: Annotated[AuthUser, Depends(get_current_user)],
+    request: Request,
+) -> dict:
     try:
-        delete_library_item(item_id)
+        delete_library_item(item_id, user_id=user.uid)
+        record_library_event(
+            user, "library.delete", item_id=item_id, ip_hash=hash_ip(_client_ip(request))
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
@@ -216,56 +307,122 @@ async def remove_library_item(item_id: str) -> dict:
 
 
 @api.post("/workflows/start-design", status_code=202, response_model=JobStartResponse)
-async def workflow_start_design(body: StartDesignBody) -> JobStartResponse:
-    job = job_registry.create_job("start_design")
+async def workflow_start_design(
+    body: StartDesignBody,
+    user: Annotated[AuthUser, Depends(get_current_user)],
+    request: Request,
+) -> JobStartResponse:
     payload = body.model_dump(exclude_none=True)
-    _start_background_job(job, run_start_design(job, payload))
-    return _job_response(job)
+    return _start_workflow_job(
+        user,
+        request,
+        workflow="start_design",
+        phase=None,
+        session_id=body.session_id,
+        payload=payload,
+        coro_factory=run_start_design,
+    )
 
 
 @api.post("/workflows/fabric-weaver/images", status_code=202, response_model=JobStartResponse)
-async def workflow_fabric_weaver_images(body: FabricWeaverImagesBody) -> JobStartResponse:
-    job = job_registry.create_job("fabric_weaver")
-    _start_background_job(job, run_fabric_weaver_images(job, _images_to_dict(body)))
-    return _job_response(job, phase="images")
+async def workflow_fabric_weaver_images(
+    body: FabricWeaverImagesBody,
+    user: Annotated[AuthUser, Depends(get_current_user)],
+    request: Request,
+) -> JobStartResponse:
+    payload = _images_to_dict(body)
+    return _start_workflow_job(
+        user,
+        request,
+        workflow="fabric_weaver",
+        phase="images",
+        session_id=body.session_id,
+        payload=payload,
+        coro_factory=run_fabric_weaver_images,
+    )
 
 
 @api.post("/workflows/lace-visual/images", status_code=202, response_model=JobStartResponse)
-async def workflow_lace_visual_images_alias(body: FabricWeaverImagesBody) -> JobStartResponse:
-    return await workflow_fabric_weaver_images(body)
+async def workflow_lace_visual_images_alias(
+    body: FabricWeaverImagesBody,
+    user: Annotated[AuthUser, Depends(get_current_user)],
+    request: Request,
+) -> JobStartResponse:
+    return await workflow_fabric_weaver_images(body, user, request)
 
 
 @api.post("/workflows/fabric-weaver/video", status_code=202, response_model=JobStartResponse)
-async def workflow_fabric_weaver_video(body: FabricWeaverVideoBody) -> JobStartResponse:
-    job = job_registry.create_job("fabric_weaver")
-    _start_background_job(job, run_fabric_weaver_video(job, body.model_dump()))
-    return _job_response(job, phase="video")
+async def workflow_fabric_weaver_video(
+    body: FabricWeaverVideoBody,
+    user: Annotated[AuthUser, Depends(get_current_user)],
+    request: Request,
+) -> JobStartResponse:
+    payload = body.model_dump()
+    return _start_workflow_job(
+        user,
+        request,
+        workflow="fabric_weaver",
+        phase="video",
+        session_id=body.session_id,
+        payload=payload,
+        coro_factory=run_fabric_weaver_video,
+    )
 
 
 @api.post("/workflows/lace-visual/video", status_code=202, response_model=JobStartResponse)
-async def workflow_lace_visual_video_alias(body: FabricWeaverVideoBody) -> JobStartResponse:
-    return await workflow_fabric_weaver_video(body)
+async def workflow_lace_visual_video_alias(
+    body: FabricWeaverVideoBody,
+    user: Annotated[AuthUser, Depends(get_current_user)],
+    request: Request,
+) -> JobStartResponse:
+    return await workflow_fabric_weaver_video(body, user, request)
 
 
 @api.post("/workflows/garment-three-view", status_code=202, response_model=JobStartResponse)
-async def workflow_garment_three_view(body: GarmentThreeViewBody) -> JobStartResponse:
-    job = job_registry.create_job("garment_three_view")
-    _start_background_job(job, run_garment_three_view(job, _images_to_dict(body)))
-    return _job_response(job)
+async def workflow_garment_three_view(
+    body: GarmentThreeViewBody,
+    user: Annotated[AuthUser, Depends(get_current_user)],
+    request: Request,
+) -> JobStartResponse:
+    payload = _images_to_dict(body)
+    return _start_workflow_job(
+        user,
+        request,
+        workflow="garment_three_view",
+        phase=None,
+        session_id=body.session_id,
+        payload=payload,
+        coro_factory=run_garment_three_view,
+    )
 
 
 @api.post("/workflows/library/video", status_code=202, response_model=JobStartResponse)
-async def workflow_library_video(body: LibraryVideoBody) -> JobStartResponse:
-    job = job_registry.create_job("library_video")
-    _start_background_job(job, run_library_video(job, body.model_dump()))
-    return _job_response(job)
+async def workflow_library_video(
+    body: LibraryVideoBody,
+    user: Annotated[AuthUser, Depends(get_current_user)],
+    request: Request,
+) -> JobStartResponse:
+    payload = body.model_dump()
+    return _start_workflow_job(
+        user,
+        request,
+        workflow="library_video",
+        phase="video",
+        session_id=None,
+        payload=payload,
+        coro_factory=run_library_video,
+    )
 
 
 @api.get("/jobs/{job_id}")
-async def get_job_status(job_id: str) -> dict:
+async def get_job_status(
+    job_id: str,
+    user: Annotated[AuthUser, Depends(get_current_user)],
+) -> dict:
     job = job_registry.get_job(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
+    _assert_job_owner(job, user)
     return {
         "job_id": job.id,
         "status": job.status,
@@ -275,7 +432,14 @@ async def get_job_status(job_id: str) -> dict:
 
 
 @api.delete("/jobs/{job_id}")
-async def cancel_job(job_id: str) -> dict:
+async def cancel_job(
+    job_id: str,
+    user: Annotated[AuthUser, Depends(get_current_user)],
+) -> dict:
+    job = job_registry.get_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    _assert_job_owner(job, user)
     cancelled = await job_registry.cancel_job(job_id)
     if not cancelled:
         raise HTTPException(status_code=404, detail="Job not found")
@@ -283,10 +447,14 @@ async def cancel_job(job_id: str) -> dict:
 
 
 @api.get("/jobs/{job_id}/events")
-async def stream_job_events(job_id: str) -> StreamingResponse:
+async def stream_job_events(
+    job_id: str,
+    user: Annotated[AuthUser, Depends(get_current_user)],
+) -> StreamingResponse:
     job = job_registry.get_job(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
+    _assert_job_owner(job, user)
 
     return StreamingResponse(
         sse_event_generator(job),
