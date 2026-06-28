@@ -3,6 +3,8 @@
 > 本文档评估将 Atelier AI（ai-fashion-house）实时通信从 **WebSocket** 迁移至 **SSE（Server-Sent Events）+ [@microsoft/fetch-event-source](https://github.com/Azure/fetch-event-source)** 的可行性、目标架构、API 协议规范（RFC）与迁移路线。
 >
 > **当前状态：** 生产仍使用 WebSocket（`/api/ws`）。本文为评估与 RFC，**不含已实现代码**。
+>
+> **文档版本：** v1.1 · 最后评审：2026-06-28（对照当前 `dev` 分支：`fabric_weaver` 命名、`DesignStudio` / `PanoramaWeaver` 路由、作品库 REST）
 
 相关文档：[GCP 成本分析](GCP_COST_ANALYSIS.md) · [DEPLOY.md](../DEPLOY.md) · [README.md](../README.md)
 
@@ -16,13 +18,28 @@
 |------|------|
 | 是否推荐迁移？ | **有条件推荐** — 若目标是标准化 HTTP、改进任务取消、支持多作业并行，而非为了省 GCP 费用 |
 | 推荐架构？ | **Job 模式**：`POST` 启动作业 → 返回 `job_id` → `fetchEventSource` 订阅 SSE 流 |
-| 是否用一条全局 SSE 长连接替代 WS？ | **不推荐** — SSE 单向；当前需在任意时刻发送 prompt / Base64 图片，必须 REST 上行 + SSE 下行 |
-| 迁移优先级？ | 先解决 **InMemoryRunner 会话亲和** 与 **artifact Signed URL**，再切协议 |
+| 是否用一条全局 SSE 长连接替代 WS？ | **不推荐** — SSE 单向；上行（prompt / 图片）走 REST，下行（Agent 事件）走 SSE |
+| 「代理协作实时 UI」SSE 能否做到？ | **能** — 见 [§2.6](#26-sse-能否覆盖代理协作实时-ui) |
+| 迁移阻塞项？ | **Session affinity / Job 同实例** — `POST` 与 `GET .../events` 不能落到不同 Cloud Run 实例 |
+| 迁移非阻塞项？ | Artifact Signed URL、multipart 上传 — Phase 5，不挡协议切换 |
 
 ### 1.2 一句话对比
 
 - **WebSocket（现状）：** 一条持久全双工连接，客户端 `sendJsonMessage`，服务端 `send_json`，全局 `WebSocketProvider`。
 - **SSE（目标）：** 每次工作流 = 一次 REST 提交 + 一条短生命周期 SSE 流；无全局「已连接」概念，改为 health check + per-job streaming。
+
+### 1.3 WebSocket 必要性评审（对照当前代码）
+
+| 现状 WS 用法 | 是否「非 WS 不可」 | 说明 |
+|-------------|-------------------|------|
+| ADK 流式事件（log / function_call / text / artifact / state） | **否** | 纯服务端 → 客户端推送，SSE 等价 |
+| 各页一次性提交（prompt、Base64 图片、video 参数） | **否** | REST `POST` 更合适 |
+| Panorama Weaver 两阶段（出图 → 视频） | **否** | 两次顺序操作，两次 `POST + SSE` + `session_id` |
+| 全局 `readyState` 门禁 | **否** | `GET /api/` health 更标准 |
+| Cloud Run 多实例 + 内存 Job queue | **短期是 WS 优势** | 长连接 + session-affinity 更省心 |
+| 流式输出中途再发 follow-up prompt | **理论 WS 优势** | 后端 `while True` 支持，**Design Studio UI 未使用** |
+
+**结论：** 保留 WS 的主因是**已上线架构 + 部署亲和**，不是 SSE 无法复制用户体验。
 
 ---
 
@@ -32,43 +49,62 @@
 
 | 项 | 说明 |
 |----|------|
-| 后端 | [`src/ai_fashion_house/web/api.py`](../src/ai_fashion_house/web/api.py) — `@api.websocket("/ws")` |
+| 后端 | [`src/ai_fashion_house/web/api.py`](../src/ai_fashion_house/web/api.py) — `@api.websocket("/ws")` + REST `/library` |
 | 前端 | [`ui/src/contexts/WebSocketContext/index.jsx`](../ui/src/contexts/WebSocketContext/index.jsx) |
+| 全局事件路由 | [`ui/src/App.jsx`](../ui/src/App.jsx) — Design Studio 相关 WS 事件写入 React Query |
+| Agent 包 | [`fabric_weaver_agent`](../src/ai_fashion_house/agents/fabric_weaver_agent/)（Panorama Weaver 流水线） |
 | npm | `react-use-websocket` ^4.13.0 |
-| URL | `wss://<host>/api/ws`（或开发环境 `ws://localhost:8080/api/ws`） |
+| URL | `VITE_WS_URL` 或动态 `wss://<host>/api/ws`（[`WebSocketContext`](../ui/src/contexts/WebSocketContext/index.jsx)，**非**硬编码 localhost） |
 | 消息大小 | `WS_MAX_SIZE` 默认 32MB（[`cli.py`](../src/ai_fashion_house/cli.py)） |
+| 日志 | WS 入站 payload 经 `_summarize_ws_payload` 脱敏/截断 Base64（[`api.py`](../src/ai_fashion_house/web/api.py)） |
 
 所有页面共享 **同一条** WebSocket（`share: true`）。侧边栏用 `ReadyState.OPEN` 显示连接状态（[`ui/src/layouts/Default/index.jsx`](../ui/src/layouts/Default/index.jsx)）。
 
-### 2.2 客户端 → 服务端事件
+### 2.2 路由与页面
 
-| `event` | 页面 | `data` 要点 |
-|---------|------|------------|
-| `start_design` | Home | `prompt`；可选 `user_id`、`session_id` |
-| `start_lace_visual` | LaceVisual | `images[]`（Base64 + mime_type）、`session_id`、`extra_constraints`、`include_grid` |
-| `lace_visual_video` | LaceVisual | `session_id`、`selected_image`、`scene_description` |
-| `start_garment_three_view` | GarmentThreeView | `images[]`、`session_id`、`aspect_ratio` |
-| `library_generate_video` | LibraryPage | `item_id`、`scene_description` |
+| 路由 | 页面 | WS 用途 |
+|------|------|---------|
+| `/design-studio` | `DesignStudioPage` | `start_design` + ADK 流式事件 |
+| `/panorama-weaver` | `PanoramaWeaverPage` | Fabric Weaver 出图 / 视频 |
+| `/garment-three-view` | `GarmentThreeViewPage` | 三视图生成 |
+| `/library` | `LibraryPage` | 列表 REST；视频生成 WS |
+| `/` | `LandingPage` | 无 WS |
+| `/about` | `ProjectOverviewPage` | 无 WS |
 
-### 2.3 服务端 → 客户端事件
+### 2.3 客户端 → 服务端事件
 
-| `event` | 用途 |
-|---------|------|
-| `log` | 进度 / 连接确认 |
-| `error` | 错误（string 或 `{ workflow, message, ... }`） |
-| `function_call` | ADK 工具调用 |
-| `function_response` | ADK 工具返回 |
-| `text_response` | Agent 文本片段 |
-| `artifact` | Base64 图片、CSV 等 |
-| `state` | ADK session state |
-| `lace_visual_images_complete` | Lace 出图阶段结束 |
-| `lace_visual_video_complete` | Lace 视频阶段结束 |
-| `garment_three_view_complete` | 三视图结束 |
-| `library_video_complete` | 作品库视频结束 |
+常量定义：[`constants/workflows.py`](../src/ai_fashion_house/constants/workflows.py)、[`ui/src/constants/workflows.js`](../ui/src/constants/workflows.js)。  
+后端 **同时接受 canonical 与 legacy 事件名**。
 
-Artifact 经 WebSocket 以 Base64 内联推送（`send_artifacts`）；作品库列表等已走 REST（`/api/library`）。
+| Canonical `event` | Legacy `event` | 页面 | `data` 要点 |
+|-------------------|----------------|------|------------|
+| `start_fabric_weaver` | `start_lace_visual` | PanoramaWeaver | `images[]`、`session_id`、`extra_constraints`、`include_grid` |
+| `fabric_weaver_video` | `lace_visual_video` | PanoramaWeaver | `session_id`、`selected_image`、`scene_description` |
+| `start_design` | — | DesignStudio | `prompt`；可选 `user_id`、`session_id` |
+| `start_garment_three_view` | — | GarmentThreeView | `images[]`、`session_id`、`aspect_ratio` |
+| `library_generate_video` | — | LibraryPage | `item_id`、`scene_description` |
 
-### 2.4 时序（现状）
+### 2.4 服务端 → 客户端事件
+
+| Canonical `event` | Legacy `event` | 用途 |
+|-------------------|----------------|------|
+| `log` | — | 进度 / 连接确认 |
+| `error` | — | 错误（string 或 `{ workflow, message, ... }`） |
+| `function_call` | — | ADK 工具调用 |
+| `function_response` | — | ADK 工具返回 |
+| `text_response` | — | Agent 文本片段 |
+| `artifact` | — | Base64 图片、CSV 等 |
+| `state` | — | ADK session state |
+| `fabric_weaver_images_complete` | `lace_visual_images_complete` | Fabric Weaver 出图结束 |
+| `fabric_weaver_video_complete` | `lace_visual_video_complete` | Fabric Weaver 视频结束 |
+| `garment_three_view_complete` | — | 三视图结束 |
+| `library_video_complete` | — | 作品库视频结束 |
+
+**`data.workflow`：** 新事件为 `fabric_weaver`；作品库历史条目可能仍为 `lace_visual`（legacy metadata，见 [`library.py`](../src/ai_fashion_house/utils/library.py)）。
+
+Artifact 经 WebSocket 以 Base64 内联推送（`send_artifacts`）；Design Studio artifact 含 `section_key`（`designInspirations` / `fashionImage`）。作品库 CRUD 已走 REST（`/api/library`）。
+
+### 2.5 时序（现状）
 
 ```mermaid
 sequenceDiagram
@@ -87,9 +123,30 @@ sequenceDiagram
     UI->>WS: next sendJsonMessage
 ```
 
-### 2.5 为何 README 选择 WebSocket
+### 2.6 SSE 能否覆盖「代理协作实时 UI」
 
-[`README.md`](../README.md) 说明：需要 **全双工** — 同一连接上发送 prompt、上传图片、接收多步 Lace 流程事件。原生 SSE 无法满足「单连接双向」。
+产品侧「AI 代理持续协作、界面实时更新」主要指：
+
+1. **服务端持续推送** — `function_call`、`text_response`、`artifact`、`log` 等随执行逐步到达 UI。
+2. **用户触发一次任务** — 点击开始或上传图片后，等待流式结果。
+
+这两类需求 **SSE 完全满足**。UI handler 从 `lastJsonMessage` 改为 `onEvent(event, data)` 即可，事件语义不变。
+
+### 2.7 全局 WS 的已知问题（迁移收益）
+
+| 问题 | 现状 | SSE Job 模式 |
+|------|------|-------------|
+| `lastJsonMessage` 单槽 | 全站共用最后一条消息 | 每 job 独立 callback |
+| 多 Tab 并行 | 事件可能串页 | 每 job 独立 `AbortController` |
+| 取消 Veo 长任务 | `close()` 整连接 | `AbortController.abort()` |
+| 大图 Base64 走 WS | 32MB JSON 帧 | REST POST（后续 multipart） |
+| WS OPEN ≠ API 健康 | 侧边栏 Wifi 只看 WS | `GET /api/` |
+
+[`App.jsx`](../ui/src/App.jsx) 按 `workflow` 过滤，避免 Fabric Weaver / 三视图 / 库视频事件污染 Design Studio 的 React Query。迁移时将该逻辑迁入 Design Studio 的 `onEvent` 或 Context，**勿**再依赖全局 `lastJsonMessage`。
+
+### 2.8 README 与文档表述
+
+[`README.md`](../README.md) 写「需要全双工」。**更准确：** 当前是「一次上行 + 长时间下行流」；WS 把两者绑在同连接上是实现选择。Panorama Weaver 两阶段是**顺序**两次提交，非同时双向。迁移后建议在 README / DEPLOY 同步为 SSE + REST 表述。
 
 ---
 
@@ -97,10 +154,11 @@ sequenceDiagram
 
 ### 3.1 设计原则
 
-1. **上行（客户端 → 服务端）：** REST `POST`（JSON 或 future multipart）
-2. **下行（服务端 → 客户端）：** SSE `text/event-stream`
-3. **一次工作流 = 一个 job_id = 一条 SSE 流**（任务结束即关闭）
-4. **事件 payload** 尽量与现有 WS `{ event, data }` 语义兼容，降低 UI 迁移成本
+1. **上行：** REST `POST`（JSON；Phase 5 可 multipart）
+2. **下行：** SSE `text/event-stream`
+3. **一次工作流 = 一个 job_id = 一条 SSE 流**
+4. **事件 `data`** 与现 WS **结构相同**；SSE `event:` 行对应 WS `event` 字段
+5. **新 REST 路径** 用 `fabric-weaver`；可选保留 `lace-visual` 别名（兼容旧客户端）
 
 ### 3.2 时序（目标）
 
@@ -127,33 +185,35 @@ sequenceDiagram
 
 | 能力 | 原生 `EventSource` | `@microsoft/fetch-event-source` |
 |------|-------------------|--------------------------------|
-| HTTP 方法 | 仅 GET | **支持 POST**（Lace/三视图需带 Body 启流） |
-| 自定义 Headers | 否 | 是（Auth、Accept） |
+| HTTP 方法 | 仅 GET | 支持 POST（若单请求启流） |
+| 自定义 Headers | 否 | 是（Auth、`Accept`） |
 | 取消长任务 | 需关闭连接 | **`AbortController.signal`** |
 | 重试策略 | 浏览器默认 | 可配置 `onerror` |
-| React 集成 | 需自行封装 | Promise + 回调，易包 Context |
+| React 集成 | 需自行封装 | Promise + 回调 |
 
-> **注意：** 若 SSE 订阅仅用 GET（job 已在 POST 阶段创建），也可用原生 `EventSource`；但 POST+SSE 单请求模式与 fetch-event-source 更匹配。
+**v1 推荐：** `POST` 创建 job → `GET /api/jobs/{id}/events` 订阅（method GET）。fetch-event-source 统一取消与错误处理。
 
 ---
 
 ## 4. API / 事件协议 RFC
 
-以下为建议的 **v1 协议**。实现时可与 WebSocket 并行一段时间（Phase 1）。
+以下为建议的 **v1 协议**。Phase 1 起可与 `/ws` 并行。
 
 ### 4.1 通用约定
 
-- **Base path：** `/api`（与现有 FastAPI `root_path` 一致）
+- **Base path：** `/api`（FastAPI `root_path`）
 - **Content-Type（POST）：** `application/json`
 - **Content-Type（SSE）：** `text/event-stream; charset=utf-8`
-- **认证（未来）：** `Authorization: Bearer <token>`；v1 与现网相同（无鉴权）
-- **错误响应（POST）：** 标准 HTTP 4xx/5xx + `{ "detail": "..." }`
+- **认证（未来）：** `Authorization: Bearer <token>`；v1 无鉴权
+- **错误响应（POST）：** HTTP 4xx/5xx + `{ "detail": "..." }`
+- **`stream_url`：** 相对路径；前端拼接 origin 或使用统一 API base
+- **Session affinity：** SSE 请求带 `credentials: 'include'`
 
 ### 4.2 启动作业 — REST Endpoints
 
 #### POST `/api/workflows/start-design`
 
-Start Design（marketing_agent + ADK）。
+Design Studio（`marketing_agent` + ADK）。
 
 **Request body:**
 
@@ -177,9 +237,10 @@ Start Design（marketing_agent + ADK）。
 
 ---
 
-#### POST `/api/workflows/lace-visual/images`
+#### POST `/api/workflows/fabric-weaver/images`
 
-Lace 面料分析 + 成衣出图。
+Panorama Weaver 面料分析 + 成衣出图。  
+**别名（可选）：** `POST /api/workflows/lace-visual/images`
 
 **Request body:**
 
@@ -194,13 +255,14 @@ Lace 面料分析 + 成衣出图。
 }
 ```
 
-**Response:** 同 4.2 结构，`workflow`: `"lace_visual"`，`phase`: `"images"`（可放在响应或首个 SSE 事件）。
+**Response:** 同 4.2，`workflow`: `"fabric_weaver"`，`phase`: `"images"`
 
 ---
 
-#### POST `/api/workflows/lace-visual/video`
+#### POST `/api/workflows/fabric-weaver/video`
 
-Lace 场景视频（依赖同 `session_id` 的已生成图）。
+Panorama Weaver 场景视频。  
+**别名（可选）：** `POST /api/workflows/lace-visual/video`
 
 **Request body:**
 
@@ -243,22 +305,20 @@ Lace 场景视频（依赖同 `session_id` 的已生成图）。
 
 #### GET `/api/`（已有）
 
-健康检查。用于替代 WebSocket「连接就绪」检测：
-
 ```json
 { "message": "Atelier AI API is running!" }
 ```
 
+替代 WebSocket「连接就绪」检测。
+
 ---
 
-#### GET `/api/jobs/{job_id}`（可选）
-
-查询 job 状态（SSE 断线重连时）：
+#### GET `/api/jobs/{job_id}`（可选 v1.1）
 
 ```json
 {
   "job_id": "...",
-  "status": "running | completed | failed",
+  "status": "running | completed | failed | cancelled",
   "workflow": "start_design",
   "created_at": "ISO8601",
   "terminal_event": null
@@ -271,26 +331,18 @@ Lace 场景视频（依赖同 `session_id` 的已生成图）。
 
 #### GET `/api/jobs/{job_id}/events`（推荐）
 
-创建 job 后，客户端对该 URL 发起 SSE 订阅。
-
-**Headers（客户端）：**
+**Headers：**
 
 ```
 Accept: text/event-stream
 Cache-Control: no-cache
 ```
 
-**Response：** `200` + `text/event-stream`，body 为 SSE 帧序列。
-
-**备选：POST `/api/jobs/{job_id}/events`**
-
-若希望 POST 阶段携带额外参数并立即打开流，可用 fetch-event-source 的 POST 模式；job 须在 POST 创建阶段已写入 registry。
+**Response：** `200` + `text/event-stream`
 
 ---
 
 ### 4.4 SSE 帧格式
-
-每条业务事件：
 
 ```
 event: <event_name>
@@ -298,13 +350,13 @@ data: <JSON>
 
 ```
 
-**JSON `data` 字段：** 与现 WebSocket 的 `data` 对象 **结构相同**（不重复包一层 `{ event, data }`）。`event` 类型由 SSE 的 `event:` 行指定。
+**`data`：** 与现 WS 的 `data` **结构相同**（不包 `{ event, data }`）。
 
 **示例 — 日志：**
 
 ```
 event: log
-data: {"workflow":"lace_visual","phase":"images","message":"正在解析面料比例并生成成衣效果图..."}
+data: {"workflow":"fabric_weaver","phase":"images","message":"正在解析面料比例并生成成衣效果图..."}
 
 ```
 
@@ -312,48 +364,32 @@ data: {"workflow":"lace_visual","phase":"images","message":"正在解析面料�
 
 ```
 event: artifact
-data: {"workflow":"lace_visual","phase":"images","filename":"garment_1.png","mime_type":"image/png","content":"<base64>","section_key":null}
+data: {"workflow":"fabric_weaver","phase":"images","filename":"garment_1.png","mime_type":"image/png","content":"<base64>","section_key":null}
 
 ```
 
-**示例 — ADK 文本：**
-
-```
-event: text_response
-data: {"author":"marketing_agent","is_final":false,"text":"..."}
-
-```
-
-**终端事件 — 成功：**
+**终端 — 成功：**
 
 ```
 event: done
-data: {"job_id":"...","status":"completed","workflow":"start_design","session_id":"..."}
+data: {"job_id":"...","status":"completed","workflow":"fabric_weaver","phase":"images","session_id":"..."}
 
 ```
 
-**终端事件 — 失败：**
+**v1 兼容：** 在 `done` 之前 **先** emit 与 WS 同名的 complete 事件（如 `fabric_weaver_images_complete`），便于 UI 渐进迁移。
 
-```
-event: error
-data: {"workflow":"lace_visual","phase":"images","message":"..."}
-
-```
-
-客户端收到 `done` 或 `error` 后应 **`AbortController.abort()`** 关闭流。
+客户端收到 **`done`** 或致命 **`error`** 后 **`AbortController.abort()`**。
 
 ---
 
-### 4.5 心跳与连接保活
+### 4.5 心跳
 
-Cloud Run / 反向代理可能在空闲时断开长连接。服务端每 **15–30 秒** 发送 SSE 注释心跳：
+每 15–30 秒：
 
 ```
 : ping
 
 ```
-
-不计入业务 `onmessage`（无 `data` 行）。
 
 ---
 
@@ -361,73 +397,62 @@ Cloud Run / 反向代理可能在空闲时断开长连接。服务端每 **15–
 
 | 策略 | 说明 |
 |------|------|
-| **Last-Event-ID** | SSE 标准；服务端需缓冲事件或支持 `GET /jobs/{id}?after=<seq>` |
-| **v1 简化** | 断线视为 job 失败，UI 提示用户重试（与 WS 断开行为类似） |
-| **fetch-event-source** | `onerror` 中根据 HTTP 状态决定是否重连；** Veo 长任务** 重连需 idempotent job 或状态查询 |
+| **Last-Event-ID** | 需服务端缓冲或 `after=<seq>` |
+| **v1 简化** | 断线视为失败，提示重试 |
+| **Veo 长任务** | 重连需 idempotent job 或 `GET /jobs/{id}` |
 
 ---
 
 ### 4.7 取消作业
 
-#### DELETE `/api/jobs/{job_id}`（可选 v1.1）
+#### DELETE `/api/jobs/{job_id}`（v1.1 推荐）
 
-服务端取消 asyncio task / 标记 cancelled；客户端同时 `abort()` SSE。
+服务端取消 asyncio task；客户端 `abort()` SSE。
 
 ---
 
-### 4.8 Phase 2 优化（RFC 附录）
+### 4.8 Phase 5 优化（非阻塞）
 
 | 优化 | 说明 |
 |------|------|
-| **multipart/form-data** | Lace / 三视图上传文件，避免 JSON Base64 +33% 膨胀 |
-| **预签名 GCS 上传** | `POST /uploads` → 客户端直传 GCS → workflow 只传 `gcs_uri` |
-| **Artifact Signed URL** | SSE `artifact` 事件只含 `url`，不含 Base64（降 egress / 消息体） |
+| **multipart/form-data** | 避免 JSON Base64 +33% |
+| **预签名 GCS 上传** | workflow 只传 `gcs_uri` |
+| **Artifact Signed URL** | SSE `artifact` 只含 `url` |
 
 ---
 
-## 5. 后端实现要点（RFC）
+## 5. 后端实现要点
 
-### 5.1 模块划分（建议）
+### 5.1 模块划分
 
 ```
 src/ai_fashion_house/web/
-├── api.py           # 现有路由；逐步 deprecate /ws
-├── jobs.py          # JobRegistry, create_job, get_job
-├── sse.py           # sse_generator, format_sse_event
-└── workflows.py     # 各 workflow 入口，复用现有 handle_* 逻辑
+├── api.py           # 现有；逐步 deprecate /ws
+├── emitter.py       # EventEmitter + WebSocketEmitter + SSEEmitter
+├── jobs.py          # JobRegistry
+├── sse.py           # sse_generator, heartbeat
+└── workflows.py     # REST 入口，复用 handle_* 逻辑
 ```
 
 ### 5.2 EventEmitter 抽象
 
-将现有 `websocket.send_json({ "event": x, "data": y })` 替换为：
-
 ```python
 class EventEmitter(Protocol):
     async def emit(self, event: str, data: Any) -> None: ...
-
-class WebSocketEmitter: ...   # 现有
-class SSEEmitter: ...         # 写入 asyncio.Queue，由 SSE generator 消费
 ```
 
-`handle_lace_visual_images`、`handle_event`、`send_artifacts` 等改为接受 `EventEmitter`，WebSocket 与 SSE 共用业务逻辑。
+重构目标：`handle_fabric_weaver_images`、`handle_fabric_weaver_video`、`handle_garment_three_view`、`handle_library_generate_video`、`handle_event`、`send_artifacts`、`send_state` 均接受 `EventEmitter`。
 
 ### 5.3 Job Registry
 
-**单实例（开发）：**
+**开发（单实例）：** `dict[job_id, Job]`，含 `asyncio.Queue` + 后台 `asyncio.Task`
 
-```python
-jobs: dict[str, asyncio.Queue]  # job_id -> event queue
-```
-
-**多实例 Cloud Run（生产）：**
-
-- Redis Pub/Sub 或 Memorystore
-- 或 **强制 session affinity** + sticky job 路由（见第 6 节）
+**生产（多实例）：** Redis 或 session affinity + 同实例 POST/SSE
 
 ### 5.4 依赖
 
-- 可选：`sse-starlette`（`EventSourceResponse`）
-- 或：`StreamingResponse(media_type="text/event-stream")` + 手动格式化 SSE
+- 可选：`sse-starlette`
+- 或：`StreamingResponse` + 手动 SSE 格式化
 
 ---
 
@@ -435,13 +460,9 @@ jobs: dict[str, asyncio.Queue]  # job_id -> event queue
 
 ### 6.1 AgentStreamContext（替代 WebSocketProvider）
 
-**职责：**
-
 - `checkApiHealth()` — `GET /api/`
-- `runWorkflow(path, body, handlers)` — POST → fetchEventSource → 分发事件
-- `abortJob(jobId)` — 取消进行中的 SSE
-
-**伪代码：**
+- `runWorkflow(path, body, { onEvent, signal })` — POST → fetchEventSource
+- `abortJob()` — `AbortController`
 
 ```javascript
 import { fetchEventSource } from '@microsoft/fetch-event-source';
@@ -452,24 +473,29 @@ export async function runWorkflow(workflowPath, body, { onEvent, signal }) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
     signal,
+    credentials: 'include',
   });
   if (!res.ok) throw new Error(await res.text());
   const { job_id, stream_url } = await res.json();
 
-  await fetchEventSource(stream_url, {
+  const streamUrl = stream_url.startsWith('http')
+    ? stream_url
+    : `${window.location.origin}${stream_url}`;
+
+  await fetchEventSource(streamUrl, {
     method: 'GET',
     headers: { Accept: 'text/event-stream' },
     signal,
+    credentials: 'include',
     onmessage(ev) {
+      if (!ev.data) return;
       const data = JSON.parse(ev.data);
       onEvent(ev.event, data);
-      if (ev.event === 'done' || ev.event === 'error') {
-        throw new Error('STREAM_DONE'); // 终止 fetchEventSource 循环
-      }
+      if (ev.event === 'done') throw new Error('STREAM_DONE');
     },
     onerror(err) {
       if (err.message === 'STREAM_DONE') throw err;
-      // 其他错误：重试或抛出
+      throw err;
     },
   });
 
@@ -479,159 +505,140 @@ export async function runWorkflow(workflowPath, body, { onEvent, signal }) {
 
 ### 6.2 页面改造对照
 
-| 页面 | WebSocket 现状 | SSE 目标 |
-|------|---------------|---------|
-| Home | `readyState` + `start_design` | health + `POST start-design` + SSE |
-| LaceVisual | `start_lace_visual` / `lace_visual_video` | 两次 workflow POST + SSE |
-| GarmentThreeView | `start_garment_three_view` | POST + SSE |
-| LibraryPage | REST 列表 + WS 视频 | REST 列表 + POST library/video + SSE |
-| Default layout | Wifi = WS OPEN | Wifi = API health OK；作业中单独 indicator |
+| 路由 / 页面 | WebSocket 现状 | SSE 目标 |
+|------------|---------------|---------|
+| `/design-studio` | `readyState` + `start_design` | health + POST + SSE |
+| `/panorama-weaver` | `start_fabric_weaver` / `fabric_weaver_video` | 两次 POST + SSE |
+| `/garment-three-view` | `start_garment_three_view` | POST + SSE |
+| `/library` | REST + WS 视频 | REST + POST library/video + SSE |
+| Default layout | Wifi = WS OPEN | Wifi = API health |
+| `App.jsx` | 全局 `lastJsonMessage` | 逻辑迁入 DesignStudio `onEvent` |
 
 ### 6.3 事件处理迁移
 
-现有模式：
-
 ```javascript
+// 前
 const { event, data } = lastJsonMessage;
-if (event === 'artifact') { ... }
+
+// 后
+onEvent(event, data) { ... }
 ```
 
-迁移后：
-
-```javascript
-onEvent(event, data) {
-  if (event === 'artifact') { ... }
-}
-```
-
-**业务 handler 可 largely 复用**，仅消息来源从 `lastJsonMessage` 改为 callback。
+PanoramaWeaver 已用 [`workflows.js`](../ui/src/constants/workflows.js) canonical 常量 — SSE 应 emit 相同事件名。
 
 ### 6.4 依赖变更
 
 | 操作 | 包 |
 |------|-----|
 | 添加 | `@microsoft/fetch-event-source` |
-| 迁移完成后移除 | `react-use-websocket` |
+| 移除（Phase 4） | `react-use-websocket` |
 
 ---
 
 ## 7. Cloud Run、会话与 Scaling
 
-### 7.1 InMemoryRunner（最高风险）
+### 7.1 InMemoryRunner 与 Job queue（最高风险）
 
-[`create_adk_session`](../src/ai_fashion_house/web/api.py) 与 Lace `session_id` 状态均在 **进程内存**。
+- ADK `InMemoryRunner` 在进程内存
+- Fabric Weaver 视频依赖 GCS + 作品库 `session_id`（跨实例可读），但 **Job queue 在内存**
 
-**WebSocket 现状：** [`DEPLOY.md`](../DEPLOY.md) 配置 `--session-affinity`，同一客户端粘在同一 Cloud Run 实例。
+**SSE 风险：** POST 与 `GET .../events` 不同实例 → queue 丢失。
 
-**SSE 风险：** `POST /workflows/*` 与 `GET /jobs/{id}/events` 若落到 **不同实例** → ADK session 丢失、Lace 视频找不到已生成图。
+**缓解：**
 
-**缓解方案（优先级）：**
-
-1. **短期：** 保持 session affinity；POST 响应 Set-Cookie / 客户端后续 SSE 请求带同一 affinity
-2. **中期：** 开发环境 `max-instances=1`；生产 Job 与消费者同实例绑定
-3. **长期：** Redis/DB 外置 ADK session；Lace 中间产物只依赖 GCS（已基本满足）
+1. **v1 必须：** `--session-affinity` + `credentials: 'include'`
+2. **中期：** 预发 `max-instances=1`
+3. **长期：** Redis job registry；ADK session 外置
 
 ### 7.2 超时与 Veo
 
-- Veo 轮询仍阻塞 worker（[`genai_client.py`](../src/ai_fashion_house/utils/genai_client.py) `wait_for_operation`）
-- Cloud Run `timeout=3600` 仍然需要
-- SSE 与 WS 在「长请求占用实例」上等价
+Cloud Run `timeout=3600` 仍需要；SSE 与 WS 对 worker 占用等价。
 
-### 7.3 Session affinity 是否仍需要？
+### 7.3 Session affinity
 
 | 场景 | 是否需要 |
 |------|---------|
 | 单实例 | 否 |
 | 多实例 + 内存 Job Registry | **是** |
-| 多实例 + Redis Job/Event | 可不依赖 affinity |
+| 多实例 + Redis | 可不依赖 |
 
 ### 7.4 GCP 费用
 
-详见 [GCP_COST_ANALYSIS.md](GCP_COST_ANALYSIS.md)：**WS ↔ SSE 对账单影响可忽略**。更值得做的是 artifact Signed URL，与协议无关。
+见 [GCP_COST_ANALYSIS.md](GCP_COST_ANALYSIS.md)：协议切换对费用影响可忽略。
 
 ---
 
 ## 8. 利弊对比
 
-| 维度 | WebSocket（现状） | SSE + fetch-event-source |
-|------|------------------|---------------------------|
-| 通信模型 | 单连接全双工 | POST 上行 + SSE 下行 |
-| 全局连接状态 | `WebSocketProvider` 常连 | Health check + 按 job 建流 |
-| 大图上传 | WS JSON Base64 | REST POST（可演进 multipart） |
-| 取消 Veo 长任务 | `close()` | `AbortController`（更标准） |
-| 多 Tab 并行作业 | 单连接串行处理 | 每 job 独立流（更清晰） |
-| 企业代理 / 防火墙 | 偶发 WS 被拦 | SSE 通常更友好 |
-| Cloud Run 多实例 | session-affinity 已配 | 同样需亲和或外置 state |
-| 实现状态 | **已上线** | 需 7–10 人日 |
-| GCP 费用 | 基准 | 几乎相同 |
+| 维度 | WebSocket | SSE + fetch-event-source |
+|------|-----------|---------------------------|
+| 代理协作实时 UI | ✅ | ✅ |
+| 通信模型 | 单连接全双工 | POST + SSE 下行 |
+| 全局连接 | 常连 WS | health + per-job |
+| 取消 Veo | `close()` | `AbortController` |
+| 多 Tab 并行 | 易串 | 每 job 独立 |
+| 防火墙 | 偶发 WS 被拦 | SSE 通常更友好 |
+| 实现状态 | 已上线 | 估 7–10 人日 |
 
 ---
 
 ## 9. 迁移路线图
 
-| 阶段 | 内容 | 主要文件 | 估时 |
-|------|------|---------|------|
-| **Phase 0** | EventEmitter 抽象 + 本文 RFC 评审 | `api.py` 预备重构 | 1d |
-| **Phase 1** | Job API + SSE endpoint；**保留 `/ws` 并行** | `jobs.py`, `sse.py`, `api.py` | 2–3d |
-| **Phase 2** | `AgentStreamContext` + Home 页试点 | `contexts/`, `Home/` | 1–2d |
-| **Phase 3** | Lace / 三视图 / Library 迁移 | 3 pages | 2d |
-| **Phase 4** | 移除 WS、更新 DEPLOY/README、验证 affinity | 全栈 | 1d |
-| **Phase 5（可选）** | multipart + artifact Signed URL | `api.py`, agents | 2d |
+| 阶段 | 内容 | 主要文件 | 估时 | 验收 |
+|------|------|---------|------|------|
+| **Phase 0** | EventEmitter 抽象 | `emitter.py`, `api.py` | 1d | WS 行为不变 |
+| **Phase 1** | Job + SSE；保留 `/ws` | `jobs.py`, `sse.py`, `workflows.py` | 2–3d | curl POST + SSE 跑通 start-design |
+| **Phase 2** | AgentStreamContext + Design Studio | `contexts/`, `DesignStudio/`, `App.jsx` | 1–2d | Design Studio 不依赖 WS |
+| **Phase 3** | Panorama Weaver / 三视图 / Library | 3 pages | 2d | 全页 SSE 化 |
+| **Phase 4** | 移除 WS；更新 README/DEPLOY | 全栈 | 1d | 无 `react-use-websocket` |
+| **Phase 5（可选）** | multipart + Signed URL | agents, api | 2d | artifact 无 Base64 |
 
-**完整迁移涉及文件：**
+**涉及文件：**
 
-- Backend: [`api.py`](../src/ai_fashion_house/web/api.py)，新增 `jobs.py`、`sse.py`、`workflows.py`
-- Frontend: [`WebSocketContext`](../ui/src/contexts/WebSocketContext/index.jsx) → `AgentStreamContext`；[`main.jsx`](../ui/src/main.jsx)；Home、LaceVisual、GarmentThreeView、LibraryPage、Default layout
-- Docs: README、DEPLOY
+- Backend: [`api.py`](../src/ai_fashion_house/web/api.py) + `emitter.py`, `jobs.py`, `sse.py`, `workflows.py`
+- Frontend: [`WebSocketContext`](../ui/src/contexts/WebSocketContext/index.jsx) → `AgentStreamContext`；[`main.jsx`](../ui/src/main.jsx)；[`App.jsx`](../ui/src/App.jsx)；DesignStudio、PanoramaWeaver、GarmentThreeView、LibraryPage、Default layout
+- Docs: README、DEPLOY（WS URL 章节改为 health + SSE；DEPLOY 中「硬编码 localhost」描述已过时）
 
 ---
 
-## 10. 附录 A：WebSocket → SSE 映射表
+## 10. 附录 A：WebSocket → SSE 映射
 
 ### 10.1 客户端动作
 
 | WebSocket `event` | SSE 等价 |
 |-------------------|---------|
 | `start_design` | `POST /api/workflows/start-design` |
-| `start_lace_visual` | `POST /api/workflows/lace-visual/images` |
-| `lace_visual_video` | `POST /api/workflows/lace-visual/video` |
+| `start_fabric_weaver` / `start_lace_visual` | `POST /api/workflows/fabric-weaver/images` |
+| `fabric_weaver_video` / `lace_visual_video` | `POST /api/workflows/fabric-weaver/video` |
 | `start_garment_three_view` | `POST /api/workflows/garment-three-view` |
 | `library_generate_video` | `POST /api/workflows/library/video` |
-| （连接就绪） | `GET /api/` health |
+| （连接就绪） | `GET /api/` |
 
 ### 10.2 服务端事件
 
-| WebSocket `event` | SSE `event:` 行 | `data` 是否变化 |
-|-------------------|----------------|----------------|
-| `log` | `log` | 不变 |
-| `error` | `error` | 不变 |
-| `function_call` | `function_call` | 不变 |
-| `function_response` | `function_response` | 不变 |
-| `text_response` | `text_response` | 不变 |
-| `artifact` | `artifact` | 不变（Phase 5 可改 URL） |
-| `state` | `state` | 不变 |
-| `lace_visual_images_complete` | `done` 或保留原名 | 建议 `done` + `phase` 字段 |
-| `lace_visual_video_complete` | 同上 | 同上 |
-| `garment_three_view_complete` | 同上 | 同上 |
-| `library_video_complete` | 同上 | 同上 |
-
-**统一终端事件建议：** 业务 complete 事件可合并为 `done`，在 `data` 中带 `workflow` + `phase`；或保留原 event 名并在之后发送 `done`（v1 推荐 **保留原名 + 最终 `done`**，兼容现有 UI switch-case）。
+| WebSocket `event` | SSE | `data` |
+|-------------------|-----|--------|
+| `log` … `state` | 同名 | 不变 |
+| `fabric_weaver_*_complete` / legacy | 先原名，再 `done` | `workflow`: `fabric_weaver` |
+| `garment_three_view_complete` | 同上 | 不变 |
+| `library_video_complete` | 同上 | 不变 |
 
 ---
 
-## 11. 附录 B：关键代码引用（现状）
+## 11. 附录 B：关键代码引用
 
-WebSocket 入口与事件循环：
+WebSocket 入口：
 
-```153:191:src/ai_fashion_house/web/api.py
+```183:214:src/ai_fashion_house/web/api.py
 @api.websocket("/ws")
 async def websocket_receiver(websocket: WebSocket):
     ...
     while True:
         message = await websocket.receive_json()
         event_type = message.get("event")
-        data = message.get("data", {})
         ...
+        if event_type in (FABRIC_WEAVER_WS_START, FABRIC_WEAVER_WS_START_LEGACY):
+            await handle_fabric_weaver_images(websocket, data)
 ```
 
 前端全局连接：
@@ -648,19 +655,62 @@ export const WebSocketProvider = ({children}) => {
     });
 ```
 
-图片上传压缩（SSE 后仍建议在 POST body 前执行）：
+Design Studio 发起任务：
 
-```47:49:ui/src/lib/compressImage.js
-export async function compressImageForUpload(file, options = {}) {
-  const maxDimension = options.maxDimension ?? DEFAULT_MAX_DIMENSION;
-  const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
+```93:96:ui/src/pages/DesignStudio/index.jsx
+    sendJsonMessage({
+      event: 'start_design',
+      data: { prompt: inputValue },
+    });
+```
+
+全局 WS → React Query（迁移时替换）：
+
+```11:33:ui/src/App.jsx
+  useEffect(() => {
+    if (!lastJsonMessage) return;
+    const { event, data } = lastJsonMessage;
+    ...
+  }, [lastJsonMessage, queryClient]);
 ```
 
 ---
 
-## 12. 参考链接
+## 12. 附录 C：实现检查清单
+
+**Phase 0–1 后端**
+
+- [ ] `EventEmitter` / `SSEEmitter` / `WebSocketEmitter`
+- [ ] `JobRegistry` + `GET /jobs/{id}/events`
+- [ ] `POST /workflows/start-design` → 202 + SSE 事件序列
+- [ ] affinity：POST cookie + SSE `credentials: 'include'`
+
+**Phase 2–4 前端**
+
+- [ ] `AgentStreamContext` + `runWorkflow`
+- [ ] Design Studio：`onEvent` 替代 `App.jsx` 全局监听
+- [ ] Panorama Weaver / 三视图 / Library
+- [ ] Layout health indicator
+- [ ] 移除 `WebSocketProvider`
+
+**文档**
+
+- [ ] README / DEPLOY 同步 SSE 架构
+
+---
+
+## 13. 参考链接
 
 - [@microsoft/fetch-event-source](https://github.com/Azure/fetch-event-source)
 - [MDN: Server-sent events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events)
 - [Cloud Run WebSocket / session affinity](https://cloud.google.com/run/docs/triggering/websockets)
 - [FastAPI StreamingResponse](https://fastapi.tiangolo.com/advanced/custom-response/#streamingresponse)
+
+---
+
+## 修订记录
+
+| 版本 | 日期 | 变更 |
+|------|------|------|
+| v1.0 | — | 初版 RFC |
+| v1.1 | 2026-06-28 | 对照还原后代码库：`fabric_weaver` / PanoramaWeaver / DesignStudio 路由；legacy 双轨事件；`App.jsx`；动态 WS URL；REST `/library`；WS 必要性评审；SSE 实时 UI 结论；REST 路径 `fabric-weaver`；迁移阻塞/非阻塞拆分；Phase 验收与检查清单；修正代码行号 |
