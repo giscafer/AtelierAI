@@ -99,15 +99,30 @@ export default function AgentArtifactGallery({ artifacts, layout = 'grouped' }) 
     return { csvItem, imageRow, extras };
   }, [sortedArtifacts]);
 
-  const renderArtifactCard = (item, i) => (
-    <div key={item.filename || i} className="min-w-0 overflow-hidden rounded-lg border bg-background">
+  const renderArtifactCard = (item, i) => {
+    const equalHeight = layout === 'lace-garments';
+
+    return (
+    <div
+      key={item.filename || i}
+      className={cn(
+        'min-w-0 overflow-hidden rounded-lg border bg-background',
+        equalHeight && 'flex h-full flex-col',
+      )}
+    >
       {item.mime_type?.startsWith('image/') && (
         <button
           type="button"
           onClick={() => { setSelectedItem(item); setOpen(true); }}
           className={cn(
             'flex w-full items-center justify-center bg-muted/30 p-2',
-            layout === 'row' ? 'aspect-[4/3]' : item.is_grid ? 'aspect-square' : 'aspect-[3/4]',
+            equalHeight
+              ? 'min-h-[300px] flex-1 sm:min-h-[380px]'
+              : layout === 'row'
+                ? 'aspect-[4/3]'
+                : item.is_grid
+                  ? 'aspect-square'
+                  : 'aspect-[3/4]',
           )}
         >
           <img
@@ -134,7 +149,12 @@ export default function AgentArtifactGallery({ artifacts, layout = 'grouped' }) 
           </Button>
         </div>
       )}
-      <div className="flex items-center gap-2 border-t px-3 py-2 text-xs text-muted-foreground">
+      <div
+        className={cn(
+          'flex items-center gap-2 border-t px-3 py-2 text-xs text-muted-foreground',
+          equalHeight && 'mt-auto shrink-0',
+        )}
+      >
         {getIcon(item.mime_type)}
         <span>
           {item.is_grid
@@ -143,7 +163,8 @@ export default function AgentArtifactGallery({ artifacts, layout = 'grouped' }) 
         </span>
       </div>
     </div>
-  );
+    );
+  };
 
   if (!artifacts?.length) {
     return <p className="text-sm text-muted-foreground">{t('common.noArtifacts')}</p>;
@@ -207,6 +228,26 @@ export default function AgentArtifactGallery({ artifacts, layout = 'grouped' }) 
       {renderArtifactCard(item, i)}
     </div>
   );
+
+  if (layout === 'lace-garments') {
+    return (
+      <>
+        <Accordion type="single" collapsible defaultValue="garments" className="w-full">
+          <AccordionItem value="garments">
+            <AccordionTrigger className="font-serif text-lg">
+              {sortedArtifacts[0]?.section_name || t('lace.garmentSection', { defaultValue: 'Garment renders' })}
+            </AccordionTrigger>
+            <AccordionContent>
+              <div className="grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2">
+                {sortedArtifacts.map((item, i) => renderArtifactCard(item, i))}
+              </div>
+            </AccordionContent>
+          </AccordionItem>
+        </Accordion>
+        {previewDialog}
+      </>
+    );
+  }
 
   if (layout === 'studio') {
     const { csvItem, imageRow, extras } = studioRows;

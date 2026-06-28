@@ -368,7 +368,7 @@ export default function LaceVisualPage() {
             )}
           </Button>
 
-          {hasGarmentImages && <AgentArtifactGallery artifacts={imageArtifacts} />}
+          {hasGarmentImages && <AgentArtifactGallery artifacts={imageArtifacts} layout="lace-garments" />}
 
           {analysis && (
             <Accordion type="single" collapsible className="rounded-lg border px-4">

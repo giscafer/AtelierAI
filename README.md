@@ -94,6 +94,8 @@ The UI maintains a persistent WebSocket to `/api/ws`. This supports:
 
 SSE is not used because the app needs **full-duplex** messaging on a single connection (prompts, image uploads, multi-step lace workflow).
 
+> **Alternative:** SSE + `@microsoft/fetch-event-source` migration evaluation — see [docs/SSE_MIGRATION_EVALUATION.md](docs/SSE_MIGRATION_EVALUATION.md).
+
 ### Gen AI SDK Layer
 
 All generative model calls go through `src/ai_fashion_house/utils/genai_client.py`:

@@ -117,6 +117,8 @@
     "deleteConfirmBody": "This cannot be undone. The image will be permanently removed from the library.",
     "deleteConfirmBodyGroup": "This will delete all {{count}} images from this design session. This cannot be undone.",
     "sessionTitle": "Design Studio · Inspiration & render",
+    "sessionTitleLace": "Lace Visual · Garment renders",
+    "sessionTitleThreeView": "Garment Three Views · Renders",
     "groupImages": "{{count}} images",
     "zoomPreview": "Zoom in",
     "videoSection": "Generate motion video",

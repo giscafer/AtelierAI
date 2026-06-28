@@ -117,6 +117,8 @@
     "deleteConfirmBody": "此操作不可撤销，图片将从作品库中永久移除。",
     "deleteConfirmBodyGroup": "将删除该次设计的 {{count}} 张图片，此操作不可撤销。",
     "sessionTitle": "设计工坊 · 灵感与成图",
+    "sessionTitleLace": "全景织造师 · 成衣效果图",
+    "sessionTitleThreeView": "服装三视图 · 成图",
     "groupImages": "{{count}} 张",
     "zoomPreview": "放大预览",
     "videoSection": "生成动态视频",

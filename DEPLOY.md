@@ -177,6 +177,8 @@ Cloud Run 通过 Workload Identity 自动注入 Service Account 凭证，容器�
 
 ### 7.1 WebSocket URL（必须）
 
+> **SSE 替代方案评估**（Job + `@microsoft/fetch-event-source`）：见 [docs/SSE_MIGRATION_EVALUATION.md](docs/SSE_MIGRATION_EVALUATION.md)。
+
 当前 `ui/src/contexts/WebSocketContext/index.jsx` 硬编码了本地地址：
 
 ```javascript
