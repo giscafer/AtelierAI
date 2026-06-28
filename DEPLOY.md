@@ -2,7 +2,7 @@
 
 本文档说明如何将 **前端（React）与后端（FastAPI + ADK）** 统一部署到 Google Cloud Platform。
 
-推荐方案：**单体 Cloud Run** — 将 Vite 构建产物嵌入 Python 包，一个容器同时提供静态 UI 与 WebSocket API。
+推荐方案：**单体 Cloud Run** — 将 Vite 构建产物嵌入 Python 包，一个容器同时提供静态 UI 与 **REST + SSE** API。
 
 ## 架构概览
 
@@ -11,9 +11,11 @@ Browser
    │
    ▼
 Cloud Run (https://your-service.run.app)
-   ├── /              → React 静态页
-   ├── /api/ws        → WebSocket Agent 流水线
-   └── /api/          → 健康检查
+   ├── /                              → React 静态页
+   ├── POST /api/workflows/*          → 启动作业（返回 job_id）
+   ├── GET  /api/jobs/{id}/events     → SSE 事件流（text/event-stream）
+   ├── /api/library                   → 作品库 REST
+   └── GET /api/                      → 健康检查
 
 Cloud Run 容器内 ADK Agent
    ├── BigQuery       → MET RAG 向量检索
@@ -21,7 +23,7 @@ Cloud Run 容器内 ADK Agent
    └── Vertex AI      → Gemini / Imagen / Veo
 ```
 
-同域部署时，前端 WebSocket 使用 `wss://<同一域名>/api/ws`，无需额外跨域配置。
+同域部署时，前端对 `/api/*` 使用相对路径 + `credentials: 'include'`，无需配置 WebSocket URL 或额外 CORS。
 
 ---
 
@@ -173,26 +175,13 @@ Cloud Run 通过 Workload Identity 自动注入 Service Account 凭证，容器�
 
 ---
 
-## 第七步：部署前代码调整
+## 第七步：部署前确认
 
-### 7.1 WebSocket URL（必须）
+### 7.1 SSE / API（无需改 URL）
 
-> **SSE 替代方案评估**（Job + `@microsoft/fetch-event-source`）：见 [docs/SSE_MIGRATION_EVALUATION.md](docs/SSE_MIGRATION_EVALUATION.md)。
+实时通信已改为 **REST 启动作业 + SSE 订阅**（见 [docs/SSE_MIGRATION_EVALUATION.md](docs/SSE_MIGRATION_EVALUATION.md)）。前端 [`AgentStreamContext`](../ui/src/contexts/AgentStreamContext/index.jsx) 通过同域 `fetch('/api/...')` 与 `fetchEventSource` 访问 API，**部署前无需**再改 WebSocket 地址。
 
-当前 `ui/src/contexts/WebSocketContext/index.jsx` 硬编码了本地地址：
-
-```javascript
-const WS_URL = `ws://localhost:8080/api/ws`;
-```
-
-部署到 Cloud Run 前，改为同域动态地址（HTTPS 页面必须使用 `wss`）：
-
-```javascript
-const WS_URL =
-  `${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.host}/api/ws`;
-```
-
-否则线上 **Start Design** 按钮将保持禁用（WebSocket 无法连接）。
+侧边栏 **API connected** 依赖 `GET /api/` 返回 200；若按钮灰色，先确认后端与 `/api/` 健康检查。
 
 ### 7.2 Uvicorn Workers（必须）
 
@@ -212,20 +201,22 @@ ai-fashion-house start --host 0.0.0.0 --port ${PORT:-8080} --workers 1
 
 ### Dockerfile
 
+与仓库根目录 [`Dockerfile`](../Dockerfile) 一致（多阶段：`yarn build` UI + `uv sync` Python）：
+
 ```dockerfile
 # Stage 1: Build React UI
 FROM node:20-slim AS ui-build
 WORKDIR /app/ui
-COPY ui/package.json ui/package-lock.json ./
-RUN npm ci
+COPY ui/package.json ui/yarn.lock ./
+RUN corepack enable && yarn install --frozen-lockfile
 COPY ui/ ./
-RUN npm run build
+RUN yarn build
 
 # Stage 2: Python runtime
 FROM python:3.11-slim
 WORKDIR /app
 
-COPY pyproject.toml uv.lock ./
+COPY pyproject.toml uv.lock README.md ./
 COPY src/ ./src/
 COPY --from=ui-build /app/src/ai_fashion_house/web/static ./src/ai_fashion_house/web/static/
 
@@ -233,6 +224,7 @@ RUN pip install --no-cache-dir uv \
   && uv sync --frozen \
   && uv pip install -e .
 
+ENV PATH="/app/.venv/bin:$PATH"
 ENV PORT=8080
 EXPOSE 8080
 
@@ -342,7 +334,7 @@ gcloud run deploy ai-fashion-house \
 | `--workers` | 容器内 `1` | `InMemoryRunner` 不跨进程共享状态 |
 | `--memory` | `2Gi` 或更高 | pandas、PIL、大体积 Base64 artifact |
 | `--cpu` | `2` | Agent 并行与图像处理 |
-| `--session-affinity` | 开启 | 多实例时 WebSocket 连接亲和 |
+| `--session-affinity` | 开启 | **SSE 必须**（多实例时 POST 创建 job 与 GET 订阅须同一实例；内存 Job Registry） |
 | `--min-instances` | `0` 或 `1` | `0` 省成本；`1` 减少冷启动 |
 
 ---
@@ -395,14 +387,16 @@ echo $SERVICE_URL
    ```
    期望：`{"message":"Atelier AI API is running!"}`
 
-2. **UI 页面** — 浏览器打开 `$SERVICE_URL`，页面正常加载
+2. **UI 页面** — 浏览器打开 `$SERVICE_URL`，侧边栏显示 **API connected**
 
-3. **WebSocket** — **Start Design** 按钮可点击（表示 WS 已连接）
+3. **Workflow API** — 工作流路由已注册（空 body 应返回 422，而非 404）：
+   ```bash
+   curl -s -o /dev/null -w '%{http_code}\n' -X POST "$SERVICE_URL/api/workflows/start-design" \
+     -H 'Content-Type: application/json' -d '{}'
+   ```
+   期望：`422`（缺少 prompt）
 
-4. **完整流水线** — 提交 fashion prompt，观察：
-   - Agents Log 流式输出
-   - Design Log 显示 markdown 状态
-   - Media Gallery 展示 moodboard、图片、视频
+4. **完整流水线** — 在 Design Studio 提交 prompt，观察 Agents Log、Media Gallery
 
 5. **日志** — 无权限错误：
    ```bash
@@ -420,7 +414,7 @@ gcloud run domain-mappings create \
   --region $REGION
 ```
 
-按控制台提示配置 DNS。Cloud Run 自动提供 TLS 证书；HTTPS 环境下前端 WebSocket 必须使用 `wss://`。
+按控制台提示配置 DNS。Cloud Run 自动提供 TLS 证书；HTTPS 下同域 SSE 无需额外配置。
 
 ---
 
@@ -514,8 +508,8 @@ gcloud builds triggers create github \
 | 本地 | GCP 生产 |
 |------|----------|
 | `ai-fashion-house start --reload` | Cloud Run 容器 CMD |
-| `cd ui && npm run dev`（:5173） | `npm run build` 嵌入 static |
-| `ws://localhost:8080/api/ws` | `wss://<service-url>/api/ws` |
+| `cd ui && npm run dev`（:5173，Vite 代理 `/api`） | `yarn build` 嵌入 static |
+| `POST /api/workflows/*` + SSE `/api/jobs/{id}/events` | 同域，无需 WS URL |
 | `.env` 文件 | Cloud Run 环境变量 / Secret Manager |
 | `gcloud auth application-default login` | Service Account Workload Identity |
 
@@ -525,7 +519,8 @@ gcloud builds triggers create github \
 
 | 现象 | 可能原因 | 处理 |
 |------|----------|------|
-| Start Design 按钮灰色 | WebSocket 未连接 | 确认已修改 WS URL；后端在运行；刷新页面 |
+| Start Design 按钮灰色 | API 健康检查失败 | 确认 `$SERVICE_URL/api/` 返回 200；后端日志无崩溃 |
+| SSE 无事件 / job 404 | 多实例未粘滞 | 开启 `--session-affinity`；或 `max-instances=1` 排查 |
 | `Cloud AI API is not enabled` | Vertex AI API 未启用 | 执行第二步 `gcloud services enable` |
 | BigQuery 权限错误 | SA 缺少角色 | 检查 `bigquery.dataViewer` / `bigquery.jobUser` |
 | GCS 写入失败 | SA 无桶权限 | `gsutil iam ch serviceAccount:$SA:objectAdmin gs://...` |
@@ -550,8 +545,8 @@ gcloud builds triggers create github \
 
 运维注意：
 
-- 容器重启后 `InMemoryRunner` session 丢失，用户需重新提交任务
-- 视频等大文件经 WebSocket Base64 传输，高并发时建议改为 GCS Signed URL
+- 容器重启后内存 Job Registry 与 `InMemoryRunner` session 丢失，用户需重新提交任务
+- 视频等大文件经 SSE JSON Base64 传输，高并发时建议改为 GCS Signed URL（见 SSE 评估文档 Phase 5）
 - `veo.py` 使用 `time.sleep(20)` 阻塞轮询，高负载时可改为 `asyncio.sleep`
 
 ---
@@ -561,8 +556,10 @@ gcloud builds triggers create github \
 | 文件 | 说明 |
 |------|------|
 | `README.md` | 本地安装与开发说明 |
-| `src/ai_fashion_house/web/api.py` | WebSocket 与 ADK Runner |
+| `src/ai_fashion_house/web/api.py` | REST workflows + SSE job 流 |
+| `src/ai_fashion_house/web/workflows.py` | 各 workflow 业务逻辑 |
 | `src/ai_fashion_house/web/app.py` | FastAPI 应用挂载 |
-| `ui/vite.config.js` | 前端构建输出目录 |
-| `ui/src/contexts/WebSocketContext/index.jsx` | WebSocket 客户端 |
+| `ui/vite.config.js` | 前端构建与 dev 代理 `/api` |
+| `ui/src/contexts/AgentStreamContext/index.jsx` | SSE 客户端封装 |
+| `scripts/deploy-gcp.sh` | 一键构建 / 部署 / 验证 |
 | `scripts/setup_rag.sql` | RAG 手动初始化 SQL |

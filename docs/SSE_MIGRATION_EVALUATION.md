@@ -2,7 +2,7 @@
 
 > 本文档评估将 Atelier AI（ai-fashion-house）实时通信从 **WebSocket** 迁移至 **SSE（Server-Sent Events）+ [@microsoft/fetch-event-source](https://github.com/Azure/fetch-event-source)** 的可行性、目标架构、API 协议规范（RFC）与迁移路线。
 >
-> **当前状态：** 生产仍使用 WebSocket（`/api/ws`）。本文为评估与 RFC，**不含已实现代码**。
+> **当前状态：** 已迁移至 **SSE + REST Job 模式**；`/api/ws` WebSocket 已移除。
 >
 > **文档版本：** v1.1 · 最后评审：2026-06-28（对照当前 `dev` 分支：`fabric_weaver` 命名、`DesignStudio` / `PanoramaWeaver` 路由、作品库 REST）
 
@@ -693,9 +693,10 @@ Design Studio 发起任务：
 - [ ] Layout health indicator
 - [ ] 移除 `WebSocketProvider`
 
-**文档**
+**文档 / 运维**
 
-- [ ] README / DEPLOY 同步 SSE 架构
+- [x] README / DEPLOY 同步 SSE 架构
+- [x] `scripts/deploy-gcp.sh` 验证 workflow 路由 + session-affinity 说明
 
 ---
 

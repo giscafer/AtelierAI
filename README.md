@@ -16,7 +16,7 @@ for details on how we built the project.
 | **Start Design** | Full multi-agent pipeline: MET RAG → web search → prompt synthesis → Imagen/Gemini image → Veo video |
 | **Panorama Weaver** (全景织造师) | Upload fabric reference photos; Gemini analyzes pattern scale and generates 2 editorial garment images, then an optional runway video |
 
-Both workflows run over a **WebSocket** connection (`/api/ws`) for real-time, bidirectional agent events and artifact delivery.
+Both workflows use **SSE (Server-Sent Events) + REST** — each job is started via `POST /api/workflows/*` and streams events from `GET /api/jobs/{id}/events`.
 
 ## How It Works
 
@@ -64,7 +64,7 @@ The system relies on a multi-agent framework, where each agent handles a specifi
 
 * [Agent Development Kit (ADK)](https://google.github.io/adk-docs/) — multi-agent orchestration
 * [Google Gen AI SDK](https://googleapis.github.io/python-genai/) (`google-genai`) — unified client for Gemini, Imagen, and Veo
-* **FastAPI + WebSocket** — real-time UI ↔ backend event channel
+* **FastAPI + SSE** — REST job submission + per-workflow event streams
 * **Google Cloud** — Vertex AI, BigQuery, Cloud Storage
 * **React 19 + Vite + shadcn/ui + Tailwind CSS** — frontend with i18n (English / 中文)
 
@@ -85,16 +85,16 @@ Each step of the **Start Design** workflow is managed by a dedicated agent:
 4. Prompt Generation (`fashion_design_agent` and aggregator)
 5. Visual and Video Generation (`marketing_agent` using Gemini/Imagen and Veo 3)
 
-### Real-Time Communication (WebSocket)
+### Real-Time Communication (SSE + REST)
 
-The UI maintains a persistent WebSocket to `/api/ws`. This supports:
+Each workflow run:
 
-* **Server → Client**: agent logs, function calls, text responses, artifacts (images/video as Base64), session state
-* **Client → Server**: `start_design`, `start_fabric_weaver`, `fabric_weaver_video` (legacy: `start_lace_visual`, `lace_visual_video`)
+1. **Client → Server**: `POST /api/workflows/<name>` (JSON body with prompt or images)
+2. **Server → Client**: `GET /api/jobs/{job_id}/events` (`text/event-stream`)
 
-SSE is not used because the app needs **full-duplex** messaging on a single connection (prompts, image uploads, multi-step fabric weaver workflow).
+Events include agent logs, function calls, text responses, artifacts (Base64), and session state. Health check: `GET /api/`.
 
-> **Alternative:** SSE + `@microsoft/fetch-event-source` migration evaluation — see [docs/SSE_MIGRATION_EVALUATION.md](docs/SSE_MIGRATION_EVALUATION.md).
+See [docs/SSE_MIGRATION_EVALUATION.md](docs/SSE_MIGRATION_EVALUATION.md) for the full protocol RFC.
 
 ### Gen AI SDK Layer
 
@@ -135,7 +135,7 @@ src/ai_fashion_house/
 │   ├── genai_client.py         # Google Gen AI SDK (single entry point)
 │   └── gcp_utils.py            # GCS upload/download helpers
 └── web/
-    ├── api.py                  # WebSocket + ADK runner
+    ├── api.py                  # REST workflows + SSE job streams
     └── static/                 # Production UI build output
 
 ui/                             # React frontend (Vite dev server in development)
@@ -264,7 +264,7 @@ Open [http://localhost:8080](http://localhost:8080).
 
 ## Running locally (development)
 
-Development mode runs the backend and React frontend separately. The UI connects to the backend via WebSocket at `ws://localhost:8080/api/ws`.
+Development mode runs the backend and React frontend separately. The UI proxies `/api` to the backend (Vite dev server).
 
 ### 1. Start the backend
 
@@ -307,7 +307,7 @@ The UI uses **shadcn/ui** + Tailwind CSS with an editorial studio layout (sideba
 - Users can switch **English / 中文** from the sidebar language menu
 - Preference is saved to `localStorage` (`ai-fashion-house-lang`)
 
-> The **Start Design** button stays disabled until the WebSocket connection to the backend is open. Make sure the backend is running on port 8080, then refresh the page.
+> The **Start Design** button stays disabled until `GET /api/` health check succeeds. Make sure the backend is running on port 8080, then refresh the page.
 
 ### 3. Build frontend for production
 
@@ -440,7 +440,7 @@ gcloud run services logs read ai-fashion-house --region "$GOOGLE_CLOUD_LOCATION"
 In the browser:
 
 1. Open `$SERVICE_URL` — UI loads
-2. **Start Design** button is enabled (WebSocket connected via `wss://`)
+2. **Start Design** button is enabled (API health OK)
 3. Submit a prompt and confirm agent logs and media artifacts appear
 
 ### Production checklist
@@ -449,7 +449,7 @@ Before deploying, confirm:
 
 | Item | Requirement |
 |------|-------------|
-| WebSocket URL | `ui/src/contexts/WebSocketContext/index.jsx` uses dynamic `wss://<host>/api/ws` (not `localhost`) |
+| API health | `GET /api/` returns 200; sidebar shows **API connected** |
 | Uvicorn workers | `--workers 1` in `Dockerfile` CMD |
 | Frontend build | Runs inside Docker (`yarn build` → `src/ai_fashion_house/web/static/`) |
 | RAG | `ai-fashion-house setup-rag` completed once per project |
@@ -468,12 +468,12 @@ Before deploying, confirm:
 | `429 RESOURCE_EXHAUSTED` on image generation | Region quota saturated (common in `us-central1`) | Set `GOOGLE_CLOUD_IMAGE_LOCATION=us-east4` (or another [supported region](https://cloud.google.com/vertex-ai/generative-ai/docs/learn/locations)); optional `IMAGE_GEN_MAX_RETRIES=3` |
 | `Publisher model imagen-4.0-generate-preview-06-06 was not found` | Imagen 4 preview models discontinued | Set `IMAGEN_MODEL_ID=gemini-2.5-flash-image` or `imagen-4.0-generate-001` and restart the backend |
 | `Using SOCKS proxy, but the 'socksio' package is not installed` | `all_proxy=socks5://...` without SOCKS support | Re-run `uv sync` (includes `httpx[socks]`) or `pip install httpx[socks]` |
-| **Start Design** button is greyed out | Backend not running or WebSocket failed | Start `ai-fashion-house start --reload`, confirm [http://localhost:8080](http://localhost:8080) returns 200, refresh the frontend |
+| **Start Design** button is greyed out | Backend not running or API unreachable | Start `ai-fashion-house start --reload`, confirm [http://localhost:8080/api/](http://localhost:8080/api/) returns 200, refresh the frontend |
 | `[Errno 48] Address already in use` | Port 8080 occupied by a crashed process | `lsof -ti :8080 \| xargs kill -9`, then restart the backend |
 | `gcloud auth application-default login` consent error | Cloud Platform scope not granted | Re-run the command and accept all requested permissions in the browser |
 | Cloud Run: `ai-fashion-house: not found` | CLI not on `PATH` inside container | Ensure `Dockerfile` sets `ENV PATH="/app/.venv/bin:$PATH"` |
 | Cloud Build: `Could not load .../src/lib/utils` | `lib/` in `.gitignore` excludes `ui/src/lib/` | Use `/lib/` in `.gitignore` (root only) so `ui/src/lib/utils.js` is included |
-| Cloud Run: **Start Design** greyed out | WebSocket still points to `localhost` | Use dynamic `wss://` URL in `WebSocketContext` (see [DEPLOY.md](DEPLOY.md)) |
+| Cloud Run: **Start Design** greyed out | API health check failing | Confirm `$SERVICE_URL/api/` returns 200; check Cloud Run logs |
 | Cloud Run request timeout | Default timeout too short for Veo pipeline | Deploy with `--timeout 3600` |
 
 ---

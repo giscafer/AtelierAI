@@ -153,6 +153,7 @@ deploy_service() {
   env_vars="$(build_runtime_env_vars)"
 
   log "Deploying $SERVICE_NAME to Cloud Run ($REGION)"
+  log "Note: --session-affinity keeps SSE POST + GET /jobs/{id}/events on the same instance"
   gcloud run deploy "$SERVICE_NAME" \
     --image="$IMAGE" \
     --region="$REGION" \
@@ -169,7 +170,7 @@ deploy_service() {
 }
 
 verify_deployment() {
-  local service_url http_code body
+  local service_url http_code body workflow_code
 
   service_url="$(gcloud run services describe "$SERVICE_NAME" \
     --region="$REGION" \
@@ -190,6 +191,16 @@ verify_deployment() {
 
   http_code="$(curl -s -o /dev/null -w '%{http_code}' "${service_url}/")"
   log "UI status: HTTP $http_code"
+
+  workflow_code="$(curl -s -o /dev/null -w '%{http_code}' \
+    -X POST "${service_url}/api/workflows/start-design" \
+    -H 'Content-Type: application/json' \
+    -d '{}' 2>/dev/null || echo "000")"
+  if [[ "$workflow_code" == "422" || "$workflow_code" == "400" ]]; then
+    log "Workflow API OK: POST /api/workflows/start-design → HTTP $workflow_code"
+  else
+    die "Workflow API check failed: POST /api/workflows/start-design → HTTP $workflow_code (expected 422)"
+  fi
 }
 
 parse_args() {

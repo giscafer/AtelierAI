@@ -1,0 +1,482 @@
+"""Workflow runners emitting events through EventEmitter (SSE jobs)."""
+
+from __future__ import annotations
+
+import base64
+import logging
+import traceback
+import uuid
+
+from google.adk.agents import BaseAgent
+from google.adk.events.event import Event as ADKEvent
+from google.adk.runners import InMemoryRunner
+from google.genai import types
+
+from ai_fashion_house.agents.fabric_weaver_agent.workflow import (
+    run_garment_generation,
+    run_video_from_gcs_uri,
+    run_video_generation,
+)
+from ai_fashion_house.agents.garment_three_view_agent.workflow import run_three_view_generation
+from ai_fashion_house.agents.marketing_agent.agent import root_agent
+from ai_fashion_house.constants.workflows import (
+    FABRIC_WEAVER_IMAGES_COMPLETE,
+    FABRIC_WEAVER_VIDEO_COMPLETE,
+    FABRIC_WEAVER_WORKFLOW,
+)
+from ai_fashion_house.utils.library import (
+    find_library_image_by_session_and_filename,
+    get_library_item,
+    persist_artifacts_to_library,
+    persist_video_artifact_to_library,
+)
+from ai_fashion_house.web.emitter import EventEmitter, QueueEmitter
+from ai_fashion_house.web.jobs import Job
+from ai_fashion_house.web.settings import APP_NAME
+
+logger = logging.getLogger("AI-Fashion-API")
+
+
+async def create_adk_session(agent: BaseAgent, user_id: str, session_id: str) -> InMemoryRunner:
+    runner = InMemoryRunner(agent=agent, app_name=APP_NAME)
+    await runner.session_service.create_session(
+        app_name=APP_NAME,
+        user_id=user_id,
+        session_id=session_id,
+    )
+    return runner
+
+
+async def emit_adk_event(event: ADKEvent, emitter: EventEmitter) -> None:
+    if not event.content or not event.content.parts:
+        return
+
+    part = event.content.parts[0]
+    is_final = event.is_final_response()
+    payload = {"author": event.author, "is_final": is_final}
+
+    if part.function_call:
+        logger.info("Function call: %s", part.function_call.name)
+        await emitter.emit(
+            "function_call",
+            {
+                **payload,
+                "function_name": part.function_call.name,
+                "arguments": part.function_call.args,
+            },
+        )
+    elif part.function_response:
+        await emitter.emit(
+            "function_response",
+            {
+                **payload,
+                "function_name": part.function_response.name,
+                "response": part.function_response.response,
+            },
+        )
+    elif part.text:
+        await emitter.emit("text_response", {**payload, "text": part.text})
+
+
+async def emit_session_artifacts(
+    runner: InMemoryRunner,
+    user_id: str,
+    session_id: str,
+    emitter: EventEmitter,
+) -> None:
+    artifact_keys = await runner.artifact_service.list_artifact_keys(
+        app_name=APP_NAME,
+        user_id=user_id,
+        session_id=session_id,
+    )
+
+    artifact_sections = {
+        "met_rag_results.csv": "designInspirations",
+        "moodboard.png": "designInspirations",
+        "generated_image.png": "fashionImage",
+    }
+
+    desired_sorted_keys = list(artifact_sections.keys())
+    ordered_keys = [k for k in desired_sorted_keys if k in artifact_keys]
+    extras = [
+        k for k in artifact_keys
+        if k not in desired_sorted_keys and k != "generated_video.mp4"
+    ]
+    final_keys = ordered_keys + extras
+
+    for key in final_keys:
+        artifact = await runner.artifact_service.load_artifact(
+            app_name=APP_NAME,
+            user_id=user_id,
+            session_id=session_id,
+            filename=key,
+        )
+        logger.info("Sending artifact: %s (%s)", key, artifact.inline_data.mime_type)
+        encoded = base64.b64encode(artifact.inline_data.data).decode("utf-8")
+        section_key = artifact_sections.get(key)
+        artifact_payload = {
+            "filename": key,
+            "mime_type": artifact.inline_data.mime_type,
+            "section_key": section_key,
+            "section_name": section_key or key,
+            "content": encoded,
+        }
+        await emitter.emit("artifact", artifact_payload)
+        persist_artifacts_to_library(
+            [artifact_payload],
+            workflow="marketing",
+            session_id=session_id,
+        )
+
+
+async def emit_session_state(
+    runner: InMemoryRunner,
+    user_id: str,
+    session_id: str,
+    emitter: EventEmitter,
+) -> None:
+    session = await runner.session_service.get_session(
+        app_name=APP_NAME,
+        user_id=user_id,
+        session_id=session_id,
+    )
+    state = session.state if session else {}
+    logger.info("Sending session state for %s", session_id)
+    await emitter.emit("state", state)
+
+
+def _normalize_images_payload(data: dict) -> list[dict] | None:
+    images_payload = data.get("images")
+    if not images_payload:
+        image_b64 = data.get("image")
+        if image_b64:
+            images_payload = [{
+                "data": image_b64,
+                "mime_type": data.get("mime_type", "image/png"),
+            }]
+    return images_payload
+
+
+async def run_start_design(job: Job, data: dict) -> None:
+    emitter = QueueEmitter(job.queue)
+    prompt = data.get("prompt")
+    if not prompt:
+        await emitter.emit("error", "No prompt provided to start the session.")
+        await emitter.done(job.id, "start_design", status="failed")
+        await emitter.close()
+        return
+
+    user_id = data.get("user_id", str(uuid.uuid4()))
+    session_id = data.get("session_id", str(uuid.uuid4()))
+    logger.info("Starting design session %s for user %s", session_id, user_id)
+
+    try:
+        runner = await create_adk_session(root_agent, user_id, session_id)
+        user_content = types.Content(role="user", parts=[types.Part(text=prompt)])
+
+        async for event in runner.run_async(
+            user_id=user_id,
+            session_id=session_id,
+            new_message=user_content,
+        ):
+            await emit_adk_event(event, emitter)
+            if event.is_final_response():
+                await emit_session_artifacts(runner, user_id, session_id, emitter)
+                await emit_session_state(runner, user_id, session_id, emitter)
+                break
+
+        await emitter.done(job.id, "start_design", session_id=session_id)
+    except Exception as exc:
+        logger.error("Design session error: %s", exc)
+        logger.debug(traceback.format_exc())
+        await emitter.emit("error", f"An error occurred during session: {exc}")
+        await emitter.done(job.id, "start_design", status="failed")
+    finally:
+        await emitter.close()
+
+
+async def run_fabric_weaver_images(job: Job, data: dict) -> None:
+    emitter = QueueEmitter(job.queue)
+    session_id = data.get("session_id", str(uuid.uuid4()))
+    extra_constraints = data.get("extra_constraints", "")
+    include_grid = data.get("include_grid", True)
+    images_payload = _normalize_images_payload(data)
+
+    if not images_payload:
+        await emitter.emit(
+            "error",
+            {
+                "workflow": FABRIC_WEAVER_WORKFLOW,
+                "phase": "images",
+                "message": "No image provided.",
+            },
+        )
+        await emitter.done(job.id, FABRIC_WEAVER_WORKFLOW, phase="images", status="failed")
+        await emitter.close()
+        return
+
+    await emitter.emit(
+        "log",
+        {
+            "workflow": FABRIC_WEAVER_WORKFLOW,
+            "phase": "images",
+            "message": "正在解析面料比例并生成成衣效果图...",
+        },
+    )
+
+    try:
+        result = await run_garment_generation(
+            images_payload,
+            session_id,
+            extra_constraints,
+            include_grid=include_grid,
+        )
+
+        await emitter.emit(
+            "text_response",
+            {
+                "workflow": FABRIC_WEAVER_WORKFLOW,
+                "phase": "images",
+                "author": "fabric_weaver_director",
+                "text": result["fabric_analysis"],
+                "is_final": True,
+            },
+        )
+
+        for artifact in result["artifacts"]:
+            await emitter.emit(
+                "artifact",
+                {"workflow": FABRIC_WEAVER_WORKFLOW, "phase": "images", **artifact},
+            )
+
+        persist_artifacts_to_library(
+            result["artifacts"],
+            workflow=FABRIC_WEAVER_WORKFLOW,
+            session_id=result["session_id"],
+        )
+
+        await emitter.emit(
+            FABRIC_WEAVER_IMAGES_COMPLETE,
+            {
+                "workflow": FABRIC_WEAVER_WORKFLOW,
+                "phase": "images",
+                "session_id": result["session_id"],
+            },
+        )
+        await emitter.done(
+            job.id,
+            FABRIC_WEAVER_WORKFLOW,
+            phase="images",
+            session_id=result["session_id"],
+        )
+    except Exception as exc:
+        logger.error("Fabric weaver image generation error: %s", exc)
+        logger.debug(traceback.format_exc())
+        await emitter.emit(
+            "error",
+            {
+                "workflow": FABRIC_WEAVER_WORKFLOW,
+                "phase": "images",
+                "message": str(exc),
+            },
+        )
+        await emitter.done(job.id, FABRIC_WEAVER_WORKFLOW, phase="images", status="failed")
+    finally:
+        await emitter.close()
+
+
+async def run_fabric_weaver_video(job: Job, data: dict) -> None:
+    emitter = QueueEmitter(job.queue)
+    session_id = data.get("session_id")
+    selected_image = data.get("selected_image")
+    scene_description = data.get("scene_description", "")
+
+    if not session_id:
+        await emitter.emit(
+            "error",
+            {
+                "workflow": FABRIC_WEAVER_WORKFLOW,
+                "phase": "video",
+                "message": "Missing session_id.",
+            },
+        )
+        await emitter.done(job.id, FABRIC_WEAVER_WORKFLOW, phase="video", status="failed")
+        await emitter.close()
+        return
+
+    await emitter.emit(
+        "log",
+        {
+            "workflow": FABRIC_WEAVER_WORKFLOW,
+            "phase": "video",
+            "message": "正在生成动态展示视频...",
+        },
+    )
+
+    try:
+        result = await run_video_generation(session_id, int(selected_image), scene_description)
+        source_filename = f"garment_image_{int(selected_image)}.png"
+        source_item = find_library_image_by_session_and_filename(session_id, source_filename)
+        source_image_id = source_item["id"] if source_item else ""
+        saved_video = None
+
+        for artifact in result["artifacts"]:
+            await emitter.emit(
+                "artifact",
+                {"workflow": FABRIC_WEAVER_WORKFLOW, "phase": "video", **artifact},
+            )
+            saved_video = persist_video_artifact_to_library(
+                artifact,
+                workflow=FABRIC_WEAVER_WORKFLOW,
+                source_image_id=source_image_id,
+                session_id=result["session_id"],
+                scene_description=result.get("scene_description", scene_description),
+            )
+
+        complete_data = {
+            "workflow": FABRIC_WEAVER_WORKFLOW,
+            "phase": "video",
+            "session_id": result["session_id"],
+            "selected_image": result["selected_image"],
+            "library_video": saved_video,
+            "source_image_id": source_image_id,
+        }
+        await emitter.emit(FABRIC_WEAVER_VIDEO_COMPLETE, complete_data)
+        await emitter.done(job.id, FABRIC_WEAVER_WORKFLOW, phase="video", **complete_data)
+    except Exception as exc:
+        logger.error("Fabric weaver video generation error: %s", exc)
+        logger.debug(traceback.format_exc())
+        await emitter.emit(
+            "error",
+            {
+                "workflow": FABRIC_WEAVER_WORKFLOW,
+                "phase": "video",
+                "message": str(exc),
+            },
+        )
+        await emitter.done(job.id, FABRIC_WEAVER_WORKFLOW, phase="video", status="failed")
+    finally:
+        await emitter.close()
+
+
+async def run_garment_three_view(job: Job, data: dict) -> None:
+    emitter = QueueEmitter(job.queue)
+    session_id = data.get("session_id", str(uuid.uuid4()))
+    images_payload = _normalize_images_payload(data)
+
+    if not images_payload:
+        await emitter.emit(
+            "error",
+            {"workflow": "garment_three_view", "message": "No image provided."},
+        )
+        await emitter.done(job.id, "garment_three_view", status="failed")
+        await emitter.close()
+        return
+
+    await emitter.emit(
+        "log",
+        {"workflow": "garment_three_view", "message": "正在生成服装三视图…"},
+    )
+
+    aspect_ratio = data.get("aspect_ratio", "")
+
+    try:
+        result = await run_three_view_generation(
+            images_payload,
+            session_id,
+            aspect_ratio=aspect_ratio,
+        )
+
+        for artifact in result["artifacts"]:
+            await emitter.emit(
+                "artifact",
+                {"workflow": "garment_three_view", **artifact},
+            )
+
+        persist_artifacts_to_library(
+            result["artifacts"],
+            workflow="garment_three_view",
+            session_id=result["session_id"],
+        )
+
+        complete_data = {
+            "workflow": "garment_three_view",
+            "session_id": result["session_id"],
+        }
+        await emitter.emit("garment_three_view_complete", complete_data)
+        await emitter.done(job.id, "garment_three_view", **complete_data)
+    except Exception as exc:
+        logger.error("Garment three-view generation error: %s", exc)
+        logger.debug(traceback.format_exc())
+        await emitter.emit(
+            "error",
+            {"workflow": "garment_three_view", "message": str(exc)},
+        )
+        await emitter.done(job.id, "garment_three_view", status="failed")
+    finally:
+        await emitter.close()
+
+
+async def run_library_video(job: Job, data: dict) -> None:
+    emitter = QueueEmitter(job.queue)
+    item_id = data.get("item_id")
+    scene_description = data.get("scene_description", "")
+
+    if not item_id:
+        await emitter.emit(
+            "error",
+            {"workflow": "library_video", "message": "Missing item_id."},
+        )
+        await emitter.done(job.id, "library_video", status="failed")
+        await emitter.close()
+        return
+
+    await emitter.emit(
+        "log",
+        {"workflow": "library_video", "message": "正在从作品库图片生成动态视频…"},
+    )
+
+    try:
+        item = get_library_item(item_id)
+        result = await run_video_from_gcs_uri(item["gcs_uri"], scene_description)
+        saved_video = None
+
+        for artifact in result["artifacts"]:
+            artifact_payload = {
+                "workflow": "library_video",
+                "library_item_id": item_id,
+                **artifact,
+            }
+            await emitter.emit("artifact", artifact_payload)
+            saved_video = persist_video_artifact_to_library(
+                artifact,
+                workflow=item.get("workflow", "library_video"),
+                source_image_id=item_id,
+                session_id=item.get("session_id", ""),
+                scene_description=result["scene_description"],
+            )
+
+        complete_data = {
+            "workflow": "library_video",
+            "library_item_id": item_id,
+            "scene_description": result["scene_description"],
+            "library_video": saved_video,
+        }
+        await emitter.emit("library_video_complete", complete_data)
+        await emitter.done(job.id, "library_video", **complete_data)
+    except FileNotFoundError:
+        await emitter.emit(
+            "error",
+            {"workflow": "library_video", "message": "作品库图片不存在或已被删除。"},
+        )
+        await emitter.done(job.id, "library_video", status="failed")
+    except Exception as exc:
+        logger.error("Library video generation error: %s", exc)
+        logger.debug(traceback.format_exc())
+        await emitter.emit(
+            "error",
+            {"workflow": "library_video", "message": str(exc)},
+        )
+        await emitter.done(job.id, "library_video", status="failed")
+    finally:
+        await emitter.close()
