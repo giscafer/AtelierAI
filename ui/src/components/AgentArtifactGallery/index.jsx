@@ -31,6 +31,16 @@ const columnsToShow = [
   'gcs_url',
 ];
 
+const STUDIO_CSV = 'met_rag_results.csv';
+const STUDIO_IMAGE_ROW = ['moodboard.png', 'generated_image.png'];
+
+function getSectionLabel(item, t) {
+  if (item.section_key) {
+    return t(`home.gallery.${item.section_key}`, { defaultValue: item.section_name || item.section_key });
+  }
+  return item.section_name || t('logs.other');
+}
+
 export default function AgentArtifactGallery({ artifacts, layout = 'grouped' }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -71,12 +81,23 @@ export default function AgentArtifactGallery({ artifacts, layout = 'grouped' }) 
   const groupedArtifacts = useMemo(() => {
     const groups = {};
     sortedArtifacts.forEach((item) => {
-      const section = item.section_name || t('logs.other');
+      const section = getSectionLabel(item, t);
       if (!groups[section]) groups[section] = [];
       groups[section].push(item);
     });
     return groups;
   }, [sortedArtifacts, t]);
+
+  const studioRows = useMemo(() => {
+    const byFilename = Object.fromEntries(
+      sortedArtifacts.filter((item) => item.filename).map((item) => [item.filename, item]),
+    );
+    const csvItem = byFilename[STUDIO_CSV];
+    const imageRow = STUDIO_IMAGE_ROW.map((name) => byFilename[name]).filter(Boolean);
+    const used = new Set([STUDIO_CSV, ...STUDIO_IMAGE_ROW]);
+    const extras = sortedArtifacts.filter((item) => !used.has(item.filename));
+    return { csvItem, imageRow, extras };
+  }, [sortedArtifacts]);
 
   const renderArtifactCard = (item, i) => (
     <div key={item.filename || i} className="min-w-0 overflow-hidden rounded-lg border bg-background">
@@ -128,61 +149,96 @@ export default function AgentArtifactGallery({ artifacts, layout = 'grouped' }) 
     return <p className="text-sm text-muted-foreground">{t('common.noArtifacts')}</p>;
   }
 
+  const previewDialog = (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{selectedItem?.filename || 'Preview'}</DialogTitle>
+        </DialogHeader>
+
+        {selectedItem?.mime_type?.startsWith('image/') && (
+          <img
+            src={getMediaSource(selectedItem)}
+            alt={selectedItem.caption || 'Preview'}
+            className="max-h-[60vh] w-full object-contain"
+          />
+        )}
+        {selectedItem?.mime_type?.startsWith('video/') && (
+          <video src={getMediaSource(selectedItem)} controls className="max-h-[60vh] w-full" />
+        )}
+        {selectedItem?.mime_type === 'text/csv' && parsedCsv && (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                {columnsToShow.map((col) => (
+                  <TableHead key={col}>{col}</TableHead>
+                ))}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {parsedCsv.map((row, rowIdx) => (
+                <TableRow key={rowIdx}>
+                  {columnsToShow.map((col) => (
+                    <TableCell key={col}>{row[col] ?? ''}</TableCell>
+                  ))}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+
+        <DialogFooter>
+          {selectedItem && (
+            <a href={getMediaSource(selectedItem)} download={selectedItem.filename || 'download'}>
+              <Button>{t('common.download')}</Button>
+            </a>
+          )}
+          <Button variant="outline" onClick={() => setOpen(false)}>
+            {t('common.close')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+
+  const renderStudioCard = (item, i) => (
+    <div key={item.filename || i} className="min-w-0 space-y-2">
+      <p className="font-serif text-sm font-medium text-foreground">{getSectionLabel(item, t)}</p>
+      {renderArtifactCard(item, i)}
+    </div>
+  );
+
+  if (layout === 'studio') {
+    const { csvItem, imageRow, extras } = studioRows;
+    return (
+      <>
+        <div className="space-y-6">
+          {csvItem && (
+            <section>{renderStudioCard(csvItem, 0)}</section>
+          )}
+          {imageRow.length > 0 && (
+            <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {imageRow.map((item, i) => renderStudioCard(item, i))}
+            </section>
+          )}
+          {extras.length > 0 && (
+            <section className="grid gap-4 sm:grid-cols-2">
+              {extras.map((item, i) => renderStudioCard(item, i))}
+            </section>
+          )}
+        </div>
+        {previewDialog}
+      </>
+    );
+  }
+
   if (layout === 'row') {
     return (
       <>
         <div className="grid grid-cols-2 gap-4">
           {sortedArtifacts.map((item, i) => renderArtifactCard(item, i))}
         </div>
-        <Dialog open={open} onOpenChange={setOpen}>
-          <DialogContent className="max-h-[90vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle>{selectedItem?.filename || 'Preview'}</DialogTitle>
-            </DialogHeader>
-
-            {selectedItem?.mime_type?.startsWith('image/') && (
-              <img
-                src={getMediaSource(selectedItem)}
-                alt={selectedItem.caption || 'Preview'}
-                className="max-h-[60vh] w-full object-contain"
-              />
-            )}
-            {selectedItem?.mime_type?.startsWith('video/') && (
-              <video src={getMediaSource(selectedItem)} controls className="max-h-[60vh] w-full" />
-            )}
-            {selectedItem?.mime_type === 'text/csv' && parsedCsv && (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    {columnsToShow.map((col) => (
-                      <TableHead key={col}>{col}</TableHead>
-                    ))}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {parsedCsv.map((row, rowIdx) => (
-                    <TableRow key={rowIdx}>
-                      {columnsToShow.map((col) => (
-                        <TableCell key={col}>{row[col] ?? ''}</TableCell>
-                      ))}
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-
-            <DialogFooter>
-              {selectedItem && (
-                <a href={getMediaSource(selectedItem)} download={selectedItem.filename || 'download'}>
-                  <Button>{t('common.download')}</Button>
-                </a>
-              )}
-              <Button variant="outline" onClick={() => setOpen(false)}>
-                {t('common.close')}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        {previewDialog}
       </>
     );
   }
@@ -201,56 +257,7 @@ export default function AgentArtifactGallery({ artifacts, layout = 'grouped' }) 
           </AccordionItem>
         ))}
       </Accordion>
-
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>{selectedItem?.filename || 'Preview'}</DialogTitle>
-          </DialogHeader>
-
-          {selectedItem?.mime_type?.startsWith('image/') && (
-            <img
-              src={getMediaSource(selectedItem)}
-              alt={selectedItem.caption || 'Preview'}
-              className="max-h-[60vh] w-full object-contain"
-            />
-          )}
-          {selectedItem?.mime_type?.startsWith('video/') && (
-            <video src={getMediaSource(selectedItem)} controls className="max-h-[60vh] w-full" />
-          )}
-          {selectedItem?.mime_type === 'text/csv' && parsedCsv && (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  {columnsToShow.map((col) => (
-                    <TableHead key={col}>{col}</TableHead>
-                  ))}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {parsedCsv.map((row, rowIdx) => (
-                  <TableRow key={rowIdx}>
-                    {columnsToShow.map((col) => (
-                      <TableCell key={col}>{row[col] ?? ''}</TableCell>
-                    ))}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-
-          <DialogFooter>
-            {selectedItem && (
-              <a href={getMediaSource(selectedItem)} download={selectedItem.filename || 'download'}>
-                <Button>{t('common.download')}</Button>
-              </a>
-            )}
-            <Button variant="outline" onClick={() => setOpen(false)}>
-              {t('common.close')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {previewDialog}
     </>
   );
 }

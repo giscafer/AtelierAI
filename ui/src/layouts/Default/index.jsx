@@ -33,7 +33,7 @@ export default function AppLayout() {
         <aside className="border-b border-border bg-card/80 backdrop-blur-sm lg:w-64 lg:border-b-0 lg:border-r">
           <div className="flex h-full flex-col gap-6 p-5">
             <div className="flex items-center gap-3">
-              <img src={AppIconSVG} alt="" className="h-10 w-10 rounded-lg border border-border bg-background p-1" />
+              <img src={AppIconSVG} alt="" className="h-16 w-18 rounded-lg  p-1" />
               <div>
                 <p className="font-serif text-xl font-semibold leading-tight">{t('common.brand')}</p>
                 <p className="text-xs text-muted-foreground">{t('common.brandSubtitle')}</p>

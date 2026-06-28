@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ReadyState } from 'react-use-websocket';
@@ -11,9 +12,12 @@ import {
   Search,
   Star,
   Trash2,
+  X,
+  ZoomIn,
 } from 'lucide-react';
 
 import { useWebSocketContext } from '@/contexts/WebSocketContext/index.jsx';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -65,12 +69,66 @@ function formatDate(iso, locale) {
   }).format(new Date(iso));
 }
 
+const MARKETING_FILE_ORDER = {
+  'moodboard.png': 0,
+  'generated_image.png': 1,
+};
+
+function sortMarketingItems(items) {
+  return [...items].sort(
+    (a, b) => (MARKETING_FILE_ORDER[a.filename] ?? 99) - (MARKETING_FILE_ORDER[b.filename] ?? 99),
+  );
+}
+
+function getGallerySectionLabel(item, t) {
+  const key = item.section_key || item.section_name;
+  if (key === 'designInspirations' || key === 'fashionImage') {
+    return t(`home.gallery.${key}`);
+  }
+  return item.caption || item.section_name || item.filename;
+}
+
+function groupLibraryItems(items) {
+  const used = new Set();
+  const groups = [];
+
+  for (const item of items) {
+    if (used.has(item.id)) continue;
+
+    if (item.workflow === 'marketing' && item.session_id) {
+      const sessionItems = sortMarketingItems(
+        items.filter((i) => i.workflow === 'marketing' && i.session_id === item.session_id),
+      );
+      sessionItems.forEach((i) => used.add(i.id));
+      groups.push({
+        key: `marketing-${item.session_id}`,
+        items: sessionItems,
+        primary:
+          sessionItems.find((i) => i.filename === 'generated_image.png') || sessionItems[0],
+      });
+      continue;
+    }
+
+    used.add(item.id);
+    groups.push({ key: item.id, items: [item], primary: item });
+  }
+
+  return groups;
+}
+
+async function deleteLibraryItems(itemIds) {
+  await Promise.all(itemIds.map((id) => deleteLibraryItem(id)));
+}
+
 export default function LibraryPage() {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const { sendJsonMessage, lastJsonMessage, readyState } = useWebSocketContext();
 
   const [previewItem, setPreviewItem] = useState(null);
+  const [previewGroup, setPreviewGroup] = useState([]);
+  const [lightboxItem, setLightboxItem] = useState(null);
+  const lightboxOpenRef = useRef(false);
   const [workflowFilter, setWorkflowFilter] = useState('all');
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [searchInput, setSearchInput] = useState('');
@@ -82,6 +140,7 @@ export default function LibraryPage() {
   const [loadingVideo, setLoadingVideo] = useState(false);
   const [videoError, setVideoError] = useState('');
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [saveFeedback, setSaveFeedback] = useState(null);
 
   const locale = i18n.resolvedLanguage?.startsWith('zh') ? 'zh-CN' : 'en-US';
   const isWsReady = readyState === ReadyState.OPEN;
@@ -94,18 +153,27 @@ export default function LibraryPage() {
 
   const updateMutation = useMutation({
     mutationFn: ({ itemId, body }) => patchLibraryItem(itemId, body),
-    onSuccess: (updated) => {
+    onSuccess: (updated, variables) => {
       queryClient.invalidateQueries({ queryKey: ['library'] });
       setPreviewItem((prev) => (prev?.id === updated.id ? updated : prev));
+      if (variables.body.caption !== undefined || variables.body.notes !== undefined) {
+        setSaveFeedback('success');
+      }
+    },
+    onError: (_error, variables) => {
+      if (variables.body.caption !== undefined || variables.body.notes !== undefined) {
+        setSaveFeedback('error');
+      }
     },
   });
 
   const deleteMutation = useMutation({
-    mutationFn: deleteLibraryItem,
+    mutationFn: deleteLibraryItems,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['library'] });
       setDeleteTarget(null);
       setPreviewItem(null);
+      setPreviewGroup([]);
     },
   });
 
@@ -116,6 +184,13 @@ export default function LibraryPage() {
     if (workflowFilter === 'all') return items;
     return items.filter((item) => item.workflow === workflowFilter);
   }, [items, workflowFilter]);
+
+  const displayGroups = useMemo(() => groupLibraryItems(filteredItems), [filteredItems]);
+
+  const videoSourceItem = useMemo(
+    () => previewGroup.find((item) => item.filename === 'generated_image.png') || previewItem,
+    [previewGroup, previewItem],
+  );
 
   const workflowCounts = useMemo(() => {
     const counts = { all: items.length };
@@ -132,6 +207,56 @@ export default function LibraryPage() {
     { id: 'marketing', labelKey: 'library.workflow.marketing' },
   ];
 
+  const openLightbox = useCallback((item) => {
+    lightboxOpenRef.current = true;
+    setLightboxItem(item);
+  }, []);
+
+  const closeLightbox = useCallback(() => {
+    lightboxOpenRef.current = false;
+    setLightboxItem(null);
+  }, []);
+
+  const openPreview = useCallback((group) => {
+    lightboxOpenRef.current = false;
+    setLightboxItem(null);
+    setPreviewItem(group.primary);
+    setPreviewGroup(group.items);
+  }, []);
+
+  const renderDetailImage = (item) => (
+    <div className="group/image relative overflow-hidden rounded-lg border border-border bg-muted">
+      <img
+        src={item.url}
+        alt={getGallerySectionLabel(item, t)}
+        className="mx-auto max-h-[40vh] w-full object-contain sm:max-h-[36vh]"
+      />
+      <Button
+        type="button"
+        size="icon"
+        variant="secondary"
+        className="absolute right-2 top-2 h-8 w-8 shadow-sm opacity-90 transition-opacity hover:opacity-100"
+        aria-label={t('library.zoomPreview')}
+        onClick={() => openLightbox(item)}
+      >
+        <ZoomIn className="h-4 w-4" />
+      </Button>
+    </div>
+  );
+
+  useEffect(() => {
+    if (!lightboxItem) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeLightbox();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [lightboxItem, closeLightbox]);
+
   useEffect(() => {
     if (previewItem) {
       setEditCaption(previewItem.caption || '');
@@ -139,14 +264,21 @@ export default function LibraryPage() {
       setSceneDescription('');
       setVideoArtifact(null);
       setVideoError('');
+      setSaveFeedback(null);
     }
   }, [previewItem]);
+
+  useEffect(() => {
+    if (saveFeedback !== 'success') return undefined;
+    const timer = setTimeout(() => setSaveFeedback(null), 3000);
+    return () => clearTimeout(timer);
+  }, [saveFeedback]);
 
   useEffect(() => {
     if (!lastJsonMessage || !previewItem) return;
     const { event, data: msgData } = lastJsonMessage;
     if (msgData?.workflow !== 'library_video') return;
-    if (msgData?.library_item_id && msgData.library_item_id !== previewItem.id) return;
+    if (msgData?.library_item_id && videoSourceItem && msgData.library_item_id !== videoSourceItem.id) return;
 
     if (event === 'artifact' && msgData.mime_type?.startsWith('video/')) {
       setVideoArtifact(msgData);
@@ -159,21 +291,29 @@ export default function LibraryPage() {
       setVideoError(msgData.message || t('library.videoError'));
       setLoadingVideo(false);
     }
-  }, [lastJsonMessage, previewItem, t]);
+  }, [lastJsonMessage, previewItem, videoSourceItem, t]);
 
   const toggleFavorite = useCallback(
-    (item, e) => {
+    (group, e) => {
       e?.stopPropagation();
-      updateMutation.mutate({
-        itemId: item.id,
-        body: { favorite: !item.favorite },
+      const nextFavorite = !group.primary.favorite;
+      group.items.forEach((item) => {
+        updateMutation.mutate({
+          itemId: item.id,
+          body: { favorite: nextFavorite },
+        });
       });
     },
     [updateMutation],
   );
 
+  const handleDeleteGroup = (group) => {
+    setDeleteTarget({ ids: group.items.map((item) => item.id), label: group.primary });
+  };
+
   const handleSaveMeta = () => {
     if (!previewItem) return;
+    setSaveFeedback(null);
     updateMutation.mutate({
       itemId: previewItem.id,
       body: { caption: editCaption, notes: editNotes },
@@ -181,7 +321,7 @@ export default function LibraryPage() {
   };
 
   const handleGenerateVideo = () => {
-    if (!previewItem || !isWsReady) {
+    if (!videoSourceItem || !isWsReady) {
       setVideoError(t('library.wsError'));
       return;
     }
@@ -194,7 +334,7 @@ export default function LibraryPage() {
     setLoadingVideo(true);
     sendJsonMessage({
       event: 'library_generate_video',
-      data: { item_id: previewItem.id, scene_description: sceneDescription.trim() },
+      data: { item_id: videoSourceItem.id, scene_description: sceneDescription.trim() },
     });
   };
 
@@ -271,7 +411,7 @@ export default function LibraryPage() {
         </Card>
       )}
 
-      {!isLoading && !isError && filteredItems.length === 0 && (
+      {!isLoading && !isError && displayGroups.length === 0 && (
         <Card>
           <CardContent className="flex flex-col items-center gap-3 py-16 text-center text-muted-foreground">
             <ImageIcon className="h-10 w-10 opacity-40" />
@@ -280,11 +420,11 @@ export default function LibraryPage() {
         </Card>
       )}
 
-      {!isLoading && !isError && filteredItems.length > 0 && (
+      {!isLoading && !isError && displayGroups.length > 0 && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-          {filteredItems.map((item) => (
+          {displayGroups.map((group) => (
             <div
-              key={item.id}
+              key={group.key}
               className={cn(
                 'group relative overflow-hidden rounded-xl border border-border bg-card',
                 'transition-shadow hover:shadow-md',
@@ -292,27 +432,48 @@ export default function LibraryPage() {
             >
               <button
                 type="button"
-                onClick={() => setPreviewItem(item)}
+                onClick={() => openPreview(group)}
                 className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <div className="aspect-[3/4] overflow-hidden bg-muted">
-                  <img
-                    src={item.url}
-                    alt={item.caption || item.filename}
-                    className="h-full w-full object-cover transition-transform group-hover:scale-[1.02]"
-                    loading="lazy"
-                  />
+                  {group.items.length > 1 ? (
+                    <div className="grid h-full grid-cols-2 gap-px bg-border">
+                      {group.items.map((item) => (
+                        <img
+                          key={item.id}
+                          src={item.url}
+                          alt={getGallerySectionLabel(item, t)}
+                          className="h-full w-full object-cover transition-transform group-hover:scale-[1.02]"
+                          loading="lazy"
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <img
+                      src={group.primary.url}
+                      alt={group.primary.caption || group.primary.filename}
+                      className="h-full w-full object-cover transition-transform group-hover:scale-[1.02]"
+                      loading="lazy"
+                    />
+                  )}
                 </div>
                 <div className="space-y-1.5 p-3">
-                  <Badge variant="secondary" className="text-[10px] font-normal">
-                    {t(`library.workflow.${item.workflow}`, { defaultValue: item.workflow })}
-                  </Badge>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge variant="secondary" className="text-[10px] font-normal">
+                      {t(`library.workflow.${group.primary.workflow}`, { defaultValue: group.primary.workflow })}
+                    </Badge>
+                    {group.items.length > 1 && (
+                      <Badge variant="outline" className="text-[10px] font-normal">
+                        {t('library.groupImages', { count: group.items.length })}
+                      </Badge>
+                    )}
+                  </div>
                   <p className="line-clamp-1 text-xs text-muted-foreground">
-                    {item.caption || item.section_name || item.filename}
+                    {group.primary.caption || getGallerySectionLabel(group.primary, t)}
                   </p>
                   <p className="flex items-center gap-1 text-[10px] text-muted-foreground/80">
                     <Calendar className="h-3 w-3" />
-                    {formatDate(item.created_at, locale)}
+                    {formatDate(group.primary.created_at, locale)}
                   </p>
                 </div>
               </button>
@@ -322,10 +483,10 @@ export default function LibraryPage() {
                   size="icon"
                   variant="secondary"
                   className="h-8 w-8 shadow-sm"
-                  onClick={(e) => toggleFavorite(item, e)}
+                  onClick={(e) => toggleFavorite(group, e)}
                   disabled={updateMutation.isPending}
                 >
-                  <Star className={cn('h-4 w-4', item.favorite && 'fill-amber-400 text-amber-500')} />
+                  <Star className={cn('h-4 w-4', group.primary.favorite && 'fill-amber-400 text-amber-500')} />
                 </Button>
                 <Button
                   type="button"
@@ -334,13 +495,13 @@ export default function LibraryPage() {
                   className="h-8 w-8 shadow-sm"
                   onClick={(e) => {
                     e.stopPropagation();
-                    setDeleteTarget(item);
+                    handleDeleteGroup(group);
                   }}
                 >
                   <Trash2 className="h-4 w-4 text-destructive" />
                 </Button>
               </div>
-              {item.favorite && (
+              {group.primary.favorite && (
                 <Star className="absolute left-2 top-2 h-4 w-4 fill-amber-400 text-amber-500 drop-shadow" />
               )}
             </div>
@@ -349,22 +510,58 @@ export default function LibraryPage() {
       )}
 
       {/* Preview & edit dialog */}
-      <Dialog open={!!previewItem} onOpenChange={(open) => !open && setPreviewItem(null)}>
-        <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
+      <Dialog
+        open={!!previewItem}
+        onOpenChange={(open) => {
+          if (!open) {
+            if (lightboxOpenRef.current) {
+              closeLightbox();
+              return;
+            }
+            setPreviewItem(null);
+            setPreviewGroup([]);
+          }
+        }}
+      >
+        <DialogContent
+          className="max-h-[90vh] max-w-3xl overflow-y-auto"
+          onInteractOutside={(e) => {
+            if (lightboxOpenRef.current) {
+              e.preventDefault();
+              closeLightbox();
+            }
+          }}
+          onEscapeKeyDown={(e) => {
+            if (lightboxOpenRef.current) {
+              e.preventDefault();
+              closeLightbox();
+            }
+          }}
+        >
           {previewItem && (
             <>
               <DialogHeader>
                 <DialogTitle className="font-serif">
-                  {previewItem.caption || previewItem.section_name || previewItem.filename}
+                  {previewGroup.length > 1
+                    ? t('library.sessionTitle')
+                    : (previewItem.caption || getGallerySectionLabel(previewItem, t))}
                 </DialogTitle>
               </DialogHeader>
-              <div className="overflow-hidden rounded-lg border border-border bg-muted">
-                <img
-                  src={previewItem.url}
-                  alt={previewItem.caption || previewItem.filename}
-                  className="mx-auto max-h-[50vh] w-auto object-contain"
-                />
-              </div>
+
+              {previewGroup.length > 1 ? (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  {previewGroup.map((item) => (
+                    <div key={item.id} className="space-y-2">
+                      <p className="font-serif text-sm font-medium text-foreground">
+                        {getGallerySectionLabel(item, t)}
+                      </p>
+                      {renderDetailImage(item)}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                renderDetailImage(previewItem)
+              )}
               <div className="flex flex-wrap gap-2 text-sm text-muted-foreground">
                 <Badge variant="outline">
                   {t(`library.workflow.${previewItem.workflow}`, { defaultValue: previewItem.workflow })}
@@ -378,7 +575,10 @@ export default function LibraryPage() {
                   <Input
                     id="lib-caption"
                     value={editCaption}
-                    onChange={(e) => setEditCaption(e.target.value)}
+                    onChange={(e) => {
+                      setEditCaption(e.target.value);
+                      setSaveFeedback(null);
+                    }}
                   />
                 </div>
                 <div className="space-y-1.5">
@@ -386,11 +586,25 @@ export default function LibraryPage() {
                   <Textarea
                     id="lib-notes"
                     rows={2}
+                    className="min-h-16"
                     value={editNotes}
-                    onChange={(e) => setEditNotes(e.target.value)}
+                    onChange={(e) => {
+                      setEditNotes(e.target.value);
+                      setSaveFeedback(null);
+                    }}
                     placeholder={t('library.notesPlaceholder')}
                   />
                 </div>
+                {saveFeedback === 'success' && (
+                  <Alert variant="success">
+                    <AlertDescription>{t('library.saveSuccess')}</AlertDescription>
+                  </Alert>
+                )}
+                {saveFeedback === 'error' && (
+                  <Alert variant="destructive">
+                    <AlertDescription>{t('library.saveError')}</AlertDescription>
+                  </Alert>
+                )}
                 <Button
                   size="sm"
                   variant="secondary"
@@ -415,6 +629,7 @@ export default function LibraryPage() {
                   <Textarea
                     id="lib-scene"
                     rows={2}
+                    className="min-h-18"
                     value={sceneDescription}
                     onChange={(e) => setSceneDescription(e.target.value)}
                     placeholder={t('library.scenePlaceholder')}
@@ -436,7 +651,7 @@ export default function LibraryPage() {
                 <Button
                   variant="ghost"
                   className="text-destructive hover:text-destructive"
-                  onClick={() => setDeleteTarget(previewItem)}
+                  onClick={() => handleDeleteGroup({ items: previewGroup, primary: previewItem })}
                 >
                   <Trash2 className="h-4 w-4" />
                   {t('library.delete')}
@@ -455,20 +670,83 @@ export default function LibraryPage() {
         </DialogContent>
       </Dialog>
 
+      {lightboxItem && typeof document !== 'undefined' && createPortal(
+        <div
+          className="fixed inset-0 z-[200] flex items-center justify-center bg-black/70 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={getGallerySectionLabel(lightboxItem, t)}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (e.target === e.currentTarget) closeLightbox();
+          }}
+        >
+          <div
+            className="relative grid max-h-[95vh] w-full max-w-5xl gap-4 overflow-y-auto rounded-lg border bg-background p-6 shadow-lg"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4 pr-8">
+              <h2 className="font-serif text-lg font-semibold leading-none">
+                {getGallerySectionLabel(lightboxItem, t)}
+              </h2>
+            </div>
+            <div className="overflow-hidden rounded-lg border border-border bg-muted">
+              <img
+                src={lightboxItem.url}
+                alt={getGallerySectionLabel(lightboxItem, t)}
+                className="mx-auto max-h-[75vh] w-full object-contain"
+              />
+            </div>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button variant="outline" onClick={closeLightbox}>
+                {t('common.close')}
+              </Button>
+              <Button asChild>
+                <a
+                  href={lightboxItem.url}
+                  download={lightboxItem.filename}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {t('common.download')}
+                </a>
+              </Button>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="absolute right-4 top-4 h-8 w-8 opacity-70 hover:opacity-100"
+              aria-label={t('common.close')}
+              onClick={closeLightbox}
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>,
+        document.body,
+      )}
+
       {/* Delete confirmation */}
       <Dialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
             <DialogTitle>{t('library.deleteConfirmTitle')}</DialogTitle>
           </DialogHeader>
-          <p className="text-sm text-muted-foreground">{t('library.deleteConfirmBody')}</p>
+          <p className="text-sm text-muted-foreground">
+            {deleteTarget?.ids?.length > 1
+              ? t('library.deleteConfirmBodyGroup', { count: deleteTarget.ids.length })
+              : t('library.deleteConfirmBody')}
+          </p>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDeleteTarget(null)}>
               {t('common.close')}
             </Button>
             <Button
               variant="destructive"
-              onClick={() => deleteMutation.mutate(deleteTarget.id)}
+              onClick={() => deleteMutation.mutate(deleteTarget.ids || [deleteTarget.id])}
               disabled={deleteMutation.isPending}
             >
               {deleteMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}

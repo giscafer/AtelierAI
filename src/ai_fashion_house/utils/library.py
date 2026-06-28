@@ -26,7 +26,7 @@ WORKFLOW_LABELS = {
     "marketing": "Design Studio",
 }
 
-MARKETING_LIBRARY_FILES = {"generated_image.png"}
+MARKETING_LIBRARY_FILES = {"moodboard.png", "generated_image.png"}
 
 
 def _require_bucket_name() -> str:
@@ -95,6 +95,7 @@ def _blob_to_item(blob: storage.Blob, bucket_name: str) -> dict | None:
         "url": url,
         "workflow": metadata.get("workflow", "unknown"),
         "section_name": metadata.get("section_name", ""),
+        "section_key": metadata.get("section_key", ""),
         "caption": metadata.get("caption", ""),
         "filename": metadata.get("source_filename", os.path.basename(blob.name)),
         "mime_type": mime_type,
@@ -205,6 +206,7 @@ def save_image_to_library(
     mime_type: str,
     workflow: str,
     section_name: str = "",
+    section_key: str = "",
     caption: str = "",
     filename: str = "",
     session_id: str = "",
@@ -220,6 +222,7 @@ def save_image_to_library(
     blob.metadata = {
         "workflow": workflow,
         "section_name": section_name,
+        "section_key": section_key,
         "caption": caption,
         "source_filename": filename,
         "session_id": session_id,
@@ -310,6 +313,7 @@ def persist_artifacts_to_library(
                 mime_type=mime_type,
                 workflow=workflow,
                 section_name=artifact.get("section_name", ""),
+                section_key=artifact.get("section_key", ""),
                 caption=artifact.get("caption", filename),
                 filename=filename,
                 session_id=session_id,

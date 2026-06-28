@@ -23,17 +23,21 @@
     "about": "About Project"
   },
   "home": {
-    "eyebrow": "Multi-agent fashion atelier",
-    "title": "Shape your next collection",
-    "subtitle": "Describe a garment, mood, or era — our agents will research archives, craft prompts, and generate visuals.",
-    "promptLabel": "Your design brief",
-    "promptPlaceholder": "Describe fabric, silhouette, era, and occasion…",
-    "defaultPrompt": "I'm looking for inspiration for a red Victorian dress with lace and floral patterns, suitable for a royal ball in the 1800s.",
-    "startDesign": "Start Design",
+    "eyebrow": "Inspiration Canvas",
+    "title": "Shape your next season's inspiration",
+    "subtitle": "Share your style cues. Multi-agents will search design archives, refine prompts, and project full-dimensional visual outcomes for you.",
+    "promptLabel": "Design brief",
+    "promptPlaceholder": "Try describing the silhouette, fabric intent, or era mood in your mind…",
+    "defaultPrompt": "I'm looking for inspiration for a red Victorian dress with lace and floral patterns, suitable for a royal ball in the 2100s.",
+    "startDesign": "Start designing",
     "agentsWorking": "Agents are working…",
     "tabLogs": "Agent Log",
     "tabState": "Design Log",
-    "tabGallery": "Media Gallery"
+    "tabGallery": "Media Gallery",
+    "gallery": {
+      "designInspirations": "Design Inspirations",
+      "fashionImage": "Fashion image generated with Agents"
+    }
   },
   "lace": {
     "eyebrow": "Fabric to runway",
@@ -106,9 +110,15 @@
     "notesLabel": "Notes",
     "notesPlaceholder": "Style notes, client name, review comments…",
     "saveMeta": "Save",
+    "saveSuccess": "Saved successfully",
+    "saveError": "Could not save. Please try again.",
     "delete": "Delete",
     "deleteConfirmTitle": "Delete this image?",
     "deleteConfirmBody": "This cannot be undone. The image will be permanently removed from the library.",
+    "deleteConfirmBodyGroup": "This will delete all {{count}} images from this design session. This cannot be undone.",
+    "sessionTitle": "Design Studio · Inspiration & render",
+    "groupImages": "{{count}} images",
+    "zoomPreview": "Zoom in",
     "videoSection": "Generate motion video",
     "videoHint": "Create a video from this library image (videos are not saved to the library).",
     "sceneLabel": "Scene description",
@@ -121,11 +131,15 @@
   },
   "about": {
     "eyebrow": "Project",
-    "title": "About This Studio",
-    "p1": "This studio is a creative workspace powered by Google AI. It brings together multiple intelligent agents that collaborate to turn natural-language ideas into research, refined prompts, and visual outputs — from still images to motion clips.",
-    "p2": "Built on Google’s agent and generative AI capabilities, the system coordinates specialized roles across the creative pipeline: understanding intent, gathering references, shaping direction, and producing media. Agents work in parallel so exploration feels fluid rather than step-by-step.",
-    "p3": "Built for fashion brands, design studios, and factory teams, it helps align on style direction before sampling begins — from fabric intent and silhouette references to garment visuals that support internal reviews and client conversations.",
-    "p4": "In apparel, the bottleneck is rarely a lack of ideas. It is the time spent hunting references, building look visuals, and reconciling details across design, production, and sales. Google AI aims to shorten that front-end cycle — so designers can focus on cut, fabric, and construction, and factory and merchandising teams can weigh in earlier. What goes into sampling and what ships remains a human call."
+    "title": "About Atelier AI",
+    "intro": "Atelier AI is an intelligent collaborative creative platform for fashion brands, design studios, and factory teams. Powered by advanced agent and generative AI technology, it breaks through the bottlenecks of traditional linear design and fully empowers the briefing and sampling stages of the apparel supply chain.",
+    "highlightsTitle": "Key highlights",
+    "highlight1Title": "Multi-agent parallel collaboration",
+    "highlight1Body": "The system divides work across every stage of creation: understanding design intent, automatically gathering inspiration, systematically shaping direction, and efficiently producing multimedia content. Specialized roles run in parallel so exploration stays fluid — not a rigid step-by-step workflow.",
+    "highlight2Title": "End-to-end visual alignment",
+    "highlight2Body": "Help teams align on style direction faster before briefing and sampling — from fabric intent and silhouette references to final garment renders, providing clear visual evidence for internal reviews and client conversations.",
+    "highlight3Title": "Reshape industry efficiency, unlock core creativity",
+    "highlight3Body": "In apparel, the bottleneck is rarely a lack of ideas. It is the time spent finding references, producing look visuals, and repeatedly aligning style details. Atelier AI aims to compress that front-end work into a much shorter cycle — so designers can focus on silhouette, fabric, and construction decisions, while factory and business teams join the conversation earlier to decide more efficiently whether and how to sample and produce."
   },
   "logs": {
     "calling": "Calling: {{name}}",

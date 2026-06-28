@@ -1,9 +1,10 @@
 import { useTranslation } from 'react-i18next';
 import { Card, CardContent } from '@/components/ui/card';
 
+const HIGHLIGHTS = ['highlight1', 'highlight2', 'highlight3'];
+
 export default function ProjectOverviewPage() {
   const { t } = useTranslation();
-  const paragraphs = ['p1', 'p2', 'p3', 'p4'];
 
   return (
     <div className="mx-auto max-w-3xl space-y-8">
@@ -13,10 +14,18 @@ export default function ProjectOverviewPage() {
       </header>
 
       <Card>
-        <CardContent className="space-y-5 pt-6 text-muted-foreground leading-relaxed">
-          {paragraphs.map((key) => (
-            <p key={key}>{t(`about.${key}`)}</p>
-          ))}
+        <CardContent className="space-y-8 pt-6 text-muted-foreground leading-relaxed">
+          <p>{t('about.intro')}</p>
+
+          <section className="space-y-5">
+            <h2 className="font-serif text-xl font-semibold text-foreground">{t('about.highlightsTitle')}</h2>
+            {HIGHLIGHTS.map((key) => (
+              <div key={key} className="space-y-2">
+                <h3 className="text-lg font-semibold text-foreground">{t(`about.${key}Title`)}</h3>
+                <p>{t(`about.${key}Body`)}</p>
+              </div>
+            ))}
+          </section>
         </CardContent>
       </Card>
     </div>
