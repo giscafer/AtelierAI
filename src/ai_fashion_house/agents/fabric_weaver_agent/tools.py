@@ -7,7 +7,7 @@ from typing import Optional
 from google.genai.errors import ClientError
 from PIL import Image
 
-from ai_fashion_house.agents.lace_visual_agent.prompts import (
+from ai_fashion_house.agents.fabric_weaver_agent.prompts import (
     get_editorial_grid_prompt,
     get_fabric_analysis_prompt,
     get_garment_image_prompt,
@@ -55,8 +55,8 @@ def upload_reference_images(
     return uris
 
 
-def analyze_lace_fabric(image_gcs_uris: list[str], mime_types: list[str]) -> str:
-    """Use Gemini vision to analyze lace fabric from one or two reference images."""
+def analyze_fabric_reference(image_gcs_uris: list[str], mime_types: list[str]) -> str:
+    """Use Gemini vision to analyze fabric reference image(s)."""
     return generate_vision_from_gcs_multi(
         image_gcs_uris,
         get_fabric_analysis_prompt(),

@@ -159,12 +159,12 @@ export default function LandingPage() {
         <section className="mx-auto max-w-7xl px-4 pt-12 pb-16 sm:px-6 sm:pt-16 lg:px-8 lg:pb-24">
           <div className="grid items-center gap-10 lg:grid-cols-2 lg:gap-14">
             <div className="space-y-6 lg:pr-4">
-              <p className="text-xs font-medium uppercase tracking-[0.2em] text-primary">
-                {t('landing.heroEyebrow')}
-              </p>
               <h1 className="font-serif text-4xl font-semibold leading-[1.08] sm:text-5xl lg:text-6xl">
                 {t('landing.heroTitle')}
               </h1>
+              <p className="max-w-[65ch] text-base font-medium leading-relaxed text-foreground/90 sm:text-lg">
+                {t('landing.heroLead')}
+              </p>
               <p className="max-w-[65ch] text-base leading-relaxed text-muted-foreground sm:text-lg">
                 {t('landing.heroSubtitle')}
               </p>

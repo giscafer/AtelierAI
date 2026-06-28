@@ -14,7 +14,7 @@ from google.adk.runners import InMemoryRunner
 from google.adk.events.event import Event as ADKEvent
 from google.genai import types
 from ai_fashion_house.agents.garment_three_view_agent.workflow import run_three_view_generation
-from ai_fashion_house.agents.lace_visual_agent.workflow import (
+from ai_fashion_house.agents.fabric_weaver_agent.workflow import (
     run_garment_generation,
     run_video_from_gcs_uri,
     run_video_generation,
@@ -50,6 +50,23 @@ APP_NAME = os.getenv("APP_NAME", str(uuid.uuid4()))
 # Setup logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("AI-Fashion-API")
+
+_BLOB_FIELD_NAMES = frozenset({"data", "image", "content"})
+
+
+def _summarize_ws_payload(value, *, key: str | None = None):
+    """Return a log-safe summary; omit large base64 blobs."""
+    if isinstance(value, dict):
+        return {k: _summarize_ws_payload(v, key=k) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_summarize_ws_payload(item, key=key) for item in value]
+    if isinstance(value, str) and (
+        key in _BLOB_FIELD_NAMES or (key is None and len(value) > 200)
+    ):
+        return f"<omitted len={len(value)}>"
+    if isinstance(value, str) and len(value) > 500:
+        return f"{value[:500]}… <truncated len={len(value)}>"
+    return value
 
 # Initialize FastAPI app
 api = FastAPI(root_path="/api", lifespan=lambda app: lifespan(app))
@@ -181,7 +198,12 @@ async def websocket_receiver(websocket: WebSocket):
             event_type = message.get("event")
             data = message.get("data", {})
 
-            logger.info(f"📥 Event '{event_type}' from {client_info}: {data}")
+            logger.info(
+                "📥 Event '%s' from %s: %s",
+                event_type,
+                client_info,
+                _summarize_ws_payload(data),
+            )
 
             if event_type in (FABRIC_WEAVER_WS_START, FABRIC_WEAVER_WS_START_LEGACY):
                 await handle_fabric_weaver_images(websocket, data)

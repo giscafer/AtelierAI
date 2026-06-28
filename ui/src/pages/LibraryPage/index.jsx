@@ -37,6 +37,7 @@ import {
   isFabricWeaverWorkflow,
   normalizeFabricWeaverWorkflow,
   WORKFLOW_FABRIC_WEAVER,
+  WORKFLOW_FABRIC_WEAVER_LEGACY,
 } from '@/constants/workflows.js';
 
 async function fetchLibrary(params) {
@@ -116,7 +117,7 @@ const SESSION_GROUP_CONFIG = {
     sort: sortFabricWeaverItems,
     primaryFilename: 'garment_image_1.png',
   },
-  lace_visual: {
+  [WORKFLOW_FABRIC_WEAVER_LEGACY]: {
     sort: sortFabricWeaverItems,
     primaryFilename: 'garment_image_1.png',
   },
