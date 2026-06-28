@@ -184,9 +184,10 @@
   },
   "seo": {
     "landing": {
-      "title": "Atelier AI — Intelligent Fashion Creative Platform",
-      "description": "Atelier AI compresses fashion briefing and sampling prep from days to hours. Three workflows cover inspiration, fabric-faithful renders, and production three-views with verifiable references and transparent agent logs.",
-      "keywords": "Atelier AI, fashion AI platform, fabric fidelity render, garment three view, moodboard generator"
+      "title": "Atelier AI — From Inspiration to Alignment in Hours",
+      "description": "AI fashion platform for brands, design studios, and factories. Design Studio searches The Met collection and runway trends; Panorama Weaver preserves fabric motif scale; Garment Three Views bridges showroom and factory — watch the demo and explore verifiable multi-agent workflows.",
+      "keywords": "Atelier AI, AI fashion design, design studio moodboard, Panorama Weaver, garment three view, Met museum fashion, fabric fidelity, apparel sampling, fashion AI demo",
+      "ogImageAlt": "Panorama Weaver editorial garment render with four-panel grid layout"
     },
     "designStudio": {
       "title": "Design Studio — Inspiration to Render | Atelier AI",
