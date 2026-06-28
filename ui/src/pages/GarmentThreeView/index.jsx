@@ -11,19 +11,11 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { cn } from '@/lib/utils';
+import { compressImagesForUpload } from '@/lib/compressImage.js';
 
 const MAX_REFERENCE_IMAGES = 1;
 const ASPECT_RATIO_OPTIONS = ['16:9', '4:3', '1:1', '3:4', '9:16'];
 const DEFAULT_ASPECT_RATIO = '16:9';
-
-function readFileAsDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-}
 
 export default function GarmentThreeViewPage() {
   const { t } = useTranslation();
@@ -122,15 +114,7 @@ export default function GarmentThreeViewPage() {
 
     const sessionId = crypto.randomUUID();
     try {
-      const images = await Promise.all(
-        referenceImages.map(async ({ file }) => {
-          const dataUrl = await readFileAsDataUrl(file);
-          return {
-            data: dataUrl.split(',')[1],
-            mime_type: file.type,
-          };
-        }),
-      );
+      const images = await compressImagesForUpload(referenceImages.map(({ file }) => file));
 
       sendJsonMessage({
         event: 'start_garment_three_view',

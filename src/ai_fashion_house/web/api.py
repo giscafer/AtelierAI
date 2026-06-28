@@ -227,6 +227,13 @@ async def websocket_receiver(websocket: WebSocket):
     except Exception as e:
         logger.error(f"❗ Unexpected WebSocket error from {client_info}: {e}")
         logger.debug(traceback.format_exc())
+        try:
+            await websocket.send_json({
+                "event": "error",
+                "data": str(e),
+            })
+        except Exception:
+            pass
         await websocket.close(code=1011, reason="Internal server error")
 
 
