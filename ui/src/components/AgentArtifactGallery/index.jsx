@@ -100,7 +100,7 @@ export default function AgentArtifactGallery({ artifacts, layout = 'grouped' }) 
   }, [sortedArtifacts]);
 
   const renderArtifactCard = (item, i) => {
-    const equalHeight = layout === 'lace-garments';
+    const equalHeight = layout === 'fabric-garments';
 
     return (
     <div
@@ -158,7 +158,7 @@ export default function AgentArtifactGallery({ artifacts, layout = 'grouped' }) 
         {getIcon(item.mime_type)}
         <span>
           {item.is_grid
-            ? t('lace.gridImage', { defaultValue: 'Four-panel grid' })
+            ? t('panoramaWeaver.gridImage', { defaultValue: 'Four-panel grid' })
             : (item.caption || item.filename)}
         </span>
       </div>
@@ -229,13 +229,13 @@ export default function AgentArtifactGallery({ artifacts, layout = 'grouped' }) 
     </div>
   );
 
-  if (layout === 'lace-garments') {
+  if (layout === 'fabric-garments') {
     return (
       <>
         <Accordion type="single" collapsible defaultValue="garments" className="w-full">
           <AccordionItem value="garments">
             <AccordionTrigger className="font-serif text-lg">
-              {sortedArtifacts[0]?.section_name || t('lace.garmentSection', { defaultValue: 'Garment renders' })}
+              {sortedArtifacts[0]?.section_name || t('panoramaWeaver.garmentSection', { defaultValue: 'Garment renders' })}
             </AccordionTrigger>
             <AccordionContent>
               <div className="grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2">

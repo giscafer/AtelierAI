@@ -33,6 +33,11 @@ import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
+import {
+  isFabricWeaverWorkflow,
+  normalizeFabricWeaverWorkflow,
+  WORKFLOW_FABRIC_WEAVER,
+} from '@/constants/workflows.js';
 
 async function fetchLibrary(params) {
   const qs = new URLSearchParams();
@@ -74,7 +79,7 @@ const MARKETING_FILE_ORDER = {
   'generated_image.png': 1,
 };
 
-const LACE_VISUAL_FILE_ORDER = {
+const FABRIC_WEAVER_FILE_ORDER = {
   'garment_image_1.png': 0,
   'garment_image_2.png': 1,
 };
@@ -94,8 +99,8 @@ function sortMarketingItems(items) {
   return sortByFileOrder(items, MARKETING_FILE_ORDER);
 }
 
-function sortLaceVisualItems(items) {
-  return sortByFileOrder(items, LACE_VISUAL_FILE_ORDER);
+function sortFabricWeaverItems(items) {
+  return sortByFileOrder(items, FABRIC_WEAVER_FILE_ORDER);
 }
 
 function sortThreeViewItems(items) {
@@ -107,8 +112,12 @@ const SESSION_GROUP_CONFIG = {
     sort: sortMarketingItems,
     primaryFilename: 'generated_image.png',
   },
+  [WORKFLOW_FABRIC_WEAVER]: {
+    sort: sortFabricWeaverItems,
+    primaryFilename: 'garment_image_1.png',
+  },
   lace_visual: {
-    sort: sortLaceVisualItems,
+    sort: sortFabricWeaverItems,
     primaryFilename: 'garment_image_1.png',
   },
   garment_three_view: {
@@ -122,9 +131,9 @@ function getGallerySectionLabel(item, t) {
   if (key === 'designInspirations' || key === 'fashionImage') {
     return t(`home.gallery.${key}`);
   }
-  if (item.workflow === 'lace_visual') {
-    if (item.filename === 'garment_image_2.png') return t('lace.gridImage');
-    return t('lace.imageN', { n: 1 });
+  if (isFabricWeaverWorkflow(item.workflow)) {
+    if (item.filename === 'garment_image_2.png') return t('panoramaWeaver.gridImage');
+    return t('panoramaWeaver.imageN', { n: 1 });
   }
   return item.caption || item.section_name || item.filename;
 }
@@ -132,7 +141,7 @@ function getGallerySectionLabel(item, t) {
 function getGroupSessionTitle(group, t) {
   const { workflow } = group.primary;
   if (workflow === 'marketing') return t('library.sessionTitle');
-  if (workflow === 'lace_visual') return t('library.sessionTitleLace');
+  if (isFabricWeaverWorkflow(workflow)) return t('library.sessionTitleFabricWeaver');
   if (workflow === 'garment_three_view') return t('library.sessionTitleThreeView');
   return group.primary.caption || getGallerySectionLabel(group.primary, t);
 }
@@ -256,6 +265,9 @@ export default function LibraryPage() {
 
   const filteredItems = useMemo(() => {
     if (workflowFilter === 'all') return items;
+    if (workflowFilter === WORKFLOW_FABRIC_WEAVER) {
+      return items.filter((item) => isFabricWeaverWorkflow(item.workflow));
+    }
     return items.filter((item) => item.workflow === workflowFilter);
   }, [items, workflowFilter]);
 
@@ -267,7 +279,7 @@ export default function LibraryPage() {
     if (workflow === 'marketing') {
       return previewGroup.find((item) => item.filename === 'generated_image.png') || previewItem;
     }
-    if (workflow === 'lace_visual') {
+    if (isFabricWeaverWorkflow(workflow)) {
       return previewGroup.find((item) => item.filename === 'garment_image_1.png') || previewItem;
     }
     return previewItem;
@@ -287,14 +299,15 @@ export default function LibraryPage() {
   const workflowCounts = useMemo(() => {
     const counts = { all: items.length };
     items.forEach((item) => {
-      counts[item.workflow] = (counts[item.workflow] || 0) + 1;
+      const key = normalizeFabricWeaverWorkflow(item.workflow);
+      counts[key] = (counts[key] || 0) + 1;
     });
     return counts;
   }, [items]);
 
   const filters = [
     { id: 'all', labelKey: 'library.filterAll' },
-    { id: 'lace_visual', labelKey: 'library.workflow.laceVisual' },
+    { id: WORKFLOW_FABRIC_WEAVER, labelKey: 'library.workflow.fabricWeaver' },
     { id: 'garment_three_view', labelKey: 'library.workflow.threeView' },
     { id: 'marketing', labelKey: 'library.workflow.marketing' },
   ];

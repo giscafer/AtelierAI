@@ -1,0 +1,18 @@
+/** Panorama Weaver (全景织造师) — fabric reference → garment renders */
+export const WORKFLOW_FABRIC_WEAVER = 'fabric_weaver';
+
+/** Legacy workflow id (pre-rename library entries) */
+export const WORKFLOW_FABRIC_WEAVER_LEGACY = 'lace_visual';
+
+export const WS_START_FABRIC_WEAVER = 'start_fabric_weaver';
+export const WS_VIDEO_FABRIC_WEAVER = 'fabric_weaver_video';
+export const WS_FABRIC_WEAVER_IMAGES_COMPLETE = 'fabric_weaver_images_complete';
+export const WS_FABRIC_WEAVER_VIDEO_COMPLETE = 'fabric_weaver_video_complete';
+
+export function isFabricWeaverWorkflow(workflow) {
+  return workflow === WORKFLOW_FABRIC_WEAVER || workflow === WORKFLOW_FABRIC_WEAVER_LEGACY;
+}
+
+export function normalizeFabricWeaverWorkflow(workflow) {
+  return isFabricWeaverWorkflow(workflow) ? WORKFLOW_FABRIC_WEAVER : workflow;
+}

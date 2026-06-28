@@ -19,6 +19,17 @@ from ai_fashion_house.agents.lace_visual_agent.workflow import (
     run_video_from_gcs_uri,
     run_video_generation,
 )
+from ai_fashion_house.constants.workflows import (
+    FABRIC_WEAVER_IMAGES_COMPLETE,
+    FABRIC_WEAVER_IMAGES_COMPLETE_LEGACY,
+    FABRIC_WEAVER_VIDEO_COMPLETE,
+    FABRIC_WEAVER_VIDEO_COMPLETE_LEGACY,
+    FABRIC_WEAVER_WORKFLOW,
+    FABRIC_WEAVER_WS_START,
+    FABRIC_WEAVER_WS_START_LEGACY,
+    FABRIC_WEAVER_WS_VIDEO,
+    FABRIC_WEAVER_WS_VIDEO_LEGACY,
+)
 from ai_fashion_house.agents.marketing_agent.agent import root_agent
 from ai_fashion_house.utils.library import (
     RETENTION_DAYS,
@@ -172,12 +183,12 @@ async def websocket_receiver(websocket: WebSocket):
 
             logger.info(f"📥 Event '{event_type}' from {client_info}: {data}")
 
-            if event_type == "start_lace_visual":
-                await handle_lace_visual_images(websocket, data)
+            if event_type in (FABRIC_WEAVER_WS_START, FABRIC_WEAVER_WS_START_LEGACY):
+                await handle_fabric_weaver_images(websocket, data)
                 continue
 
-            if event_type == "lace_visual_video":
-                await handle_lace_visual_video(websocket, data)
+            if event_type in (FABRIC_WEAVER_WS_VIDEO, FABRIC_WEAVER_WS_VIDEO_LEGACY):
+                await handle_fabric_weaver_video(websocket, data)
                 continue
 
             if event_type == "start_garment_three_view":
@@ -239,8 +250,8 @@ async def websocket_receiver(websocket: WebSocket):
         await websocket.close(code=1011, reason="Internal server error")
 
 
-async def handle_lace_visual_images(websocket: WebSocket, data: dict) -> None:
-    """Handle lace fabric upload: analyze and generate garment images."""
+async def handle_fabric_weaver_images(websocket: WebSocket, data: dict) -> None:
+    """Handle fabric reference upload: analyze and generate garment images."""
     session_id = data.get("session_id", str(uuid.uuid4()))
     extra_constraints = data.get("extra_constraints", "")
     include_grid = data.get("include_grid", True)
@@ -257,13 +268,13 @@ async def handle_lace_visual_images(websocket: WebSocket, data: dict) -> None:
     if not images_payload:
         await websocket.send_json({
             "event": "error",
-            "data": {"workflow": "lace_visual", "phase": "images", "message": "No image provided."},
+            "data": {"workflow": FABRIC_WEAVER_WORKFLOW, "phase": "images", "message": "No image provided."},
         })
         return
 
     await websocket.send_json({
         "event": "log",
-        "data": {"workflow": "lace_visual", "phase": "images", "message": "正在解析面料面料比例并生成成衣效果图..."},
+        "data": {"workflow": FABRIC_WEAVER_WORKFLOW, "phase": "images", "message": "正在解析面料面料比例并生成成衣效果图..."},
     })
 
     try:
@@ -274,9 +285,9 @@ async def handle_lace_visual_images(websocket: WebSocket, data: dict) -> None:
         await websocket.send_json({
             "event": "text_response",
             "data": {
-                "workflow": "lace_visual",
+                "workflow": FABRIC_WEAVER_WORKFLOW,
                 "phase": "images",
-                "author": "lace_visual_director",
+                "author": "fabric_weaver_director",
                 "text": result["fabric_analysis"],
                 "is_final": True,
             },
@@ -285,29 +296,29 @@ async def handle_lace_visual_images(websocket: WebSocket, data: dict) -> None:
         for artifact in result["artifacts"]:
             await websocket.send_json({
                 "event": "artifact",
-                "data": {"workflow": "lace_visual", "phase": "images", **artifact},
+                "data": {"workflow": FABRIC_WEAVER_WORKFLOW, "phase": "images", **artifact},
             })
 
         persist_artifacts_to_library(
             result["artifacts"],
-            workflow="lace_visual",
+            workflow=FABRIC_WEAVER_WORKFLOW,
             session_id=result["session_id"],
         )
 
         await websocket.send_json({
-            "event": "lace_visual_images_complete",
+            "event": FABRIC_WEAVER_IMAGES_COMPLETE,
             "data": {
-                "workflow": "lace_visual",
+                "workflow": FABRIC_WEAVER_WORKFLOW,
                 "phase": "images",
                 "session_id": result["session_id"],
             },
         })
     except Exception as e:
-        logger.error(f"❌ Lace visual image generation error: {e}")
+        logger.error(f"❌ Fabric weaver image generation error: {e}")
         logger.debug(traceback.format_exc())
         await websocket.send_json({
             "event": "error",
-            "data": {"workflow": "lace_visual", "phase": "images", "message": str(e)},
+            "data": {"workflow": FABRIC_WEAVER_WORKFLOW, "phase": "images", "message": str(e)},
         })
 
 
@@ -436,7 +447,7 @@ async def handle_library_generate_video(websocket: WebSocket, data: dict) -> Non
         })
 
 
-async def handle_lace_visual_video(websocket: WebSocket, data: dict) -> None:
+async def handle_fabric_weaver_video(websocket: WebSocket, data: dict) -> None:
     """Handle video generation from a selected garment image."""
     session_id = data.get("session_id")
     selected_image = data.get("selected_image")
@@ -445,13 +456,13 @@ async def handle_lace_visual_video(websocket: WebSocket, data: dict) -> None:
     if not session_id:
         await websocket.send_json({
             "event": "error",
-            "data": {"workflow": "lace_visual", "phase": "video", "message": "Missing session_id."},
+            "data": {"workflow": FABRIC_WEAVER_WORKFLOW, "phase": "video", "message": "Missing session_id."},
         })
         return
 
     await websocket.send_json({
         "event": "log",
-        "data": {"workflow": "lace_visual", "phase": "video", "message": "正在生成动态展示视频..."},
+        "data": {"workflow": FABRIC_WEAVER_WORKFLOW, "phase": "video", "message": "正在生成动态展示视频..."},
     })
 
     try:
@@ -464,20 +475,20 @@ async def handle_lace_visual_video(websocket: WebSocket, data: dict) -> None:
         for artifact in result["artifacts"]:
             await websocket.send_json({
                 "event": "artifact",
-                "data": {"workflow": "lace_visual", "phase": "video", **artifact},
+                "data": {"workflow": FABRIC_WEAVER_WORKFLOW, "phase": "video", **artifact},
             })
             saved_video = persist_video_artifact_to_library(
                 artifact,
-                workflow="lace_visual",
+                workflow=FABRIC_WEAVER_WORKFLOW,
                 source_image_id=source_image_id,
                 session_id=result["session_id"],
                 scene_description=result.get("scene_description", scene_description),
             )
 
         await websocket.send_json({
-            "event": "lace_visual_video_complete",
+            "event": FABRIC_WEAVER_VIDEO_COMPLETE,
             "data": {
-                "workflow": "lace_visual",
+                "workflow": FABRIC_WEAVER_WORKFLOW,
                 "phase": "video",
                 "session_id": result["session_id"],
                 "selected_image": result["selected_image"],
@@ -486,11 +497,11 @@ async def handle_lace_visual_video(websocket: WebSocket, data: dict) -> None:
             },
         })
     except Exception as e:
-        logger.error(f"❌ Lace visual video generation error: {e}")
+        logger.error(f"❌ Fabric weaver video generation error: {e}")
         logger.debug(traceback.format_exc())
         await websocket.send_json({
             "event": "error",
-            "data": {"workflow": "lace_visual", "phase": "video", "message": str(e)},
+            "data": {"workflow": FABRIC_WEAVER_WORKFLOW, "phase": "video", "message": str(e)},
         })
 
 
