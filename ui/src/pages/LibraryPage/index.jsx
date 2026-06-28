@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ReadyState } from 'react-use-websocket';
 import {
   Calendar,
   Film,
@@ -16,7 +15,7 @@ import {
   ZoomIn,
 } from 'lucide-react';
 
-import { useWebSocketContext } from '@/contexts/WebSocketContext/index.jsx';
+import { useAgentStreamContext } from '@/contexts/AgentStreamContext/index.jsx';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -203,7 +202,7 @@ async function deleteLibraryItems(itemIds) {
 export default function LibraryPage() {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
-  const { sendJsonMessage, lastJsonMessage, readyState } = useWebSocketContext();
+  const { isApiHealthy, runWorkflowJob } = useAgentStreamContext();
 
   const [previewItem, setPreviewItem] = useState(null);
   const [previewGroup, setPreviewGroup] = useState([]);
@@ -225,7 +224,6 @@ export default function LibraryPage() {
   const [saveFeedback, setSaveFeedback] = useState(null);
 
   const locale = i18n.resolvedLanguage?.startsWith('zh') ? 'zh-CN' : 'en-US';
-  const isWsReady = readyState === ReadyState.OPEN;
 
   const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ['library', favoritesOnly, searchQuery],
@@ -381,32 +379,6 @@ export default function LibraryPage() {
     return () => clearTimeout(timer);
   }, [saveFeedback]);
 
-  useEffect(() => {
-    if (!lastJsonMessage || !previewItem) return;
-    const { event, data: msgData } = lastJsonMessage;
-    if (msgData?.workflow !== 'library_video') return;
-    if (msgData?.library_item_id && videoSourceItem && msgData.library_item_id !== videoSourceItem.id) return;
-
-    if (event === 'artifact' && msgData.mime_type?.startsWith('video/')) {
-      setVideoArtifact(msgData);
-      setLoadingVideo(false);
-    }
-    if (event === 'library_video_complete') {
-      setLoadingVideo(false);
-      if (msgData.library_video) {
-        setFreshLinkedVideo(msgData.library_video);
-        queryClient.invalidateQueries({ queryKey: ['library'] });
-        setTimeout(() => {
-          savedVideoSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        }, 150);
-      }
-    }
-    if (event === 'error') {
-      setVideoError(msgData.message || t('library.videoError'));
-      setLoadingVideo(false);
-    }
-  }, [lastJsonMessage, previewItem, videoSourceItem, t, queryClient]);
-
   const scrollToSavedVideo = useCallback(() => {
     savedVideoSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, []);
@@ -438,9 +410,9 @@ export default function LibraryPage() {
     });
   };
 
-  const handleGenerateVideo = () => {
-    if (!videoSourceItem || !isWsReady) {
-      setVideoError(t('library.wsError'));
+  const handleGenerateVideo = async () => {
+    if (!videoSourceItem || !isApiHealthy) {
+      setVideoError(t('library.apiError'));
       return;
     }
     if (!sceneDescription.trim()) {
@@ -450,10 +422,44 @@ export default function LibraryPage() {
     setVideoError('');
     setVideoArtifact(null);
     setLoadingVideo(true);
-    sendJsonMessage({
-      event: 'library_generate_video',
-      data: { item_id: videoSourceItem.id, scene_description: sceneDescription.trim() },
-    });
+
+    const sourceItemId = videoSourceItem.id;
+
+    try {
+      await runWorkflowJob(
+        'library/video',
+        { item_id: sourceItemId, scene_description: sceneDescription.trim() },
+        (event, msgData) => {
+          if (msgData?.workflow !== 'library_video') return;
+          if (msgData?.library_item_id && msgData.library_item_id !== sourceItemId) return;
+
+          if (event === 'artifact' && msgData.mime_type?.startsWith('video/')) {
+            setVideoArtifact(msgData);
+            setLoadingVideo(false);
+          }
+          if (event === 'library_video_complete') {
+            setLoadingVideo(false);
+            if (msgData.library_video) {
+              setFreshLinkedVideo(msgData.library_video);
+              queryClient.invalidateQueries({ queryKey: ['library'] });
+              setTimeout(() => {
+                savedVideoSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+              }, 150);
+            }
+          }
+          if (event === 'error') {
+            setVideoError(msgData.message || t('library.videoError'));
+            setLoadingVideo(false);
+          }
+          if (event === 'done') {
+            setLoadingVideo(false);
+          }
+        },
+      );
+    } catch {
+      setLoadingVideo(false);
+      setVideoError(t('library.videoError'));
+    }
   };
 
   return (
@@ -790,7 +796,7 @@ export default function LibraryPage() {
                   />
                 </div>
                 {videoError && <p className="text-sm text-destructive">{videoError}</p>}
-                <Button onClick={handleGenerateVideo} disabled={loadingVideo || !isWsReady}>
+                <Button onClick={handleGenerateVideo} disabled={loadingVideo || !isApiHealthy}>
                   {loadingVideo ? <Loader2 className="h-4 w-4 animate-spin" /> : <Film className="h-4 w-4" />}
                   {loadingVideo ? t('library.generatingVideo') : t('library.generateVideo')}
                 </Button>

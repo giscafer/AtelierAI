@@ -10,6 +10,8 @@
     "viewCsv": "查看 CSV",
     "noArtifacts": "暂无生成内容。",
     "wsDisconnected": "正在连接工作室服务…",
+    "apiOnline": "API 已连接",
+    "apiOffline": "正在连接工作室服务…",
     "language": "语言",
     "english": "English",
     "chinese": "中文"
@@ -115,6 +117,7 @@
     "videoHintReady": "已生成 {{count}} 张成衣效果图。如需动态视频，请选择图片并描述场景。",
     "invalidFile": "请上传图片文件（JPEG 或 PNG）。",
     "wsError": "WebSocket 未连接，请稍后重试。",
+    "apiError": "工作室服务不可用，请稍后重试。",
     "needImagesFirst": "请先生成成衣效果图。",
     "needScene": "请填写视频场景描述。",
     "unknownError": "发生未知错误。"
@@ -133,6 +136,7 @@
     "resultN": "方案 {{n}}",
     "invalidFile": "请上传图片文件（JPEG 或 PNG）。",
     "wsError": "WebSocket 未连接，请稍后重试。",
+    "apiError": "工作室服务不可用，请稍后重试。",
     "unknownError": "发生未知错误。"
   },
   "library": {
@@ -180,6 +184,7 @@
     "generatingVideo": "正在生成视频…",
     "videoError": "视频生成失败。",
     "wsError": "WebSocket 未连接，请稍后重试。",
+    "apiError": "工作室服务不可用，请稍后重试。",
     "needScene": "请填写视频场景描述。"
   },
   "seo": {
