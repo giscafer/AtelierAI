@@ -1,0 +1,47 @@
+"""API health and workflow route tests (no Vertex/GCS calls)."""
+
+from fastapi.testclient import TestClient
+
+from ai_fashion_house.web.api import api
+
+client = TestClient(api)
+
+
+def test_health_check():
+    response = client.get("/")
+    assert response.status_code == 200
+    assert response.json()["message"] == "Atelier AI API is running!"
+
+
+def test_start_design_requires_prompt():
+    response = client.post("/workflows/start-design", json={})
+    assert response.status_code == 422
+
+
+def test_start_design_accepts_job():
+    response = client.post("/workflows/start-design", json={"prompt": "test silk evening gown"})
+    assert response.status_code == 202
+    body = response.json()
+    assert body["workflow"] == "start_design"
+    assert body["job_id"]
+    assert body["stream_url"].endswith("/events")
+
+
+def test_fabric_weaver_images_requires_images_field():
+    response = client.post("/workflows/fabric-weaver/images", json={})
+    assert response.status_code == 422
+
+
+def test_garment_three_view_requires_images():
+    response = client.post("/workflows/garment-three-view", json={})
+    assert response.status_code == 422
+
+
+def test_library_video_requires_item_id():
+    response = client.post("/workflows/library/video", json={})
+    assert response.status_code == 422
+
+
+def test_job_events_not_found():
+    response = client.get("/jobs/00000000-0000-0000-0000-000000000000/events")
+    assert response.status_code == 404

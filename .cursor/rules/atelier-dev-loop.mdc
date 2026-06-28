@@ -1,0 +1,25 @@
+---
+description: Atelier AI 功能开发→单元测试→GCP 部署闭环；改 API/UI/workflow/部署脚本时遵循
+alwaysApply: true
+---
+
+# 开发闭环（Atelier AI）
+
+涉及 **功能实现、测试、文档、GCP 部署** 时，必须先读取并遵循项目 Skill：
+
+**[.cursor/skills/atelier-dev-loop/SKILL.md](../skills/atelier-dev-loop/SKILL.md)**
+
+## 强制要点
+
+1. **实时通信**：REST `POST /api/workflows/*` + SSE `GET /api/jobs/{id}/events`；禁止 WebSocket。
+2. **测试**：改 `src/` 或 `web/` 后运行 `uv run pytest tests/`；改 `ui/` 后 `npm run lint && npm run build`。
+3. **本地**：`ai-fashion-house start --reload --workers 1` + `ui npm run dev`，确认 `/api/` 与受影响页面。
+4. **部署**：`./scripts/deploy-gcp.sh`；Cloud Run 保持 `--session-affinity` 与 `--workers 1`。
+5. **提交**：commit 信息用中文（见 `git-commit-messages.mdc`）；仅用户要求时 commit/push。
+
+## 最小验收（发布前）
+
+- [ ] pytest 通过（或新增用例覆盖本次改动）
+- [ ] 前端 lint + build 通过
+- [ ] DEPLOY/README 已同步（若影响部署或用户可见行为）
+- [ ] `deploy-gcp.sh --verify` 或等价 curl：`/api/` OK，workflow POST 返回 422 而非 404
