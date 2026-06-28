@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import ReactMarkdown from 'react-markdown';
-import { ReadyState } from 'react-use-websocket';
 import { CloudUpload, Film, ImageIcon, Loader2, Sparkles, X } from 'lucide-react';
 
 import AgentArtifactGallery from '@/components/AgentArtifactGallery/index.jsx';
-import { useWebSocketContext } from '@/contexts/WebSocketContext/index.jsx';
+import { useAgentStreamContext } from '@/contexts/AgentStreamContext/index.jsx';
 import {
   Accordion,
   AccordionContent,
@@ -25,15 +24,13 @@ import {
   isFabricWeaverWorkflow,
   WS_FABRIC_WEAVER_IMAGES_COMPLETE,
   WS_FABRIC_WEAVER_VIDEO_COMPLETE,
-  WS_START_FABRIC_WEAVER,
-  WS_VIDEO_FABRIC_WEAVER,
 } from '@/constants/workflows.js';
 
 const MAX_REFERENCE_IMAGES = 2;
 
 export default function PanoramaWeaverPage() {
   const { t } = useTranslation();
-  const { sendJsonMessage, lastJsonMessage, readyState } = useWebSocketContext();
+  const { isApiHealthy, runWorkflowJob } = useAgentStreamContext();
   const fileInputRef = useRef(null);
 
   const [loadingImages, setLoadingImages] = useState(false);
@@ -50,9 +47,58 @@ export default function PanoramaWeaverPage() {
   const [imageError, setImageError] = useState('');
   const [videoError, setVideoError] = useState('');
 
-  const isWsReady = useMemo(() => readyState === ReadyState.OPEN, [readyState]);
   const hasGarmentImages = imageArtifacts.length > 0;
   const canGenerateGarments = referenceImages.length > 0 && !loadingImages;
+
+  const handleFabricWeaverEvent = useCallback(
+    (event, data, phaseHint) => {
+      if (!isFabricWeaverWorkflow(data?.workflow) && event !== 'error') return;
+      const phase = data?.phase ?? phaseHint;
+
+      if (event === 'text_response' && phase === 'images' && data.text) {
+        setAnalysis(data.text);
+      }
+
+      if (event === 'artifact') {
+        if (phase === 'images') {
+          setImageArtifacts((prev) => [...prev, data]);
+        } else if (phase === 'video') {
+          setVideoArtifacts((prev) => [...prev, data]);
+        }
+      }
+
+      if (event === WS_FABRIC_WEAVER_IMAGES_COMPLETE) {
+        setSessionId(data.session_id);
+        setLoadingImages(false);
+        setImageError('');
+      }
+
+      if (event === WS_FABRIC_WEAVER_VIDEO_COMPLETE) {
+        setLoadingVideo(false);
+        setVideoError('');
+      }
+
+      if (event === 'error') {
+        const message = typeof data === 'string' ? data : data.message || t('panoramaWeaver.unknownError');
+        if (phase === 'video') {
+          setVideoError(message);
+          setLoadingVideo(false);
+        } else {
+          setImageError(message);
+          setLoadingImages(false);
+        }
+      }
+
+      if (event === 'done') {
+        if (phase === 'video' || phaseHint === 'video') {
+          setLoadingVideo(false);
+        } else {
+          setLoadingImages(false);
+        }
+      }
+    },
+    [t],
+  );
 
   const clearGenerationResults = useCallback(() => {
     setAnalysis('');
@@ -61,48 +107,6 @@ export default function PanoramaWeaverPage() {
     setSessionId(null);
     setSelectedImage('1');
   }, []);
-
-  useEffect(() => {
-    if (!lastJsonMessage) return;
-    const { event, data } = lastJsonMessage;
-    if (!isFabricWeaverWorkflow(data?.workflow)) return;
-
-    const phase = data.phase;
-
-    if (event === 'text_response' && phase === 'images' && data.text) {
-      setAnalysis(data.text);
-    }
-
-    if (event === 'artifact') {
-      if (phase === 'images') {
-        setImageArtifacts((prev) => [...prev, data]);
-      } else if (phase === 'video') {
-        setVideoArtifacts((prev) => [...prev, data]);
-      }
-    }
-
-    if (event === WS_FABRIC_WEAVER_IMAGES_COMPLETE) {
-      setSessionId(data.session_id);
-      setLoadingImages(false);
-      setImageError('');
-    }
-
-    if (event === WS_FABRIC_WEAVER_VIDEO_COMPLETE) {
-      setLoadingVideo(false);
-      setVideoError('');
-    }
-
-    if (event === 'error') {
-      const message = typeof data === 'string' ? data : data.message || t('panoramaWeaver.unknownError');
-      if (phase === 'video') {
-        setVideoError(message);
-        setLoadingVideo(false);
-      } else {
-        setImageError(message);
-        setLoadingImages(false);
-      }
-    }
-  }, [lastJsonMessage, t]);
 
   const addReferenceFiles = useCallback(
     (fileList) => {
@@ -151,8 +155,8 @@ export default function PanoramaWeaverPage() {
 
   const handleGenerateGarments = useCallback(async () => {
     if (!canGenerateGarments) return;
-    if (!isWsReady) {
-      setImageError(t('panoramaWeaver.wsError'));
+    if (!isApiHealthy) {
+      setImageError(t('panoramaWeaver.apiError'));
       return;
     }
 
@@ -165,15 +169,16 @@ export default function PanoramaWeaverPage() {
     try {
       const images = await compressImagesForUpload(referenceImages.map(({ file }) => file));
 
-      sendJsonMessage({
-        event: WS_START_FABRIC_WEAVER,
-        data: {
+      await runWorkflowJob(
+        'fabric-weaver/images',
+        {
           session_id: newSessionId,
           images,
           extra_constraints: garmentConstraints.trim(),
           include_grid: includeGrid,
         },
-      });
+        (event, data) => handleFabricWeaverEvent(event, data, 'images'),
+      );
     } catch {
       setLoadingImages(false);
       setImageError(t('panoramaWeaver.unknownError'));
@@ -182,14 +187,15 @@ export default function PanoramaWeaverPage() {
     canGenerateGarments,
     clearGenerationResults,
     garmentConstraints,
+    handleFabricWeaverEvent,
     includeGrid,
-    isWsReady,
+    isApiHealthy,
     referenceImages,
-    sendJsonMessage,
+    runWorkflowJob,
     t,
   ]);
 
-  const handleGenerateVideo = useCallback(() => {
+  const handleGenerateVideo = useCallback(async () => {
     if (!sessionId) {
       setVideoError(t('panoramaWeaver.needImagesFirst'));
       return;
@@ -198,18 +204,37 @@ export default function PanoramaWeaverPage() {
       setVideoError(t('panoramaWeaver.needScene'));
       return;
     }
+    if (!isApiHealthy) {
+      setVideoError(t('panoramaWeaver.apiError'));
+      return;
+    }
 
     setVideoError('');
     setLoadingVideo(true);
-    sendJsonMessage({
-      event: WS_VIDEO_FABRIC_WEAVER,
-      data: {
-        session_id: sessionId,
-        selected_image: parseInt(selectedImage, 10),
-        scene_description: sceneDescription.trim(),
-      },
-    });
-  }, [sessionId, sceneDescription, selectedImage, sendJsonMessage, t]);
+
+    try {
+      await runWorkflowJob(
+        'fabric-weaver/video',
+        {
+          session_id: sessionId,
+          selected_image: parseInt(selectedImage, 10),
+          scene_description: sceneDescription.trim(),
+        },
+        (event, data) => handleFabricWeaverEvent(event, data, 'video'),
+      );
+    } catch {
+      setLoadingVideo(false);
+      setVideoError(t('panoramaWeaver.unknownError'));
+    }
+  }, [
+    handleFabricWeaverEvent,
+    isApiHealthy,
+    runWorkflowJob,
+    sceneDescription,
+    selectedImage,
+    sessionId,
+    t,
+  ]);
 
   const handleReset = useCallback(() => {
     setLoadingImages(false);
@@ -360,7 +385,7 @@ export default function PanoramaWeaverPage() {
           <Button
             className="w-full sm:w-auto"
             onClick={handleGenerateGarments}
-            disabled={!canGenerateGarments || !isWsReady}
+            disabled={!canGenerateGarments || !isApiHealthy}
           >
             {loadingImages ? (
               <>
@@ -456,7 +481,7 @@ export default function PanoramaWeaverPage() {
 
               <Button
                 onClick={handleGenerateVideo}
-                disabled={loadingVideo || !isWsReady || !sceneDescription.trim()}
+                disabled={loadingVideo || !isApiHealthy || !sceneDescription.trim()}
               >
                 {loadingVideo ? (
                   <>

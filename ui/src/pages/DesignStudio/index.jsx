@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { ReadyState } from 'react-use-websocket';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, WandSparkles } from 'lucide-react';
 
 import AgentLogViewer from '@/components/AgentLogViewer/index.jsx';
 import AgentArtifactGallery from '@/components/AgentArtifactGallery/index.jsx';
 import StateViewer from '@/components/StateViewer/index.jsx';
-import { useWebSocketContext } from '@/contexts/WebSocketContext/index.jsx';
+import { useAgentStreamContext } from '@/contexts/AgentStreamContext/index.jsx';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
@@ -18,7 +17,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 export default function DesignStudioPage() {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
-  const { sendJsonMessage, lastJsonMessage, readyState } = useWebSocketContext();
+  const { isApiHealthy, runWorkflowJob } = useAgentStreamContext();
 
   const [loading, setLoading] = useState(false);
   const [tab, setTab] = useState('logs');
@@ -66,23 +65,13 @@ export default function DesignStudioPage() {
     initialData: [],
   });
 
-  useEffect(() => {
-    if (!lastJsonMessage) return;
-    const { event, data } = lastJsonMessage;
-    if (['function_call', 'function_response', 'text_response'].includes(event)) {
-      setLoading(!data?.is_final);
-    }
-  }, [lastJsonMessage]);
-
-  const isWsReady = useMemo(() => readyState === ReadyState.OPEN, [readyState]);
-
   const galleryArtifacts = useMemo(
     () => agentArtifacts.filter((item) => !item.mime_type?.startsWith('video/')),
     [agentArtifacts],
   );
 
-  const handleClick = useCallback(() => {
-    if (!isWsReady) return;
+  const handleClick = useCallback(async () => {
+    if (!isApiHealthy || loading) return;
 
     queryClient.setQueryData(['agentPrompt', lang], inputValue);
     queryClient.setQueryData(['agentLogs'], []);
@@ -90,11 +79,29 @@ export default function DesignStudioPage() {
     queryClient.setQueryData(['agentArtifacts'], []);
     setLoading(true);
 
-    sendJsonMessage({
-      event: 'start_design',
-      data: { prompt: inputValue },
-    });
-  }, [inputValue, isWsReady, queryClient, sendJsonMessage, lang]);
+    try {
+      await runWorkflowJob('start-design', { prompt: inputValue }, (event, data) => {
+        if (['function_call', 'function_response', 'text_response'].includes(event)) {
+          setLoading(!data?.is_final);
+          queryClient.setQueryData(['agentLogs'], (prev = []) => [...prev, { event, data }]);
+        }
+        if (event === 'artifact' && !data?.mime_type?.startsWith('video/')) {
+          queryClient.setQueryData(['agentArtifacts'], (prev = []) => [...prev, data]);
+        }
+        if (event === 'state') {
+          queryClient.setQueryData(['agentState'], (prev = {}) => ({ ...prev, ...data }));
+        }
+        if (event === 'error') {
+          setLoading(false);
+        }
+        if (event === 'done') {
+          setLoading(false);
+        }
+      });
+    } catch {
+      setLoading(false);
+    }
+  }, [inputValue, isApiHealthy, loading, queryClient, runWorkflowJob, lang]);
 
   return (
     <div className="mx-auto max-w-3xl space-y-8">
@@ -119,16 +126,16 @@ export default function DesignStudioPage() {
             className="resize-none bg-background/60"
           />
 
-          {!isWsReady && (
+          {!isApiHealthy && (
             <Alert variant="info">
-              <AlertDescription>{t('common.wsDisconnected')}</AlertDescription>
+              <AlertDescription>{t('common.apiOffline')}</AlertDescription>
             </Alert>
           )}
 
           <Button
             size="lg"
             onClick={handleClick}
-            disabled={loading || !isWsReady}
+            disabled={loading || !isApiHealthy}
             className="group min-w-[200px]"
           >
             {loading ? (

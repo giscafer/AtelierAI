@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ReadyState } from 'react-use-websocket';
 import { CloudUpload, ImageIcon, Loader2, Sparkles, X } from 'lucide-react';
 
 import AgentArtifactGallery from '@/components/AgentArtifactGallery/index.jsx';
-import { useWebSocketContext } from '@/contexts/WebSocketContext/index.jsx';
+import { useAgentStreamContext } from '@/contexts/AgentStreamContext/index.jsx';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -19,7 +18,7 @@ const DEFAULT_ASPECT_RATIO = '16:9';
 
 export default function GarmentThreeViewPage() {
   const { t } = useTranslation();
-  const { sendJsonMessage, lastJsonMessage, readyState } = useWebSocketContext();
+  const { isApiHealthy, runWorkflowJob } = useAgentStreamContext();
   const fileInputRef = useRef(null);
 
   const [loading, setLoading] = useState(false);
@@ -28,7 +27,6 @@ export default function GarmentThreeViewPage() {
   const [artifacts, setArtifacts] = useState([]);
   const [error, setError] = useState('');
 
-  const isWsReady = useMemo(() => readyState === ReadyState.OPEN, [readyState]);
   const hasResults = artifacts.length > 0;
   const canGenerate = referenceImages.length > 0 && !loading;
 
@@ -36,26 +34,27 @@ export default function GarmentThreeViewPage() {
     setArtifacts([]);
   }, []);
 
-  useEffect(() => {
-    if (!lastJsonMessage) return;
-    const { event, data } = lastJsonMessage;
-    if (data?.workflow !== 'garment_three_view') return;
+  const handleWorkflowEvent = useCallback(
+    (event, data) => {
+      if (data?.workflow && data.workflow !== 'garment_three_view' && event !== 'error') return;
 
-    if (event === 'artifact') {
-      setArtifacts((prev) => [...prev, data]);
-    }
+      if (event === 'artifact') {
+        setArtifacts((prev) => [...prev, data]);
+      }
 
-    if (event === 'garment_three_view_complete') {
-      setLoading(false);
-      setError('');
-    }
+      if (event === 'garment_three_view_complete' || event === 'done') {
+        setLoading(false);
+        setError('');
+      }
 
-    if (event === 'error') {
-      const message = typeof data === 'string' ? data : data.message || t('threeView.unknownError');
-      setError(message);
-      setLoading(false);
-    }
-  }, [lastJsonMessage, t]);
+      if (event === 'error') {
+        const message = typeof data === 'string' ? data : data.message || t('threeView.unknownError');
+        setError(message);
+        setLoading(false);
+      }
+    },
+    [t],
+  );
 
   const addReferenceFiles = useCallback(
     (fileList) => {
@@ -103,8 +102,8 @@ export default function GarmentThreeViewPage() {
 
   const handleGenerate = useCallback(async () => {
     if (!canGenerate) return;
-    if (!isWsReady) {
-      setError(t('threeView.wsError'));
+    if (!isApiHealthy) {
+      setError(t('threeView.apiError'));
       return;
     }
 
@@ -116,15 +115,16 @@ export default function GarmentThreeViewPage() {
     try {
       const images = await compressImagesForUpload(referenceImages.map(({ file }) => file));
 
-      sendJsonMessage({
-        event: 'start_garment_three_view',
-        data: { session_id: sessionId, images, aspect_ratio: aspectRatio },
-      });
+      await runWorkflowJob(
+        'garment-three-view',
+        { session_id: sessionId, images, aspect_ratio: aspectRatio },
+        handleWorkflowEvent,
+      );
     } catch {
       setLoading(false);
       setError(t('threeView.unknownError'));
     }
-  }, [aspectRatio, canGenerate, clearResults, isWsReady, referenceImages, sendJsonMessage, t]);
+  }, [aspectRatio, canGenerate, clearResults, handleWorkflowEvent, isApiHealthy, referenceImages, runWorkflowJob, t]);
 
   const handleReset = useCallback(() => {
     setLoading(false);
@@ -251,7 +251,7 @@ export default function GarmentThreeViewPage() {
           <Button
             className="w-full sm:w-auto"
             onClick={handleGenerate}
-            disabled={!canGenerate || !isWsReady}
+            disabled={!canGenerate || !isApiHealthy}
           >
             {loading ? (
               <>

@@ -2,12 +2,11 @@ import { useEffect, useMemo } from 'react';
 import { Link, Outlet, NavLink, useLocation } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Home, Images, Info, Layers, Sparkles, WandSparkles, Wifi, WifiOff } from 'lucide-react';
-import { ReadyState } from 'react-use-websocket';
 
 import LanguageSwitcher from '@/components/LanguageSwitcher/index.jsx';
 import { resolveSeoRoute } from '@/config/seoRoutes.js';
 import { SITE_NAME, SITE_URL } from '@/config/site.js';
-import { useWebSocketContext } from '@/contexts/WebSocketContext/index.jsx';
+import { useAgentStreamContext } from '@/contexts/AgentStreamContext/index.jsx';
 import { usePageMeta } from '@/hooks/usePageMeta.js';
 import { cn } from '@/lib/utils';
 import AppIconSVG from '@/Assets/logo.svg';
@@ -24,8 +23,7 @@ const NAV_ITEMS = [
 export default function AppLayout() {
   const { t, i18n } = useTranslation();
   const location = useLocation();
-  const { readyState } = useWebSocketContext();
-  const isConnected = readyState === ReadyState.OPEN;
+  const { isApiHealthy } = useAgentStreamContext();
 
   const seoRoute = resolveSeoRoute(location.pathname);
   const seoKey = seoRoute.i18nKey;
@@ -111,15 +109,15 @@ export default function AppLayout() {
 
             <div className="mt-auto space-y-3 border-t border-border pt-4">
               <div className="flex items-center gap-2 px-2 text-xs text-muted-foreground">
-                {isConnected ? (
+                {isApiHealthy ? (
                   <>
                     <Wifi className="h-3.5 w-3.5 text-emerald-600" />
-                    <span>WebSocket</span>
+                    <span>{t('common.apiOnline')}</span>
                   </>
                 ) : (
                   <>
                     <WifiOff className="h-3.5 w-3.5 text-amber-600" />
-                    <span>{t('common.wsDisconnected')}</span>
+                    <span>{t('common.apiOffline')}</span>
                   </>
                 )}
               </div>

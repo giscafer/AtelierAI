@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .api import api # gemini live websocket stuff
+from .api import api
 from .web import web # fastapi static web app generated vite
 
 logger = logging.getLogger("rich")

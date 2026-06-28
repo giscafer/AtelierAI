@@ -10,6 +10,8 @@
     "viewCsv": "View CSV",
     "noArtifacts": "No artifacts available yet.",
     "wsDisconnected": "Connecting to studio server…",
+    "apiOnline": "API connected",
+    "apiOffline": "Connecting to studio server…",
     "language": "Language",
     "english": "English",
     "chinese": "中文"
@@ -115,6 +117,7 @@
     "videoHintReady": "{{count}} garment renders ready. Pick one and describe the scene for video.",
     "invalidFile": "Please upload an image file (JPEG or PNG).",
     "wsError": "WebSocket disconnected. Please wait and try again.",
+    "apiError": "Studio server unavailable. Please wait and try again.",
     "needImagesFirst": "Generate garment renders first.",
     "needScene": "Please enter a scene description.",
     "unknownError": "An unknown error occurred."
@@ -133,6 +136,7 @@
     "resultN": "Option {{n}}",
     "invalidFile": "Please upload an image file (JPEG or PNG).",
     "wsError": "WebSocket disconnected. Please wait and try again.",
+    "apiError": "Studio server unavailable. Please wait and try again.",
     "unknownError": "An unknown error occurred."
   },
   "library": {
@@ -180,6 +184,7 @@
     "generatingVideo": "Generating video…",
     "videoError": "Video generation failed.",
     "wsError": "WebSocket disconnected. Please wait and try again.",
+    "apiError": "Studio server unavailable. Please wait and try again.",
     "needScene": "Please enter a scene description."
   },
   "seo": {

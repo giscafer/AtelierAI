@@ -13,7 +13,7 @@ import GarmentThreeViewPage from './pages/GarmentThreeView/index.jsx';
 import PanoramaWeaverPage from './pages/PanoramaWeaver/index.jsx';
 import LibraryPage from './pages/LibraryPage/index.jsx';
 import ProjectOverviewPage from './pages/ProjectOverviewPage/index.jsx';
-import { WebSocketProvider } from './contexts/WebSocketContext/index.jsx';
+import { AgentStreamProvider } from './contexts/AgentStreamContext/index.jsx';
 
 const queryClient = new QueryClient();
 
@@ -39,11 +39,11 @@ const router = createBrowserRouter([
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <WebSocketProvider>
+      <AgentStreamProvider>
         <Suspense fallback={null}>
           <RouterProvider router={router} />
         </Suspense>
-      </WebSocketProvider>
+      </AgentStreamProvider>
     </QueryClientProvider>
   </StrictMode>,
 );
