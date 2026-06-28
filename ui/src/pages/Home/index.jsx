@@ -2,15 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ReadyState } from 'react-use-websocket';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Loader2, Wand2 } from 'lucide-react';
+import { Loader2, WandSparkles } from 'lucide-react';
 
 import AgentLogViewer from '@/components/AgentLogViewer/index.jsx';
 import AgentArtifactGallery from '@/components/AgentArtifactGallery/index.jsx';
 import StateViewer from '@/components/StateViewer/index.jsx';
 import { useWebSocketContext } from '@/contexts/WebSocketContext/index.jsx';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Label } from '@/components/ui/label';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -105,22 +104,19 @@ export default function HomePage() {
       </header>
 
       <Card className="border-border/80 shadow-md">
-        <CardHeader>
+        <CardHeader className="pb-4">
           <CardTitle className="text-xl">{t('home.promptLabel')}</CardTitle>
-          <CardDescription>{t('home.subtitle')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
-          <div className="space-y-2">
-            <Label htmlFor="design-prompt">{t('home.promptLabel')}</Label>
-            <Textarea
-              id="design-prompt"
-              rows={5}
-              value={inputValue}
-              placeholder={t('home.promptPlaceholder')}
-              onChange={(e) => setInputValue(e.target.value)}
-              className="resize-none bg-background/60"
-            />
-          </div>
+          <Textarea
+            id="design-prompt"
+            aria-label={t('home.promptLabel')}
+            rows={5}
+            value={inputValue}
+            placeholder={t('home.promptPlaceholder')}
+            onChange={(e) => setInputValue(e.target.value)}
+            className="resize-none bg-background/60"
+          />
 
           {!isWsReady && (
             <Alert variant="info">
@@ -132,7 +128,7 @@ export default function HomePage() {
             size="lg"
             onClick={handleClick}
             disabled={loading || !isWsReady}
-            className="min-w-[200px]"
+            className="group min-w-[200px]"
           >
             {loading ? (
               <>
@@ -141,7 +137,7 @@ export default function HomePage() {
               </>
             ) : (
               <>
-                <Wand2 />
+                <WandSparkles className="h-4 w-4 shrink-0 transition-transform duration-300 group-hover:-rotate-12 group-hover:scale-110 group-active:rotate-6" />
                 {t('home.startDesign')}
               </>
             )}
@@ -169,7 +165,7 @@ export default function HomePage() {
                 <StateViewer state={agentState} />
               </TabsContent>
               <TabsContent value="gallery">
-                <AgentArtifactGallery artifacts={galleryArtifacts} />
+                <AgentArtifactGallery artifacts={galleryArtifacts} layout="studio" />
               </TabsContent>
             </Tabs>
           </CardContent>

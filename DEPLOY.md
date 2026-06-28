@@ -512,6 +512,8 @@ gcloud builds triggers create github \
 | GCS | 存储容量与出站流量 |
 | Artifact Registry | 镜像存储 |
 
+详细开发测试成本分析、单次工作流估算与降本建议见 **[docs/GCP_COST_ANALYSIS.md](docs/GCP_COST_ANALYSIS.md)**。
+
 运维注意：
 
 - 容器重启后 `InMemoryRunner` session 丢失，用户需重新提交任务

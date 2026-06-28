@@ -527,9 +527,9 @@ async def send_artifacts(
 
     # Design workshop gallery: inspirations + fashion image only (no video).
     artifact_sections = {
-        "met_rag_results.csv": "Design Inspirations",
-        "moodboard.png": "Design Inspirations",
-        "generated_image.png": "Fashion image generated with Imagen 4",
+        "met_rag_results.csv": "designInspirations",
+        "moodboard.png": "designInspirations",
+        "generated_image.png": "fashionImage",
     }
 
     desired_sorted_keys = list(artifact_sections.keys())
@@ -546,10 +546,12 @@ async def send_artifacts(
         )
         logger.info(f"📦 Sending artifact: {key} ({artifact.inline_data.mime_type})")
         encoded = base64.b64encode(artifact.inline_data.data).decode("utf-8")
+        section_key = artifact_sections.get(key)
         artifact_payload = {
             "filename": key,
             "mime_type": artifact.inline_data.mime_type,
-            "section_name": artifact_sections.get(key, key),
+            "section_key": section_key,
+            "section_name": section_key or key,
             "content": encoded,
         }
         await websocket.send_json({
