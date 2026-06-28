@@ -30,7 +30,14 @@
     "heroSubtitle": "Atelier AI helps brands, design studios, and factory teams align on style direction before briefing and sampling. Verifiable references, quantified fabric analysis, transparent workflows.",
     "heroCta": "Open Design Studio",
     "heroSecondary": "Learn more",
-    "heroImageAlt": "Editorial garment render example from Atelier AI",
+    "heroImageAlt": "Editorial garment render from Atelier AI Design Studio",
+    "demoTitle": "Product demo",
+    "demoSubtitle": "From design brief to moodboard and render in one session.",
+    "demoVideoAlt": "Design Studio workflow demonstration video",
+    "demoMoodboardAlt": "Moodboard assembled from The Met collection references",
+    "demoWeaverAlt": "Garment render from Panorama Weaver",
+    "demoThreeViewAlt": "Fabric-faithful lace garment render example",
+    "demoLibraryAlt": "Garment renders and four-panel grid in the library",
     "heroStat": "Three workflows",
     "heroStatLabel": "Inspiration · Fabric-faithful renders · Production three-views",
     "workflowsTitle": "One supply chain, three core needs",
@@ -41,7 +48,7 @@
     "workflowWeaverBody": "Structured fabric analysis first, then fidelity-preserving garment renders built for lace and textile sales teams.",
     "workflowThreeViewTitle": "Garment Three Views",
     "workflowThreeViewBody": "Turn one reference photo into ghost-mannequin front views and a combined technical sheet for factory alignment.",
-    "workflowLibraryTitle": "30-day library",
+    "workflowLibraryTitle": "Library",
     "workflowLibraryBody": "Session-grouped archives with search, favorites, and client notes for multi-round reviews.",
     "explore": "Get started",
     "trustTitle": "Why the output is trustworthy",
@@ -76,7 +83,7 @@
     "capability1Body": "Turn fabric swatches into fidelity-preserving garment renders for brand proposals and trade shows.",
     "capability2Title": "Garment Three Views",
     "capability2Body": "Generate ghost-mannequin front views and production three-view sheets from a single reference photo.",
-    "capability3Title": "30-day library",
+    "capability3Title": "Library",
     "capability3Body": "Review, annotate, and share saved renders across client feedback rounds."
   },
   "panoramaWeaver": {
@@ -130,7 +137,7 @@
   },
   "library": {
     "eyebrow": "Library",
-    "title": "30-day image library",
+    "title": "Library",
     "subtitle": "Generated images and videos from all workflows are saved here automatically. Retained for {{days}} days.",
     "refresh": "Refresh",
     "empty": "No saved images yet. Generate images in any workflow and they will appear here.",
@@ -197,7 +204,7 @@
       "keywords": "garment three view, technical flat, ghost mannequin, apparel tech pack, production drawing AI"
     },
     "library": {
-      "title": "30-Day Design Library — Saved Renders & Videos | Atelier AI",
+      "title": "Design Library — Saved Renders & Videos | Atelier AI",
       "description": "Browse, search, and annotate AI-generated fashion images and videos from every Atelier AI workflow. Sessions are grouped for multi-round client reviews.",
       "keywords": "fashion design library, AI render archive, client review, apparel workflow history"
     },
@@ -240,7 +247,7 @@
     "faq2Q": "How does Atelier AI keep fabric motifs accurate?",
     "faq2A": "Panorama Weaver first outputs a structured fabric analysis report, then generates explicit fidelity rules (motif scale, openwork density, edge shape) before rendering. The task is defined as fabric preservation, not creative reinterpretation.",
     "faq3Q": "Can teams review past proposals?",
-    "faq3A": "Yes. Key renders from every workflow are saved to the 30-day library, grouped by session. You can search, favorite, and annotate titles or client notes for multi-round reviews.",
+    "faq3A": "Yes. Key renders from every workflow are saved to the library (retained for 30 days by default), grouped by session. You can search, favorite, and annotate titles or client notes for multi-round reviews.",
     "faq4Q": "Is the generation process auditable?",
     "faq4A": "Each Design Studio run exposes agent logs, design state, and a media gallery so teams can explain why a render looks the way it does — useful for client and investor conversations.",
     "contactTitle": "Contact",

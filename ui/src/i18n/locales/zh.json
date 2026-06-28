@@ -30,7 +30,14 @@
     "heroSubtitle": "Atelier AI 帮助品牌、设计工作室与工厂团队，在立项与打样前更快完成款式方向对齐。参考有据、面料可量化、过程透明。",
     "heroCta": "进入设计工坊",
     "heroSecondary": "了解产品",
-    "heroImageAlt": "Atelier AI 生成的 editorial 级服装效果图示例",
+    "heroImageAlt": "Atelier AI 设计工坊生成的 editorial 级服装效果图",
+    "demoTitle": "产品演示",
+    "demoSubtitle": "从设计简报到灵感拼贴与成图，一次会话完成款式方向探索。",
+    "demoVideoAlt": "设计工坊工作流演示视频",
+    "demoMoodboardAlt": "设计工坊生成的 MET 馆藏灵感拼贴",
+    "demoWeaverAlt": "全景织造师生成的蕾丝成衣效果图",
+    "demoThreeViewAlt": "全景织造师面料保真成衣渲染示例",
+    "demoLibraryAlt": "作品库中的成衣效果图与四宫格排版示例",
     "heroStat": "三大工作流",
     "heroStatLabel": "灵感探索 · 面料保真成衣 · 生产级三视图",
     "workflowsTitle": "一条供应链，三种刚需",
@@ -41,7 +48,7 @@
     "workflowWeaverBody": "先解析面料花型尺度与镂空结构，再生成保真成衣效果图，专为蕾丝与面料行业设计。",
     "workflowThreeViewTitle": "服装三视图",
     "workflowThreeViewBody": "单张参考图生成 ghost mannequin 正面图与正侧背技术图，连接秀场与工厂。",
-    "workflowLibraryTitle": "30 天作品库",
+    "workflowLibraryTitle": "作品库",
     "workflowLibraryBody": "按设计会话分组保存成图，支持搜索、收藏与客户备注，支撑多轮评审。",
     "explore": "开始使用",
     "trustTitle": "为什么结果可信",
@@ -76,7 +83,7 @@
     "capability1Body": "将面料小样转化为保真成衣效果图，用于品牌提案与展会推介。",
     "capability2Title": "服装三视图",
     "capability2Body": "基于单张参考图生成镂空正面图与生产级三视图技术图。",
-    "capability3Title": "30 天作品库",
+    "capability3Title": "作品库",
     "capability3Body": "在多轮客户反馈中回顾、标注并分享已保存的成图方案。"
   },
   "panoramaWeaver": {
@@ -130,8 +137,8 @@
   },
   "library": {
     "eyebrow": "作品库",
-    "title": "近 30 天作品库",
-    "subtitle": "自动保存各工作流生成的图片与视频，保留 {{days}} 天。",
+    "title": "作品库",
+    "subtitle": "自动保存各工作流生成的图片与视频，仅保留最新30天。",
     "refresh": "刷新",
     "empty": "暂无已保存的图片。在各工作流中生成图片后，会自动出现在这里。",
     "loadError": "无法加载作品库，请确认 GCS 配置后重试。",
@@ -197,7 +204,7 @@
       "keywords": "服装三视图, 技术平铺图, ghost mannequin, 技术包, 生产制图 AI"
     },
     "library": {
-      "title": "30 天作品库 — 成图与视频归档 | Atelier AI",
+      "title": "作品库 — 成图与视频归档 | Atelier AI",
       "description": "浏览、搜索并标注各工作流自动保存的 AI 时尚成图与视频，按设计会话分组，支撑多轮客户评审。",
       "keywords": "服装设计作品库, AI 成图归档, 客户评审, 款式方案追溯"
     },
@@ -240,7 +247,7 @@
     "faq2Q": "如何保证蕾丝与面料花型准确？",
     "faq2A": "全景织造师先输出结构化面料解析报告，再生成明确的保真规则（花型尺度、镂空密度、边缘形态），最后才进入成图。任务定义为面料保真，而非创意再诠释。",
     "faq3Q": "团队可以回顾历史方案吗？",
-    "faq3A": "可以。各工作流的关键成图会自动保存至 30 天作品库，按会话分组，支持搜索、收藏以及标题与客户备注，便于多轮评审。",
+    "faq3A": "可以。各工作流的关键成图会自动保存至作品库（默认保留 30 天），按会话分组，支持搜索、收藏以及标题与客户备注，便于多轮评审。",
     "faq4Q": "生成过程是否可审计？",
     "faq4A": "设计工坊每次运行提供智能体日志、设计日志与媒体画廊，团队可以展示完整的探索路径，向客户或投资者解释成图依据。",
     "contactTitle": "联系信息",
