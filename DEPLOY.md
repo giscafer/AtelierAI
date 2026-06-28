@@ -450,6 +450,10 @@ gcloud run domain-mappings create \
 | `deploy` | 仅部署已有镜像（改 env 后可用） |
 | `skip_verify` | 跳过 `/api/` 健康检查 |
 
+**GitHub Actions 构建日志无法流式输出**
+
+若 Actions 报错 `gcloud builds submit` / `This tool can only stream logs...`（常见于 VPC-SC 或日志桶权限），构建可能已创建但 CLI 因无法读默认 logs bucket 而退出。`deploy-gcp.sh` 在 CI 环境已改为 `--async --suppress-logs` 并轮询构建状态。若仍失败，在 Cloud Console 打开日志链接查看真实构建错误；可选为部署 SA 补 `roles/logging.viewer`（`setup-github-actions-sa.sh` 已包含）。
+
 ### 13.2 Cloud Build 触发器（push 自动部署）
 
 使用 Cloud Build 在 push 时自动构建并部署。在项目根目录创建 `cloudbuild.yaml`：
@@ -528,6 +532,7 @@ gcloud builds triggers create github \
 | Session 状态异常 | 多 worker | 确保 `--workers 1` |
 | `gemini-2.0-flash was not found` |  caption 模型过旧 | 设置 `BIGQUERY_CAPTIONING_MODEL=gemini-2.5-flash` |
 | 冷启动慢 | min-instances=0 | 可设 `--min-instances 1`（增加固定成本） |
+| GitHub Actions `gcloud builds submit` exit 1 | 无法流式读 Cloud Build 默认日志桶 | CI 已用 async+轮询；Console 查看 build 详情；补 `logging.viewer` |
 
 ---
 

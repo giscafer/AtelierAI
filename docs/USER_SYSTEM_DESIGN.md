@@ -6,6 +6,7 @@ audience: 产品、工程、运营
 related:
   - ./GCP_COST_ANALYSIS.md
   - ./ATELIER_AI_PRODUCT_INTRO.md
+  - ./SSE_MIGRATION_EVALUATION.md
 ---
 
 # Atelier AI 用户体系与商业化设计
@@ -58,8 +59,10 @@ flowchart TB
     FeedbackUI[反馈入口 A3]
   end
 
-  subgraph api [FastAPI + WebSocket]
+  subgraph api [FastAPI REST + SSE]
     AuthMW[鉴权中间件 A1]
+    Workflows[POST /api/workflows/*]
+    SSE[GET /api/jobs/id/events]
   end
 
   subgraph data [数据层]
@@ -80,6 +83,8 @@ flowchart TB
   end
 
   UI --> AuthMW
+  UI --> Workflows
+  Workflows --> SSE
   AuthUI --> IdP
   AuthMW --> Users
   AuthMW --> Library
@@ -118,7 +123,7 @@ flowchart TB
 
 - 用户可注册/登录，会话持久化（JWT 或 session cookie）
 - 作品库、设计会话、元数据（标题/备注/收藏）与 `user_id` 绑定
-- WebSocket 工作流在鉴权后执行，匿名用户仅可访问落地页与静态内容
+- 工作流经 **REST 启动作业 + SSE 事件流**（`POST /api/workflows/*` → `GET /api/jobs/{id}/events`）在鉴权后执行；匿名用户仅可访问落地页与静态内容
 
 ### 4.2 身份方案（推荐）
 
@@ -158,14 +163,19 @@ design_sessions（可选，A1 建议一并引入）
   prompt_summary TEXT NULL  -- 截断后的简报摘要，供 A2 统计
 ```
 
-### 4.4 API / WebSocket 改造要点
+### 4.4 API / SSE 工作流改造要点
+
+实时通信已采用 **Job + SSE** 模式（详见 [SSE_MIGRATION_EVALUATION.md](./SSE_MIGRATION_EVALUATION.md)）：上行走 REST，下行走 SSE；无全局长连接。
 
 | 触点 | A1 行为 |
 |------|---------|
 | `GET /api/library/*` | 仅返回当前 `user_id` 下的条目 |
-| `POST/PUT library meta` | 校验 `user_id` 与条目归属 |
-| WebSocket `start_design` 等 | 连接时校验 token；`usage` 事件预留 `user_id`（A2 写入） |
+| `PATCH/DELETE /api/library/items/*` | 校验 `user_id` 与条目归属 |
+| `POST /api/workflows/start-design` 等 | 请求头校验 token；创建 job 时绑定 `user_id`；SSE 流仅允许 job 归属者订阅 |
+| `GET /api/jobs/{job_id}/events` | 校验 token 与 job 归属；`usage` 类 SSE 事件预留 `user_id`（A2 写入） |
 | GCS 路径 | 建议 `library/{user_id}/{session_id}/...` 便于隔离与审计 |
+
+**Cloud Run 部署注意：** SSE 需 **session affinity**（同一 job 的 POST 与 events 请求须路由至同一实例）；详见 DEPLOY 与 SSE 迁移文档。
 
 ### 4.5 前端（A1）
 
@@ -181,14 +191,15 @@ design_sessions（可选，A1 建议一并引入）
 - [ ] 新用户注册后，设计工坊生成的成图仅出现在自己的作品库
 - [ ] 用户 A 无法通过 API 访问用户 B 的作品库条目
 - [ ] 历史匿名数据有明确迁移或过期策略（文档化）
-- [ ] WebSocket 未带有效 token 时，`start_*` 事件返回明确错误码
+- [ ] 未带有效 token 时，`POST /api/workflows/*` 返回 401；无权订阅他人 job 时 `GET /api/jobs/{id}/events` 返回 403
 
 ### 4.7 A1 风险与缓解
 
 | 风险 | 缓解 |
 |------|------|
 | 现有 GCS 库无用户维度 | 一次性迁移脚本 + 30 天保留期公告 |
-| WebSocket 鉴权复杂 | 连接建立时 HTTP upgrade 携带 token，或首条 `auth` 消息 |
+| SSE 跨实例 job 丢失 | Cloud Run 启用 session affinity；job 状态暂存于进程内存，多 worker 时保持 `--workers 1` |
+| REST/SSE 鉴权 | `POST` 与 `GET .../events` 均携带 `Authorization: Bearer`（`@microsoft/fetch-event-source` 支持自定义 Header） |
 
 ---
 
@@ -233,7 +244,7 @@ audit_events
 | event_type | 触发时机 |
 |------------|----------|
 | `auth.login` / `auth.logout` | 登录登出 |
-| `workflow.start` | 各 `start_*` WebSocket 事件成功受理 |
+| `workflow.start` | 各 `POST /api/workflows/*` 成功受理并返回 `job_id` |
 | `workflow.complete` | 工作流终态（成功/失败） |
 | `library.view` | 打开作品库（可选，用于活跃度） |
 | `library.meta_update` | 保存标题/备注 |
@@ -280,7 +291,7 @@ usage_records
 | 用户列表 | 邮箱、显示名、注册日、最近登录、累计会话数 |
 | 用户详情 | 作品库数量、各工作流次数、累计估算成本、最近 20 条 audit |
 | 搜索/筛选 | 按邮箱、注册日期、是否活跃（7 日内有 workflow.complete） |
-| 封禁（可选） | `users.status = suspended`，WebSocket 拒绝 |
+| 封禁（可选） | `users.status = suspended`，拒绝 `POST /api/workflows/*` 与 SSE 订阅 |
 
 #### 5.5.2 使用体量仪表盘
 
@@ -438,22 +449,29 @@ plan_limits（配置表）
 ```mermaid
 sequenceDiagram
   participant U as User
-  participant WS as WebSocket API
+  participant API as REST API
+  participant SSE as SSE stream
   participant CR as Credits Service
   participant G as genai_client
   participant DB as usage_records
 
-  U->>WS: start_fabric_weaver
-  WS->>CR: estimate_charge(workflow)
-  CR-->>WS: required_credits
+  U->>API: POST /api/workflows/fabric-weaver/images
+  API->>CR: estimate_charge(workflow)
+  CR-->>API: required_credits
   alt balance sufficient
-    WS->>G: invoke agents
-    G-->>WS: result + actual usage
-    WS->>DB: insert usage_records
-    WS->>CR: commit_charge(actual)
-    WS-->>U: success + remaining_balance
+    API-->>U: 202 job_id + stream_url
+    U->>SSE: GET /api/jobs/{id}/events
+    API->>G: invoke agents
+    loop Agent events
+      G-->>SSE: emit log / artifact / ...
+      SSE-->>U: SSE event
+    end
+    G-->>API: result + actual usage
+    API->>DB: insert usage_records
+    API->>CR: commit_charge(actual)
+    SSE-->>U: event done + remaining_balance
   else insufficient
-    WS-->>U: error INSUFFICIENT_CREDITS
+    API-->>U: 402 INSUFFICIENT_CREDITS
   end
 ```
 
@@ -502,9 +520,11 @@ sequenceDiagram
 
 | 模块 | 文件/位置 | 改造阶段 |
 |------|-----------|----------|
-| 作品库 API | `src/ai_fashion_house/web/api.py`、`library.py` | A1 加 `user_id` |
-| WebSocket | `api.py` 事件处理 | A1 鉴权；A2 审计；A4 扣费 |
+| 作品库 API | `src/ai_fashion_house/web/api.py`、`utils/library.py` | A1 加 `user_id` |
+| 工作流 REST | `api.py` — `POST /api/workflows/*` | A1 鉴权；A2 审计；A4 扣费预检 |
+| Job / SSE | `web/jobs.py`、`web/sse.py`、`web/workflows.py` | A1 job 绑定 `user_id`；A2 审计；A4 扣费 |
 | GCP 调用 | `genai_client.py` | A2 统一 `usage` hook |
+| 前端流式 | `ui/src/contexts/AgentStreamContext/`、`hooks/useWorkflowJob.js` | A1 请求带 token；A4 余额不足处理 |
 | 前端路由 | `ui/src/main.jsx` | A1 登录页；A2 `/admin` |
 | 环境变量 | 新增 `DATABASE_URL`、`STRIPE_*`、`JWT_SECRET` 等 | 分阶段 |
 
@@ -525,6 +545,7 @@ sequenceDiagram
 | 版本 | 日期 | 说明 |
 |------|------|------|
 | 0.1 | 2026-06-28 | 初稿：A1–A4 分阶段设计，对齐 GCP 成本与产品文档 |
+| 0.2 | 2026-06-28 | 实时通信由 WebSocket 改为 REST + SSE Job 模式，同步鉴权/审计/扣费触点 |
 
 ---
 

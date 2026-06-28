@@ -15,6 +15,8 @@ description: >-
 - 更新 README / DEPLOY / 部署脚本
 - 执行 `./scripts/deploy-gcp.sh` 或 GitHub Actions 部署
 
+Cursor Rule [`.cursor/rules/atelier-dev-loop.mdc`](../../rules/atelier-dev-loop.mdc) 在以下路径生效：`src/**`、`ui/**`、`tests/**`、`.github/workflows/**`、`scripts/deploy-gcp.sh`、`scripts/setup-github-actions-sa.sh`、`Dockerfile`。
+
 ## 架构速查
 
 | 层 | 路径 | 约定 |

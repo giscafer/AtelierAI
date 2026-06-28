@@ -141,11 +141,64 @@ build_runtime_env_vars() {
 
 build_image() {
   log "Building image: $IMAGE"
-  gcloud builds submit "$ROOT_DIR" \
+
+  if [[ "${GITHUB_ACTIONS:-}" == "true" || "${CI:-}" == "true" ]]; then
+    build_image_ci
+  else
+    gcloud builds submit "$ROOT_DIR" \
+      --region="$REGION" \
+      --tag="$IMAGE" \
+      --project="$PROJECT_ID"
+  fi
+
+  log "Image pushed successfully"
+}
+
+build_image_ci() {
+  local build_id status
+
+  # CI/WIF often cannot stream logs from the default Cloud Build logs bucket
+  # (VPC-SC or missing logs-bucket Viewer). Submit async and poll build status.
+  build_id="$(gcloud builds submit "$ROOT_DIR" \
     --region="$REGION" \
     --tag="$IMAGE" \
-    --project="$PROJECT_ID"
-  log "Image pushed successfully"
+    --project="$PROJECT_ID" \
+    --async \
+    --suppress-logs \
+    --format='value(id)')"
+  [[ -n "$build_id" ]] || die "Cloud Build did not return a build id"
+
+  log "Cloud Build started: $build_id"
+  log "Logs: https://console.cloud.google.com/cloud-build/builds;region=${REGION}/${build_id}?project=${PROJECT_ID}"
+
+  while true; do
+    status="$(gcloud builds describe "$build_id" \
+      --region="$REGION" \
+      --project="$PROJECT_ID" \
+      --format='value(status)' 2>/dev/null || true)"
+
+    case "$status" in
+      SUCCESS)
+        log "Cloud Build succeeded"
+        return 0
+        ;;
+      FAILURE|INTERNAL_ERROR|TIMEOUT|CANCELLED|EXPIRED)
+        die "Cloud Build failed ($status). See logs: https://console.cloud.google.com/cloud-build/builds;region=${REGION}/${build_id}?project=${PROJECT_ID}"
+        ;;
+      QUEUED|WORKING|PENDING|STATUS_UNKNOWN)
+        log "Cloud Build status: ${status:-unknown} (waiting...)"
+        sleep 10
+        ;;
+      "")
+        log "Cloud Build status unavailable (waiting...)"
+        sleep 10
+        ;;
+      *)
+        log "Cloud Build status: $status (waiting...)"
+        sleep 10
+        ;;
+    esac
+  done
 }
 
 deploy_service() {

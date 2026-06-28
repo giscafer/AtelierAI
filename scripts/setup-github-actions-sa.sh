@@ -153,6 +153,7 @@ main() {
     roles/artifactregistry.writer
     roles/iam.serviceAccountUser
     roles/storage.admin
+    roles/logging.viewer
   )
 
   for role in "${ROLES[@]}"; do
