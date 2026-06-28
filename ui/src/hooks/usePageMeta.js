@@ -38,9 +38,10 @@ function upsertLink(rel, href) {
  * Updates document title, meta description, Open Graph / Twitter tags, canonical URL,
  * and optional JSON-LD for the current route.
  */
-export function usePageMeta({ title, description, path = '', keywords, jsonLd }) {
+export function usePageMeta({ title, description, path = '', keywords, jsonLd, image }) {
   useEffect(() => {
     const url = `${SITE_URL}${path}`;
+    const imageUrl = image?.startsWith('http') ? image : image ? `${SITE_URL}${image}` : null;
 
     document.title = title;
     upsertMeta('description', description);
@@ -57,10 +58,16 @@ export function usePageMeta({ title, description, path = '', keywords, jsonLd })
     upsertMeta('og:locale', document.documentElement.lang === 'zh-CN' ? 'zh_CN' : 'en_US', {
       property: true,
     });
+    if (imageUrl) {
+      upsertMeta('og:image', imageUrl, { property: true });
+    }
 
-    upsertMeta('twitter:card', 'summary_large_image');
+    upsertMeta('twitter:card', imageUrl ? 'summary_large_image' : 'summary');
     upsertMeta('twitter:title', title);
     upsertMeta('twitter:description', description);
+    if (imageUrl) {
+      upsertMeta('twitter:image', imageUrl);
+    }
 
     upsertLink('canonical', url);
 
@@ -76,5 +83,5 @@ export function usePageMeta({ title, description, path = '', keywords, jsonLd })
     } else if (scriptEl) {
       scriptEl.remove();
     }
-  }, [title, description, path, keywords, jsonLd]);
+  }, [title, description, path, keywords, jsonLd, image]);
 }

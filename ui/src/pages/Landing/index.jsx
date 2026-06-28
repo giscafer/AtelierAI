@@ -5,7 +5,7 @@ import { ArrowRight, Images, Layers, Sparkles, WandSparkles } from 'lucide-react
 
 import LanguageSwitcher from '@/components/LanguageSwitcher/index.jsx';
 import { Button } from '@/components/ui/button';
-import { SITE_NAME, SITE_URL } from '@/config/site.js';
+import { LANDING_OG_IMAGE, SITE_NAME, SITE_URL } from '@/config/site.js';
 import { usePageMeta } from '@/hooks/usePageMeta.js';
 import AppIconSVG from '@/Assets/logo.svg';
 
@@ -61,23 +61,45 @@ export default function LandingPage() {
     document.documentElement.lang = i18n.resolvedLanguage?.startsWith('zh') ? 'zh-CN' : 'en';
   }, [i18n.resolvedLanguage]);
 
-  const jsonLd = useMemo(
-    () => ({
+  const jsonLd = useMemo(() => {
+    const inLanguage = i18n.resolvedLanguage?.startsWith('zh') ? 'zh-CN' : 'en';
+
+    return {
       '@context': 'https://schema.org',
-      '@type': 'WebSite',
-      name: SITE_NAME,
-      url: SITE_URL,
-      inLanguage: i18n.resolvedLanguage?.startsWith('zh') ? 'zh-CN' : 'en',
-      description: t('seo.landing.description'),
-    }),
-    [t, i18n.resolvedLanguage],
-  );
+      '@graph': [
+        {
+          '@type': 'WebSite',
+          name: SITE_NAME,
+          url: SITE_URL,
+          inLanguage,
+          description: t('seo.landing.description'),
+        },
+        {
+          '@type': 'SoftwareApplication',
+          name: SITE_NAME,
+          applicationCategory: 'DesignApplication',
+          operatingSystem: 'Web',
+          url: SITE_URL,
+          inLanguage,
+          description: t('seo.landing.description'),
+          image: `${SITE_URL}${LANDING_OG_IMAGE}`,
+          offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+          featureList: [
+            t('landing.workflowDesignTitle'),
+            t('landing.workflowWeaverTitle'),
+            t('landing.workflowThreeViewTitle'),
+          ],
+        },
+      ],
+    };
+  }, [t, i18n.resolvedLanguage]);
 
   usePageMeta({
     title: t('seo.landing.title'),
     description: t('seo.landing.description'),
     keywords: t('seo.landing.keywords'),
     path: '',
+    image: LANDING_OG_IMAGE,
     jsonLd,
   });
 
