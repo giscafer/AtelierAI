@@ -5,15 +5,28 @@ import traceback
 import uuid
 
 from dotenv import load_dotenv, find_dotenv
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
 from google.adk.agents import BaseAgent
 from google.adk.runners import InMemoryRunner
 from google.adk.events.event import Event as ADKEvent
 from google.genai import types
 from ai_fashion_house.agents.garment_three_view_agent.workflow import run_three_view_generation
-from ai_fashion_house.agents.lace_visual_agent.workflow import run_garment_generation, run_video_generation
+from ai_fashion_house.agents.lace_visual_agent.workflow import (
+    run_garment_generation,
+    run_video_from_gcs_uri,
+    run_video_generation,
+)
 from ai_fashion_house.agents.marketing_agent.agent import root_agent
+from ai_fashion_house.utils.library import (
+    RETENTION_DAYS,
+    delete_library_item,
+    get_library_item,
+    list_library_items,
+    persist_artifacts_to_library,
+    update_library_item,
+)
 
 # Load environment variables
 load_dotenv(find_dotenv())
@@ -54,6 +67,71 @@ async def root() -> dict[str, str]:
     return {"message": "Atelier AI API is running!"}
 
 
+@api.get("/library")
+async def get_library(
+    days: int = Query(default=RETENTION_DAYS, ge=1, le=90),
+    workflow: str | None = None,
+    favorites_only: bool = False,
+    search: str | None = None,
+) -> dict:
+    """List generated images stored in the library (images only, last N days)."""
+    try:
+        items = list_library_items(
+            days=days,
+            workflow=workflow,
+            favorites_only=favorites_only,
+            search=search,
+        )
+    except ValueError as exc:
+        return {"items": [], "retention_days": days, "error": str(exc)}
+    return {"items": items, "retention_days": days}
+
+
+class LibraryItemUpdate(BaseModel):
+    caption: str | None = None
+    notes: str | None = Field(default=None, max_length=500)
+    favorite: bool | None = None
+
+
+@api.get("/library/items/{item_id:path}")
+async def get_library_item_endpoint(item_id: str) -> dict:
+    """Get a single library item."""
+    try:
+        return get_library_item(item_id)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@api.patch("/library/items/{item_id:path}")
+async def patch_library_item(item_id: str, body: LibraryItemUpdate) -> dict:
+    """Update caption, notes, or favorite flag."""
+    try:
+        return update_library_item(
+            item_id,
+            caption=body.caption,
+            notes=body.notes,
+            favorite=body.favorite,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@api.delete("/library/items/{item_id:path}")
+async def remove_library_item(item_id: str) -> dict:
+    """Delete an image from the library."""
+    try:
+        delete_library_item(item_id)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"deleted": True, "id": item_id}
+
+
 @api.websocket("/ws")
 async def websocket_receiver(websocket: WebSocket):
     """WebSocket endpoint for real-time interaction."""
@@ -84,6 +162,10 @@ async def websocket_receiver(websocket: WebSocket):
 
             if event_type == "start_garment_three_view":
                 await handle_garment_three_view(websocket, data)
+                continue
+
+            if event_type == "library_generate_video":
+                await handle_library_generate_video(websocket, data)
                 continue
 
             if event_type != "start_design":
@@ -179,6 +261,12 @@ async def handle_lace_visual_images(websocket: WebSocket, data: dict) -> None:
                 "data": {"workflow": "lace_visual", "phase": "images", **artifact},
             })
 
+        persist_artifacts_to_library(
+            result["artifacts"],
+            workflow="lace_visual",
+            session_id=result["session_id"],
+        )
+
         await websocket.send_json({
             "event": "lace_visual_images_complete",
             "data": {
@@ -236,6 +324,12 @@ async def handle_garment_three_view(websocket: WebSocket, data: dict) -> None:
                 "data": {"workflow": "garment_three_view", **artifact},
             })
 
+        persist_artifacts_to_library(
+            result["artifacts"],
+            workflow="garment_three_view",
+            session_id=result["session_id"],
+        )
+
         await websocket.send_json({
             "event": "garment_three_view_complete",
             "data": {
@@ -249,6 +343,59 @@ async def handle_garment_three_view(websocket: WebSocket, data: dict) -> None:
         await websocket.send_json({
             "event": "error",
             "data": {"workflow": "garment_three_view", "message": str(e)},
+        })
+
+
+async def handle_library_generate_video(websocket: WebSocket, data: dict) -> None:
+    """Generate a motion video from a library image (video is not saved to library)."""
+    item_id = data.get("item_id")
+    scene_description = data.get("scene_description", "")
+
+    if not item_id:
+        await websocket.send_json({
+            "event": "error",
+            "data": {"workflow": "library_video", "message": "Missing item_id."},
+        })
+        return
+
+    await websocket.send_json({
+        "event": "log",
+        "data": {"workflow": "library_video", "message": "正在从作品库图片生成动态视频…"},
+    })
+
+    try:
+        item = get_library_item(item_id)
+        result = await run_video_from_gcs_uri(item["gcs_uri"], scene_description)
+
+        for artifact in result["artifacts"]:
+            await websocket.send_json({
+                "event": "artifact",
+                "data": {
+                    "workflow": "library_video",
+                    "library_item_id": item_id,
+                    **artifact,
+                },
+            })
+
+        await websocket.send_json({
+            "event": "library_video_complete",
+            "data": {
+                "workflow": "library_video",
+                "library_item_id": item_id,
+                "scene_description": result["scene_description"],
+            },
+        })
+    except FileNotFoundError:
+        await websocket.send_json({
+            "event": "error",
+            "data": {"workflow": "library_video", "message": "作品库图片不存在或已被删除。"},
+        })
+    except Exception as e:
+        logger.error(f"❌ Library video generation error: {e}")
+        logger.debug(traceback.format_exc())
+        await websocket.send_json({
+            "event": "error",
+            "data": {"workflow": "library_video", "message": str(e)},
         })
 
 
@@ -379,15 +526,21 @@ async def send_artifacts(
         )
         logger.info(f"📦 Sending artifact: {key} ({artifact.inline_data.mime_type})")
         encoded = base64.b64encode(artifact.inline_data.data).decode("utf-8")
+        artifact_payload = {
+            "filename": key,
+            "mime_type": artifact.inline_data.mime_type,
+            "section_name": artifact_sections.get(key, key),
+            "content": encoded,
+        }
         await websocket.send_json({
             "event": "artifact",
-            "data": {
-                "filename": key,
-                "mime_type": artifact.inline_data.mime_type,
-                "section_name": artifact_sections.get(key, key),  # fallback to filename if not mapped
-                "content": encoded
-            }
+            "data": artifact_payload,
         })
+        persist_artifacts_to_library(
+            [artifact_payload],
+            workflow="marketing",
+            session_id=session_id,
+        )
 
 
 

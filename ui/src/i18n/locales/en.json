@@ -19,6 +19,7 @@
     "home": "Design Studio",
     "laceVisual": "Lace Visual Director",
     "garmentThreeView": "Garment Three Views",
+    "library": "Library",
     "about": "About Project"
   },
   "home": {
@@ -82,6 +83,41 @@
     "invalidFile": "Please upload an image file (JPEG or PNG).",
     "wsError": "WebSocket disconnected. Please wait and try again.",
     "unknownError": "An unknown error occurred."
+  },
+  "library": {
+    "eyebrow": "Library",
+    "title": "30-day image library",
+    "subtitle": "Generated images from all workflows are saved here automatically (videos excluded). Retained for {{days}} days.",
+    "refresh": "Refresh",
+    "empty": "No saved images yet. Generate images in any workflow and they will appear here.",
+    "loadError": "Could not load the library. Check GCS configuration and try again.",
+    "filterAll": "All",
+    "workflow": {
+      "lace_visual": "Lace Visual Director",
+      "garment_three_view": "Garment Three Views",
+      "marketing": "Design Studio",
+      "laceVisual": "Lace Visual Director",
+      "threeView": "Garment Three Views"
+    },
+    "searchPlaceholder": "Search title, notes…",
+    "search": "Search",
+    "favoritesOnly": "Favorites",
+    "captionLabel": "Title",
+    "notesLabel": "Notes",
+    "notesPlaceholder": "Style notes, client name, review comments…",
+    "saveMeta": "Save",
+    "delete": "Delete",
+    "deleteConfirmTitle": "Delete this image?",
+    "deleteConfirmBody": "This cannot be undone. The image will be permanently removed from the library.",
+    "videoSection": "Generate motion video",
+    "videoHint": "Create a video from this library image (videos are not saved to the library).",
+    "sceneLabel": "Scene description",
+    "scenePlaceholder": "e.g. Model walking a Paris street, breeze in a minimal studio",
+    "generateVideo": "Generate video",
+    "generatingVideo": "Generating video…",
+    "videoError": "Video generation failed.",
+    "wsError": "WebSocket disconnected. Please wait and try again.",
+    "needScene": "Please enter a scene description."
   },
   "about": {
     "eyebrow": "Project",
