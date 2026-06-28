@@ -23,7 +23,80 @@
     "panoramaWeaver": "全景织造师",
     "garmentThreeView": "服装三视图",
     "library": "作品库",
-    "about": "项目介绍"
+    "about": "项目介绍",
+    "feedback": "反馈建议",
+    "admin": "管理后台",
+    "account": "个人中心"
+  },
+  "account": {
+    "title": "个人中心",
+    "subtitle": "账户信息与常用入口",
+    "guest": "访客",
+    "roleUser": "普通用户",
+    "roleAdmin": "管理员",
+    "suspended": "已封禁",
+    "userId": "用户 ID",
+    "feedbackCount": "已提交反馈",
+    "refreshProfile": "刷新资料",
+    "quickLinks": "快捷入口",
+    "signOutHint": "退出当前设备上的登录",
+    "loading": "正在加载资料…"
+  },
+  "auth": {
+    "title": "登录 Atelier AI",
+    "subtitle": "登录后使用工作流并查看专属作品库",
+    "google": "使用 Google 登录",
+    "or": "或",
+    "email": "邮箱",
+    "magicLink": "发送 Magic Link",
+    "emailSent": "请查收邮件 — 登录链接已发送至 {{email}}",
+    "signIn": "登录",
+    "signOut": "退出登录",
+    "backHome": "返回首页",
+    "devMode": "鉴权已关闭 — 使用本地开发账号",
+    "error": "登录失败"
+  },
+  "feedback": {
+    "title": "反馈与建议",
+    "subtitle": "报告问题、提出功能需求或咨询计费",
+    "category": "分类",
+    "formTitle": "标题",
+    "formBody": "详细描述",
+    "submit": "提交反馈",
+    "success": "感谢反馈，我们已收到。",
+    "history": "我的提交",
+    "categories": {
+      "bug": "问题/Bug",
+      "feature": "功能建议",
+      "billing": "计费相关",
+      "other": "其他"
+    }
+  },
+  "admin": {
+    "title": "管理后台",
+    "subtitle": "用户、用量与反馈（运营只读视图）",
+    "email": "邮箱",
+    "role": "角色",
+    "created": "注册时间",
+    "tabs": {
+      "dashboard": "仪表盘",
+      "users": "用户",
+      "audit": "行为日志",
+      "feedback": "反馈"
+    },
+    "metrics": {
+      "total_users": "注册用户",
+      "dau": "日活",
+      "wau": "周活",
+      "today_workflow_completes": "今日工作流完成",
+      "total_estimated_cost_usd": "估算 GCP 成本 (USD)",
+      "video_count": "视频生成数"
+    },
+    "feedbackStatus": {
+      "triaged": "已分类",
+      "done": "已完成",
+      "closed": "关闭"
+    }
   },
   "landing": {
     "navLabel": "主导航",
@@ -218,6 +291,16 @@
       "title": "关于 Atelier AI — 智能服装协同创意平台",
       "description": "了解 Atelier AI 如何帮助服装品牌、设计工作室与工厂团队，以可验证的参考来源、面料保真成图与透明的多智能体流程，更快完成款式方向对齐。",
       "keywords": "Atelier AI, 时尚工坊, 服装 AI 平台, 供应链打样, 多智能体设计, 面料保真"
+    },
+    "account": {
+      "title": "个人中心 — 账户与设置 | Atelier AI",
+      "description": "查看 Atelier AI 账户资料，管理个人信息，快速进入作品库与反馈。",
+      "keywords": "Atelier AI 个人中心, 用户资料, 时尚设计工作台"
+    },
+    "feedback": {
+      "title": "反馈建议 — 产品与支持 | Atelier AI",
+      "description": "向 Atelier AI 团队提交产品建议、功能需求或问题反馈。",
+      "keywords": "Atelier AI 反馈, 功能建议, 产品支持"
     }
   },
   "about": {

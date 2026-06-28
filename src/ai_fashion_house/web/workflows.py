@@ -33,6 +33,7 @@ from ai_fashion_house.utils.library import (
 from ai_fashion_house.web.emitter import EventEmitter, QueueEmitter
 from ai_fashion_house.web.jobs import Job
 from ai_fashion_house.web.settings import APP_NAME
+from ai_fashion_house.services.audit_usage import record_workflow_complete
 
 logger = logging.getLogger("AI-Fashion-API")
 
@@ -83,6 +84,8 @@ async def emit_session_artifacts(
     user_id: str,
     session_id: str,
     emitter: EventEmitter,
+    *,
+    library_user_id: str | None = None,
 ) -> None:
     artifact_keys = await runner.artifact_service.list_artifact_keys(
         app_name=APP_NAME,
@@ -125,6 +128,7 @@ async def emit_session_artifacts(
         persist_artifacts_to_library(
             [artifact_payload],
             workflow="marketing",
+            user_id=library_user_id,
             session_id=session_id,
         )
 
@@ -159,18 +163,19 @@ def _normalize_images_payload(data: dict) -> list[dict] | None:
 
 async def run_start_design(job: Job, data: dict) -> None:
     emitter = QueueEmitter(job.queue)
-    prompt = data.get("prompt")
-    if not prompt:
-        await emitter.emit("error", "No prompt provided to start the session.")
-        await emitter.done(job.id, "start_design", status="failed")
-        await emitter.close()
-        return
-
-    user_id = data.get("user_id", str(uuid.uuid4()))
     session_id = data.get("session_id", str(uuid.uuid4()))
-    logger.info("Starting design session %s for user %s", session_id, user_id)
+    final_status = "failed"
 
     try:
+        prompt = data.get("prompt")
+        if not prompt:
+            await emitter.emit("error", "No prompt provided to start the session.")
+            await emitter.done(job.id, "start_design", status="failed")
+            return
+
+        user_id = data.get("user_id") or job.user_id or str(uuid.uuid4())
+        logger.info("Starting design session %s for user %s", session_id, user_id)
+        final_status = "success"
         runner = await create_adk_session(root_agent, user_id, session_id)
         user_content = types.Content(role="user", parts=[types.Part(text=prompt)])
 
@@ -181,7 +186,9 @@ async def run_start_design(job: Job, data: dict) -> None:
         ):
             await emit_adk_event(event, emitter)
             if event.is_final_response():
-                await emit_session_artifacts(runner, user_id, session_id, emitter)
+                await emit_session_artifacts(
+                    runner, user_id, session_id, emitter, library_user_id=job.user_id
+                )
                 await emit_session_state(runner, user_id, session_id, emitter)
                 break
 
@@ -191,9 +198,17 @@ async def run_start_design(job: Job, data: dict) -> None:
         logger.debug(traceback.format_exc())
         await emitter.emit("error", f"An error occurred during session: {exc}")
         await emitter.done(job.id, "start_design", status="failed")
+        final_status = "failed"
     finally:
         await emitter.close()
-
+        if job.user_id:
+            record_workflow_complete(
+                job.user_id,
+                workflow="start_design",
+                job_id=job.id,
+                status=final_status,
+                session_id=session_id if final_status == "success" else None,
+            )
 
 async def run_fabric_weaver_images(job: Job, data: dict) -> None:
     emitter = QueueEmitter(job.queue)
@@ -252,6 +267,7 @@ async def run_fabric_weaver_images(job: Job, data: dict) -> None:
         persist_artifacts_to_library(
             result["artifacts"],
             workflow=FABRIC_WEAVER_WORKFLOW,
+            user_id=job.user_id,
             session_id=result["session_id"],
         )
 
@@ -269,6 +285,15 @@ async def run_fabric_weaver_images(job: Job, data: dict) -> None:
             phase="images",
             session_id=result["session_id"],
         )
+        if job.user_id:
+            record_workflow_complete(
+                job.user_id,
+                workflow=FABRIC_WEAVER_WORKFLOW,
+                job_id=job.id,
+                status="success",
+                session_id=result["session_id"],
+                phase="images",
+            )
     except Exception as exc:
         logger.error("Fabric weaver image generation error: %s", exc)
         logger.debug(traceback.format_exc())
@@ -281,6 +306,14 @@ async def run_fabric_weaver_images(job: Job, data: dict) -> None:
             },
         )
         await emitter.done(job.id, FABRIC_WEAVER_WORKFLOW, phase="images", status="failed")
+        if job.user_id:
+            record_workflow_complete(
+                job.user_id,
+                workflow=FABRIC_WEAVER_WORKFLOW,
+                job_id=job.id,
+                status="failed",
+                phase="images",
+            )
     finally:
         await emitter.close()
 
@@ -316,7 +349,9 @@ async def run_fabric_weaver_video(job: Job, data: dict) -> None:
     try:
         result = await run_video_generation(session_id, int(selected_image), scene_description)
         source_filename = f"garment_image_{int(selected_image)}.png"
-        source_item = find_library_image_by_session_and_filename(session_id, source_filename)
+        source_item = find_library_image_by_session_and_filename(
+            session_id, source_filename, user_id=job.user_id
+        )
         source_image_id = source_item["id"] if source_item else ""
         saved_video = None
 
@@ -328,6 +363,7 @@ async def run_fabric_weaver_video(job: Job, data: dict) -> None:
             saved_video = persist_video_artifact_to_library(
                 artifact,
                 workflow=FABRIC_WEAVER_WORKFLOW,
+                user_id=job.user_id,
                 source_image_id=source_image_id,
                 session_id=result["session_id"],
                 scene_description=result.get("scene_description", scene_description),
@@ -343,6 +379,16 @@ async def run_fabric_weaver_video(job: Job, data: dict) -> None:
         }
         await emitter.emit(FABRIC_WEAVER_VIDEO_COMPLETE, complete_data)
         await emitter.done(job.id, FABRIC_WEAVER_WORKFLOW, phase="video", **complete_data)
+        if job.user_id:
+            record_workflow_complete(
+                job.user_id,
+                workflow=FABRIC_WEAVER_WORKFLOW,
+                job_id=job.id,
+                status="success",
+                session_id=result["session_id"],
+                phase="video",
+                is_video=True,
+            )
     except Exception as exc:
         logger.error("Fabric weaver video generation error: %s", exc)
         logger.debug(traceback.format_exc())
@@ -355,6 +401,14 @@ async def run_fabric_weaver_video(job: Job, data: dict) -> None:
             },
         )
         await emitter.done(job.id, FABRIC_WEAVER_WORKFLOW, phase="video", status="failed")
+        if job.user_id:
+            record_workflow_complete(
+                job.user_id,
+                workflow=FABRIC_WEAVER_WORKFLOW,
+                job_id=job.id,
+                status="failed",
+                phase="video",
+            )
     finally:
         await emitter.close()
 
@@ -396,6 +450,7 @@ async def run_garment_three_view(job: Job, data: dict) -> None:
         persist_artifacts_to_library(
             result["artifacts"],
             workflow="garment_three_view",
+            user_id=job.user_id,
             session_id=result["session_id"],
         )
 
@@ -405,6 +460,14 @@ async def run_garment_three_view(job: Job, data: dict) -> None:
         }
         await emitter.emit("garment_three_view_complete", complete_data)
         await emitter.done(job.id, "garment_three_view", **complete_data)
+        if job.user_id:
+            record_workflow_complete(
+                job.user_id,
+                workflow="garment_three_view",
+                job_id=job.id,
+                status="success",
+                session_id=result["session_id"],
+            )
     except Exception as exc:
         logger.error("Garment three-view generation error: %s", exc)
         logger.debug(traceback.format_exc())
@@ -413,6 +476,13 @@ async def run_garment_three_view(job: Job, data: dict) -> None:
             {"workflow": "garment_three_view", "message": str(exc)},
         )
         await emitter.done(job.id, "garment_three_view", status="failed")
+        if job.user_id:
+            record_workflow_complete(
+                job.user_id,
+                workflow="garment_three_view",
+                job_id=job.id,
+                status="failed",
+            )
     finally:
         await emitter.close()
 
@@ -437,7 +507,7 @@ async def run_library_video(job: Job, data: dict) -> None:
     )
 
     try:
-        item = get_library_item(item_id)
+        item = get_library_item(item_id, user_id=job.user_id)
         result = await run_video_from_gcs_uri(item["gcs_uri"], scene_description)
         saved_video = None
 
@@ -451,6 +521,7 @@ async def run_library_video(job: Job, data: dict) -> None:
             saved_video = persist_video_artifact_to_library(
                 artifact,
                 workflow=item.get("workflow", "library_video"),
+                user_id=job.user_id,
                 source_image_id=item_id,
                 session_id=item.get("session_id", ""),
                 scene_description=result["scene_description"],
@@ -464,12 +535,25 @@ async def run_library_video(job: Job, data: dict) -> None:
         }
         await emitter.emit("library_video_complete", complete_data)
         await emitter.done(job.id, "library_video", **complete_data)
+        if job.user_id:
+            record_workflow_complete(
+                job.user_id,
+                workflow="library_video",
+                job_id=job.id,
+                status="success",
+                session_id=item.get("session_id"),
+                is_video=True,
+            )
     except FileNotFoundError:
         await emitter.emit(
             "error",
             {"workflow": "library_video", "message": "作品库图片不存在或已被删除。"},
         )
         await emitter.done(job.id, "library_video", status="failed")
+        if job.user_id:
+            record_workflow_complete(
+                job.user_id, workflow="library_video", job_id=job.id, status="failed"
+            )
     except Exception as exc:
         logger.error("Library video generation error: %s", exc)
         logger.debug(traceback.format_exc())
@@ -478,5 +562,9 @@ async def run_library_video(job: Job, data: dict) -> None:
             {"workflow": "library_video", "message": str(exc)},
         )
         await emitter.done(job.id, "library_video", status="failed")
+        if job.user_id:
+            record_workflow_complete(
+                job.user_id, workflow="library_video", job_id=job.id, status="failed"
+            )
     finally:
         await emitter.close()

@@ -32,6 +32,7 @@ import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
+import { apiJson } from '@/lib/apiClient.js';
 import {
   isFabricWeaverWorkflow,
   normalizeFabricWeaverWorkflow,
@@ -43,27 +44,21 @@ async function fetchLibrary(params) {
   const qs = new URLSearchParams();
   if (params.favoritesOnly) qs.set('favorites_only', 'true');
   if (params.search) qs.set('search', params.search);
-  const res = await fetch(`/api/library?${qs.toString()}`);
-  if (!res.ok) throw new Error('Failed to load library');
-  return res.json();
+  return apiJson(`/api/library?${qs.toString()}`);
 }
 
 async function patchLibraryItem(itemId, body) {
-  const res = await fetch(`/api/library/items/${encodeURIComponent(itemId)}`, {
+  return apiJson(`/api/library/items/${encodeURIComponent(itemId)}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error('Failed to update item');
-  return res.json();
 }
 
 async function deleteLibraryItem(itemId) {
-  const res = await fetch(`/api/library/items/${encodeURIComponent(itemId)}`, {
+  return apiJson(`/api/library/items/${encodeURIComponent(itemId)}`, {
     method: 'DELETE',
   });
-  if (!res.ok) throw new Error('Failed to delete item');
-  return res.json();
 }
 
 function formatDate(iso, locale) {

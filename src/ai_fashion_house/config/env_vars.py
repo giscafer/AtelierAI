@@ -1,0 +1,173 @@
+"""Python 后端环境变量说明（与根目录 .env / .env.example 同步）。
+
+供文档、IDE 跳转与 onboarding 参考；运行时仍通过 os.getenv 读取，本模块不强制校验。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class EnvVarSpec:
+    name: str
+    description: str
+    required: bool = False
+    default: str | None = None
+    module: str = ""
+
+
+ENV_VAR_SPECS: tuple[EnvVarSpec, ...] = (
+    # GCP / Vertex
+    EnvVarSpec(
+        "GOOGLE_GENAI_USE_VERTEXAI",
+        "是否使用 Vertex AI：1=Vertex，0=AI Studio + GOOGLE_API_KEY",
+        default="1",
+        module="utils/genai_client.py",
+    ),
+    EnvVarSpec(
+        "GOOGLE_API_KEY",
+        "Google AI Studio API Key；Vertex 生产环境通常可不配",
+        module="utils/genai_client.py",
+    ),
+    EnvVarSpec(
+        "GOOGLE_CLOUD_PROJECT",
+        "GCP 项目 ID",
+        required=True,
+        module="utils/genai_client.py",
+    ),
+    EnvVarSpec(
+        "GOOGLE_CLOUD_LOCATION",
+        "Vertex 默认区域",
+        default="us-central1",
+        module="utils/genai_client.py",
+    ),
+    EnvVarSpec(
+        "GOOGLE_CLOUD_IMAGE_LOCATION",
+        "图片生成区域；未设则使用 GOOGLE_CLOUD_LOCATION",
+        module="utils/genai_client.py",
+    ),
+    EnvVarSpec(
+        "GOOGLE_APPLICATION_CREDENTIALS",
+        "本地服务账号 JSON 路径；Cloud Run 使用 ADC",
+        module="web/auth.py",
+    ),
+    # BigQuery RAG
+    EnvVarSpec("BIGQUERY_DATASET_ID", "MET RAG BigQuery 数据集", module="create_rag.py"),
+    EnvVarSpec("BIGQUERY_CONNECTION_ID", "BigQuery 连接 ID", module="create_rag.py"),
+    EnvVarSpec("BIGQUERY_REGION", "BigQuery 区域", default="US", module="create_rag.py"),
+    EnvVarSpec(
+        "BIGQUERY_EMBEDDINGS_MODEL_ID",
+        "BigQuery 远程 embedding 模型资源 ID",
+        module="create_rag.py",
+    ),
+    EnvVarSpec(
+        "BIGQUERY_EMBEDDINGS_MODEL",
+        "Embedding 模型名，如 text-embedding-005",
+        module="create_rag.py",
+    ),
+    EnvVarSpec(
+        "BIGQUERY_CAPTIONING_MODEL_ID",
+        "BigQuery 远程 caption 模型资源 ID",
+        module="create_rag.py",
+    ),
+    EnvVarSpec(
+        "BIGQUERY_CAPTIONING_MODEL",
+        "Caption 模型名，如 gemini-2.5-flash",
+        module="create_rag.py",
+    ),
+    EnvVarSpec("BIGQUERY_TABLE_ID", "向量表 ID", module="create_rag.py"),
+    EnvVarSpec("BIGQUERY_VECTOR_INDEX_ID", "向量索引 ID", module="create_rag.py"),
+    # Models
+    EnvVarSpec(
+        "IMAGEN_MODEL_ID",
+        "图片生成模型 ID",
+        default="gemini-2.5-flash-image",
+        module="utils/genai_client.py",
+    ),
+    EnvVarSpec(
+        "VEO2_MODEL_ID",
+        "视频生成模型 ID",
+        default="veo-3.0-generate-preview",
+        module="utils/genai_client.py",
+    ),
+    EnvVarSpec(
+        "IMAGE_GEN_MAX_RETRIES",
+        "图片生成失败重试次数",
+        default="3",
+        module="utils/genai_client.py",
+    ),
+    EnvVarSpec(
+        "IMAGE_GEN_RETRY_DELAY_SEC",
+        "图片生成重试间隔（秒）",
+        default="5",
+        module="utils/genai_client.py",
+    ),
+    # Library
+    EnvVarSpec(
+        "MEDIA_FILES_BUCKET_GCS_URI",
+        "GCS 媒体桶 URI，如 gs://bucket-name",
+        required=True,
+        module="utils/library.py",
+    ),
+    EnvVarSpec(
+        "LIBRARY_RETENTION_DAYS",
+        "作品库列表默认保留天数",
+        default="30",
+        module="utils/library.py",
+    ),
+    EnvVarSpec(
+        "LIBRARY_SIGNED_URL_MINUTES",
+        "GCS 签名 URL 有效期（分钟）",
+        default="60",
+        module="utils/library.py",
+    ),
+    EnvVarSpec(
+        "OUTPUT_FOLDER",
+        "Agent 本地输出目录（无 GCS 时回退）",
+        default="outputs",
+        module="agents/*",
+    ),
+    # User system
+    EnvVarSpec(
+        "FIREBASE_PROJECT_ID",
+        "Firebase / Firestore 项目 ID；未设则回退 GOOGLE_CLOUD_PROJECT",
+        module="web/auth.py",
+    ),
+    EnvVarSpec(
+        "FIRESTORE_DATABASE_ID",
+        "Firestore 数据库 ID",
+        default="(default)",
+        module="db/store.py",
+    ),
+    EnvVarSpec(
+        "AUTH_DISABLED",
+        "1/true=跳过 Firebase，使用内存 Store（仅本地/测试）",
+        module="web/auth.py",
+    ),
+    EnvVarSpec(
+        "DEV_USER_ROLE",
+        "AUTH_DISABLED 时 dev 用户角色：user | admin",
+        default="admin",
+        module="web/auth.py",
+    ),
+    # ADK
+    EnvVarSpec(
+        "APP_NAME",
+        "ADK InMemoryRunner 应用名",
+        module="web/settings.py",
+    ),
+)
+
+
+def format_env_docs() -> str:
+    """Plain-text env reference for CLI or docs."""
+    lines = ["Atelier AI — Python 环境变量", ""]
+    for spec in ENV_VAR_SPECS:
+        req = "必填" if spec.required else "可选"
+        default = f"，默认 {spec.default}" if spec.default else ""
+        mod = f" ({spec.module})" if spec.module else ""
+        lines.append(f"{spec.name} [{req}{default}]{mod}")
+        lines.append(f"  {spec.description}")
+        lines.append("")
+    return "\n".join(lines)

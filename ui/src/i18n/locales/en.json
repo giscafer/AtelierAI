@@ -23,7 +23,80 @@
     "panoramaWeaver": "Panorama Weaver",
     "garmentThreeView": "Garment Three Views",
     "library": "Library",
-    "about": "About Project"
+    "about": "About Project",
+    "feedback": "Feedback",
+    "admin": "Admin",
+    "account": "Account"
+  },
+  "account": {
+    "title": "Account",
+    "subtitle": "Profile and workspace shortcuts",
+    "guest": "Guest",
+    "roleUser": "Member",
+    "roleAdmin": "Administrator",
+    "suspended": "Suspended",
+    "userId": "User ID",
+    "feedbackCount": "Feedback submitted",
+    "refreshProfile": "Refresh profile",
+    "quickLinks": "Quick links",
+    "signOutHint": "Sign out on this device",
+    "loading": "Loading profile…"
+  },
+  "auth": {
+    "title": "Sign in to Atelier AI",
+    "subtitle": "Access your library and design workflows",
+    "google": "Continue with Google",
+    "or": "or",
+    "email": "Email",
+    "magicLink": "Send magic link",
+    "emailSent": "Check your inbox — we sent a link to {{email}}",
+    "signIn": "Sign in",
+    "signOut": "Sign out",
+    "backHome": "Back to home",
+    "devMode": "Auth disabled — using local dev account",
+    "error": "Sign in failed"
+  },
+  "feedback": {
+    "title": "Feedback & suggestions",
+    "subtitle": "Tell us about bugs, features, or billing questions",
+    "category": "Category",
+    "formTitle": "Title",
+    "formBody": "Details",
+    "submit": "Submit feedback",
+    "success": "Thank you — we received your feedback.",
+    "history": "Your submissions",
+    "categories": {
+      "bug": "Bug",
+      "feature": "Feature request",
+      "billing": "Billing",
+      "other": "Other"
+    }
+  },
+  "admin": {
+    "title": "Admin dashboard",
+    "subtitle": "Usage, users, and feedback (read-only ops view)",
+    "email": "Email",
+    "role": "Role",
+    "created": "Registered",
+    "tabs": {
+      "dashboard": "Dashboard",
+      "users": "Users",
+      "audit": "Audit log",
+      "feedback": "Feedback"
+    },
+    "metrics": {
+      "total_users": "Total users",
+      "dau": "DAU",
+      "wau": "WAU",
+      "today_workflow_completes": "Workflows today",
+      "total_estimated_cost_usd": "Est. GCP cost (USD)",
+      "video_count": "Videos generated"
+    },
+    "feedbackStatus": {
+      "triaged": "Triage",
+      "done": "Done",
+      "closed": "Close"
+    }
   },
   "landing": {
     "navLabel": "Main navigation",
@@ -218,6 +291,16 @@
       "title": "About Atelier AI — Intelligent Fashion Creative Platform",
       "description": "Learn how Atelier AI helps fashion brands, design studios, and factories align style direction faster with verifiable references, fabric-faithful renders, and transparent multi-agent workflows.",
       "keywords": "Atelier AI, fashion AI platform, apparel supply chain, multi-agent design, fabric fidelity"
+    },
+    "account": {
+      "title": "Account — Profile & Settings | Atelier AI",
+      "description": "Manage your Atelier AI profile, view account details, and access library and feedback shortcuts.",
+      "keywords": "Atelier AI account, user profile, fashion design workspace"
+    },
+    "feedback": {
+      "title": "Feedback — Suggestions & Support | Atelier AI",
+      "description": "Submit product feedback, feature requests, or report issues to the Atelier AI team.",
+      "keywords": "Atelier AI feedback, feature request, product support"
     }
   },
   "about": {
