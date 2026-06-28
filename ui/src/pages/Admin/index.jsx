@@ -1,9 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Activity,
+  Check,
   ClipboardList,
+  Copy,
   Loader2,
   MessageSquare,
   Users,
@@ -20,6 +22,14 @@ import {
   CardTitle,
 } from '@/components/ui/card.jsx';
 import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog.jsx';
+import { Input } from '@/components/ui/input.jsx';
+import {
   Table,
   TableBody,
   TableCell,
@@ -33,6 +43,21 @@ import { cn } from '@/lib/utils';
 import { apiJson } from '@/lib/apiClient.js';
 
 const USER_ROLES = ['user', 'admin', 'super_admin'];
+
+const AUDIT_EVENT_TYPES = [
+  'auth.login',
+  'auth.logout',
+  'workflow.start',
+  'workflow.complete',
+  'library.meta_update',
+  'library.delete',
+  'admin.user_update',
+  'video.request',
+];
+
+const AUDIT_PAGE_SIZES = [10, 20, 50, 100];
+
+const USER_STATUSES = ['active', 'suspended'];
 
 const TAB_ICONS = {
   dashboard: Activity,
@@ -113,6 +138,16 @@ export default function AdminPage() {
   const { profile, isSuperAdmin } = useAuth();
   const locale = i18n.resolvedLanguage?.startsWith('zh') ? 'zh-CN' : 'en-US';
   const [tab, setTab] = useState('dashboard');
+  const [userEmail, setUserEmail] = useState('');
+  const [userEmailInput, setUserEmailInput] = useState('');
+  const [userStatus, setUserStatus] = useState('');
+  const [userPage, setUserPage] = useState(1);
+  const [userPageSize, setUserPageSize] = useState(10);
+  const [auditEventType, setAuditEventType] = useState('');
+  const [auditEmail, setAuditEmail] = useState('');
+  const [auditEmailInput, setAuditEmailInput] = useState('');
+  const [auditPage, setAuditPage] = useState(1);
+  const [auditPageSize, setAuditPageSize] = useState(10);
 
   const dashboard = useQuery({
     queryKey: ['admin', 'dashboard'],
@@ -121,16 +156,46 @@ export default function AdminPage() {
   });
 
   const users = useQuery({
-    queryKey: ['admin', 'users'],
-    queryFn: () => apiJson('/api/admin/users'),
+    queryKey: ['admin', 'users', userEmail, userStatus, userPage, userPageSize],
+    queryFn: () => {
+      const params = new URLSearchParams({
+        page: String(userPage),
+        limit: String(userPageSize),
+      });
+      if (userEmail.trim()) params.set('email', userEmail.trim());
+      if (userStatus) params.set('status', userStatus);
+      return apiJson(`/api/admin/users?${params.toString()}`);
+    },
     enabled: tab === 'users',
+    placeholderData: keepPreviousData,
   });
 
+  const userRows = users.data?.users ?? [];
+  const userTotal = users.data?.total ?? 0;
+  const userPages = users.data?.pages ?? 0;
+  const userCurrentPage = users.data?.page ?? userPage;
+  const userLimit = users.data?.limit ?? userPageSize;
+
   const audit = useQuery({
-    queryKey: ['admin', 'audit'],
-    queryFn: () => apiJson('/api/admin/audit-events?limit=50'),
+    queryKey: ['admin', 'audit', auditEventType, auditEmail, auditPage, auditPageSize],
+    queryFn: () => {
+      const params = new URLSearchParams({
+        page: String(auditPage),
+        limit: String(auditPageSize),
+      });
+      if (auditEventType) params.set('event_type', auditEventType);
+      if (auditEmail.trim()) params.set('email', auditEmail.trim());
+      return apiJson(`/api/admin/audit-events?${params.toString()}`);
+    },
     enabled: tab === 'audit',
+    placeholderData: keepPreviousData,
   });
+
+  const auditRows = audit.data?.events ?? [];
+  const auditTotal = audit.data?.total ?? 0;
+  const auditPages = audit.data?.pages ?? 0;
+  const auditCurrentPage = audit.data?.page ?? auditPage;
+  const auditLimit = audit.data?.limit ?? auditPageSize;
 
   const feedback = useQuery({
     queryKey: ['admin', 'feedback'],
@@ -189,101 +254,397 @@ export default function AdminPage() {
         </TabsContent>
 
         <TabsContent value="users" className="mt-0">
-          {users.isLoading && <PanelLoading />}
-          {users.isError && (
-            <PanelEmpty message={users.error?.message || t('admin.loadError')} />
-          )}
-          {users.data && users.data.users.length === 0 && (
-            <PanelEmpty message={t('admin.empty.users')} />
-          )}
-          {users.data && users.data.users.length > 0 && (
-            <Card className="overflow-hidden bg-card shadow-sm">
-              <CardHeader className="border-b border-border bg-muted/30">
+          <Card className="overflow-hidden bg-card shadow-sm">
+            <CardHeader className="border-b border-border bg-muted/30">
+              <div className="flex flex-wrap items-center gap-2">
                 <CardTitle className="font-serif text-lg">{t('admin.tabs.users')}</CardTitle>
-                <CardDescription>
-                  {t('admin.count', { count: users.data.users.length })}
-                  {!isSuperAdmin && (
-                    <span className="mt-1 block text-xs">{t('admin.roleChangeForbidden')}</span>
-                  )}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="p-0">
-                <Table>
-                  <TableHeader>
-                    <TableRow className="bg-muted/40 hover:bg-muted/40">
-                      <TableHead className="px-4">{t('admin.email')}</TableHead>
-                      <TableHead className="px-4">{t('admin.displayName')}</TableHead>
-                      <TableHead className="px-4">{t('admin.role')}</TableHead>
-                      <TableHead className="px-4">{t('admin.status')}</TableHead>
-                      <TableHead className="px-4">{t('admin.created')}</TableHead>
-                      <TableHead className="px-4 text-right">{t('admin.actions')}</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody className="bg-card">
-                    {users.data.users.map((u) => (
-                      <UserAdminRow
-                        key={u.uid}
-                        user={u}
-                        locale={locale}
-                        currentUid={profile?.uid}
-                        isSuperAdmin={isSuperAdmin}
-                      />
+                {users.isFetching && (
+                  <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-hidden />
+                )}
+              </div>
+              <CardDescription>
+                {t('admin.count', { count: userTotal })}
+                {!isSuperAdmin && (
+                  <span className="mt-1 block text-xs">{t('admin.roleChangeForbidden')}</span>
+                )}
+              </CardDescription>
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-3 pt-3">
+                <div className="flex items-center gap-2.5">
+                  <label
+                    className="shrink-0 text-sm text-muted-foreground"
+                    htmlFor="user-status"
+                  >
+                    {t('admin.status')}
+                  </label>
+                  <select
+                    id="user-status"
+                    className="h-9 min-w-[140px] rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                    value={userStatus}
+                    disabled={users.isFetching}
+                    onChange={(e) => {
+                      setUserStatus(e.target.value);
+                      setUserPage(1);
+                    }}
+                  >
+                    <option value="">{t('admin.filterAll')}</option>
+                    {USER_STATUSES.map((status) => (
+                      <option key={status} value={status}>
+                        {status === 'suspended' ? t('account.suspended') : t('admin.active')}
+                      </option>
                     ))}
-                  </TableBody>
-                </Table>
+                  </select>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <label className="shrink-0 text-sm text-muted-foreground" htmlFor="user-email">
+                    {t('admin.email')}
+                  </label>
+                  <Input
+                    id="user-email"
+                    type="search"
+                    className="h-9 w-52 bg-background"
+                    placeholder={t('admin.auditEmailPlaceholder')}
+                    value={userEmailInput}
+                    disabled={users.isFetching}
+                    onChange={(e) => setUserEmailInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        setUserEmail(userEmailInput);
+                        setUserPage(1);
+                      }
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-9 shrink-0 bg-background"
+                    disabled={users.isFetching}
+                    onClick={() => {
+                      setUserEmail(userEmailInput);
+                      setUserPage(1);
+                    }}
+                  >
+                    {users.isFetching ? (
+                      <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                    ) : null}
+                    {t('admin.filterApply')}
+                  </Button>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <label
+                    className="shrink-0 text-sm text-muted-foreground"
+                    htmlFor="user-page-size"
+                  >
+                    {t('admin.pageSize')}
+                  </label>
+                  <select
+                    id="user-page-size"
+                    className="h-9 rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                    value={userPageSize}
+                    disabled={users.isFetching}
+                    onChange={(e) => {
+                      setUserPageSize(Number(e.target.value));
+                      setUserPage(1);
+                    }}
+                  >
+                    {AUDIT_PAGE_SIZES.map((size) => (
+                      <option key={size} value={size}>
+                        {size}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </CardHeader>
+
+            {users.isError ? (
+              <CardContent className="py-16 text-center text-sm text-destructive">
+                {users.error?.message || t('admin.loadError')}
               </CardContent>
-            </Card>
-          )}
+            ) : users.isLoading && !users.data ? (
+              <CardContent className="flex items-center justify-center gap-2 py-16 text-muted-foreground">
+                <Loader2 className="h-5 w-5 animate-spin" />
+                <span>{t('admin.loading')}</span>
+              </CardContent>
+            ) : (
+              <>
+                <CardContent className="relative p-0">
+                  {users.isFetching && (
+                    <div
+                      className="pointer-events-none absolute inset-0 z-10 bg-background/40"
+                      aria-hidden
+                    />
+                  )}
+                  {userRows.length === 0 ? (
+                    <div className="py-16 text-center text-sm text-muted-foreground">
+                      {t('admin.empty.users')}
+                    </div>
+                  ) : (
+                    <Table>
+                      <TableHeader>
+                        <TableRow className="bg-muted/40 hover:bg-muted/40">
+                          <TableHead className="px-4">{t('admin.email')}</TableHead>
+                          <TableHead className="px-4">{t('admin.displayName')}</TableHead>
+                          <TableHead className="px-4">{t('admin.role')}</TableHead>
+                          <TableHead className="px-4">{t('admin.status')}</TableHead>
+                          <TableHead className="px-4">{t('admin.created')}</TableHead>
+                          <TableHead className="px-4 text-right">{t('admin.actions')}</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody
+                        className={cn('bg-card transition-opacity', users.isFetching && 'opacity-60')}
+                      >
+                        {userRows.map((u) => (
+                          <UserAdminRow
+                            key={u.uid}
+                            user={u}
+                            locale={locale}
+                            currentUid={profile?.uid}
+                            isSuperAdmin={isSuperAdmin}
+                          />
+                        ))}
+                      </TableBody>
+                    </Table>
+                  )}
+                </CardContent>
+                {userPages > 1 && (
+                  <CardFooter className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/20 px-6 py-4">
+                    <p className="text-sm text-muted-foreground">
+                      {t('admin.paginationSummary', {
+                        from: (userCurrentPage - 1) * userLimit + 1,
+                        to: Math.min(userCurrentPage * userLimit, userTotal),
+                        total: userTotal,
+                      })}
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="bg-background"
+                        disabled={userCurrentPage <= 1 || users.isFetching}
+                        onClick={() => setUserPage((p) => Math.max(1, p - 1))}
+                      >
+                        {t('admin.prevPage')}
+                      </Button>
+                      <span className="min-w-[4.5rem] text-center text-sm tabular-nums text-muted-foreground">
+                        {userCurrentPage} / {userPages}
+                      </span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="bg-background"
+                        disabled={userCurrentPage >= userPages || users.isFetching}
+                        onClick={() => setUserPage((p) => p + 1)}
+                      >
+                        {t('admin.nextPage')}
+                      </Button>
+                    </div>
+                  </CardFooter>
+                )}
+              </>
+            )}
+          </Card>
         </TabsContent>
 
         <TabsContent value="audit" className="mt-0">
-          {audit.isLoading && <PanelLoading />}
-          {audit.isError && (
-            <PanelEmpty message={audit.error?.message || t('admin.loadError')} />
-          )}
-          {audit.data && audit.data.events.length === 0 && (
-            <PanelEmpty message={t('admin.empty.audit')} />
-          )}
-          {audit.data && audit.data.events.length > 0 && (
-            <Card className="overflow-hidden bg-card shadow-sm">
-              <CardHeader className="border-b border-border bg-muted/30">
+          <Card className="overflow-hidden bg-card shadow-sm">
+            <CardHeader className="border-b border-border bg-muted/30">
+              <div className="flex flex-wrap items-center gap-2">
                 <CardTitle className="font-serif text-lg">{t('admin.tabs.audit')}</CardTitle>
-                <CardDescription>{t('admin.count', { count: audit.data.events.length })}</CardDescription>
-              </CardHeader>
-              <CardContent className="p-0">
-                <Table>
-                  <TableHeader>
-                    <TableRow className="bg-muted/40 hover:bg-muted/40">
-                      <TableHead className="px-4">{t('admin.time')}</TableHead>
-                      <TableHead className="px-4">{t('admin.eventType')}</TableHead>
-                      <TableHead className="px-4">{t('admin.workflow')}</TableHead>
-                      <TableHead className="px-4">{t('admin.userId')}</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody className="bg-card">
-                    {audit.data.events.map((e) => (
-                      <TableRow key={e.id} className="bg-card">
-                        <TableCell className="whitespace-nowrap px-4 tabular-nums text-muted-foreground">
-                          {formatDateTime(e.created_at, locale)}
-                        </TableCell>
-                        <TableCell className="px-4">
-                          <Badge variant="secondary" className="font-mono text-[11px] font-normal">
-                            {e.event_type}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="px-4 text-muted-foreground">
-                          {e.workflow || '—'}
-                        </TableCell>
-                        <TableCell className="max-w-[180px] truncate px-4 font-mono text-xs text-muted-foreground">
-                          {e.user_id || '—'}
-                        </TableCell>
-                      </TableRow>
+                {audit.isFetching && (
+                  <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-hidden />
+                )}
+              </div>
+              <CardDescription>{t('admin.count', { count: auditTotal })}</CardDescription>
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-3 pt-3">
+                <div className="flex items-center gap-2.5">
+                  <label
+                    className="shrink-0 text-sm text-muted-foreground"
+                    htmlFor="audit-event-type"
+                  >
+                    {t('admin.eventType')}
+                  </label>
+                  <select
+                    id="audit-event-type"
+                    className="h-9 min-w-[180px] rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                    value={auditEventType}
+                    disabled={audit.isFetching}
+                    onChange={(e) => {
+                      setAuditEventType(e.target.value);
+                      setAuditPage(1);
+                    }}
+                  >
+                    <option value="">{t('admin.filterAll')}</option>
+                    {AUDIT_EVENT_TYPES.map((type) => (
+                      <option key={type} value={type}>
+                        {type}
+                      </option>
                     ))}
-                  </TableBody>
-                </Table>
+                  </select>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <label className="shrink-0 text-sm text-muted-foreground" htmlFor="audit-email">
+                    {t('admin.email')}
+                  </label>
+                  <Input
+                    id="audit-email"
+                    type="search"
+                    className="h-9 w-52 bg-background"
+                    placeholder={t('admin.auditEmailPlaceholder')}
+                    value={auditEmailInput}
+                    disabled={audit.isFetching}
+                    onChange={(e) => setAuditEmailInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        setAuditEmail(auditEmailInput);
+                        setAuditPage(1);
+                      }
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-9 shrink-0 bg-background"
+                    disabled={audit.isFetching}
+                    onClick={() => {
+                      setAuditEmail(auditEmailInput);
+                      setAuditPage(1);
+                    }}
+                  >
+                    {audit.isFetching ? (
+                      <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                    ) : null}
+                    {t('admin.filterApply')}
+                  </Button>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <label
+                    className="shrink-0 text-sm text-muted-foreground"
+                    htmlFor="audit-page-size"
+                  >
+                    {t('admin.pageSize')}
+                  </label>
+                  <select
+                    id="audit-page-size"
+                    className="h-9 rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                    value={auditPageSize}
+                    disabled={audit.isFetching}
+                    onChange={(e) => {
+                      setAuditPageSize(Number(e.target.value));
+                      setAuditPage(1);
+                    }}
+                  >
+                    {AUDIT_PAGE_SIZES.map((size) => (
+                      <option key={size} value={size}>
+                        {size}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </CardHeader>
+
+            {audit.isError ? (
+              <CardContent className="py-16 text-center text-sm text-destructive">
+                {audit.error?.message || t('admin.loadError')}
               </CardContent>
-            </Card>
-          )}
+            ) : audit.isLoading && !audit.data ? (
+              <CardContent className="flex items-center justify-center gap-2 py-16 text-muted-foreground">
+                <Loader2 className="h-5 w-5 animate-spin" />
+                <span>{t('admin.loading')}</span>
+              </CardContent>
+            ) : (
+              <>
+                <CardContent className="relative p-0">
+                  {audit.isFetching && (
+                    <div
+                      className="pointer-events-none absolute inset-0 z-10 bg-background/40"
+                      aria-hidden
+                    />
+                  )}
+                  {auditRows.length === 0 ? (
+                    <div className="py-16 text-center text-sm text-muted-foreground">
+                      {t('admin.empty.audit')}
+                    </div>
+                  ) : (
+                    <Table>
+                      <TableHeader>
+                        <TableRow className="bg-muted/40 hover:bg-muted/40">
+                          <TableHead className="px-4">{t('admin.time')}</TableHead>
+                          <TableHead className="px-4">{t('admin.eventType')}</TableHead>
+                          <TableHead className="px-4">{t('admin.workflow')}</TableHead>
+                          <TableHead className="px-4">{t('admin.email')}</TableHead>
+                          <TableHead className="px-4">{t('admin.userId')}</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody
+                        className={cn('bg-card transition-opacity', audit.isFetching && 'opacity-60')}
+                      >
+                        {auditRows.map((e) => (
+                          <TableRow key={e.id} className="bg-card">
+                            <TableCell className="whitespace-nowrap px-4 tabular-nums text-muted-foreground">
+                              {formatDateTime(e.created_at, locale)}
+                            </TableCell>
+                            <TableCell className="px-4">
+                              <Badge variant="secondary" className="font-mono text-[11px] font-normal">
+                                {e.event_type}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="px-4 text-muted-foreground">
+                              {e.workflow || '—'}
+                            </TableCell>
+                            <TableCell className="max-w-[200px] truncate px-4">
+                              {e.user_email || '—'}
+                            </TableCell>
+                            <TableCell className="px-4">
+                              <CopyableUserId userId={e.user_id} />
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  )}
+                </CardContent>
+                {auditPages > 1 && (
+                  <CardFooter className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/20 px-6 py-4">
+                    <p className="text-sm text-muted-foreground">
+                      {t('admin.paginationSummary', {
+                        from: (auditCurrentPage - 1) * auditLimit + 1,
+                        to: Math.min(auditCurrentPage * auditLimit, auditTotal),
+                        total: auditTotal,
+                      })}
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="bg-background"
+                        disabled={auditCurrentPage <= 1 || audit.isFetching}
+                        onClick={() => setAuditPage((p) => Math.max(1, p - 1))}
+                      >
+                        {t('admin.prevPage')}
+                      </Button>
+                      <span className="min-w-[4.5rem] text-center text-sm tabular-nums text-muted-foreground">
+                        {auditCurrentPage} / {auditPages}
+                      </span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="bg-background"
+                        disabled={auditCurrentPage >= auditPages || audit.isFetching}
+                        onClick={() => setAuditPage((p) => p + 1)}
+                      >
+                        {t('admin.nextPage')}
+                      </Button>
+                    </div>
+                  </CardFooter>
+                )}
+              </>
+            )}
+          </Card>
         </TabsContent>
 
         <TabsContent value="feedback" className="mt-0">
@@ -310,10 +671,53 @@ export default function AdminPage() {
   );
 }
 
+function CopyableUserId({ userId }) {
+  const { t } = useTranslation();
+  const [copied, setCopied] = useState(false);
+
+  if (!userId) {
+    return <span className="text-muted-foreground">—</span>;
+  }
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(userId);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      /* clipboard unavailable */
+    }
+  };
+
+  return (
+    <div className="flex items-center gap-0.5">
+      <span
+        className="max-w-[148px] truncate font-mono text-xs text-muted-foreground"
+        title={userId}
+      >
+        {userId}
+      </span>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        className="h-7 w-7 shrink-0 text-muted-foreground hover:text-foreground"
+        aria-label={copied ? t('admin.copiedUserId') : t('admin.copyUserId')}
+        title={copied ? t('admin.copiedUserId') : t('admin.copyUserId')}
+        onClick={handleCopy}
+      >
+        {copied ? <Check className="h-3.5 w-3.5 text-primary" /> : <Copy className="h-3.5 w-3.5" />}
+      </Button>
+    </div>
+  );
+}
+
 function UserAdminRow({ user, locale, currentUid, isSuperAdmin }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const isSelf = user.uid === currentUid;
+  const [pendingRole, setPendingRole] = useState(null);
+  const [pendingStatus, setPendingStatus] = useState(null);
 
   const update = useMutation({
     mutationFn: (body) =>
@@ -325,71 +729,159 @@ function UserAdminRow({ user, locale, currentUid, isSuperAdmin }) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
+      setPendingRole(null);
+      setPendingStatus(null);
     },
   });
 
-  const toggleSuspend = () => {
-    const nextStatus = user.status === 'suspended' ? 'active' : 'suspended';
-    update.mutate({ status: nextStatus });
+  const openStatusConfirm = () => {
+    setPendingStatus(user.status === 'suspended' ? 'active' : 'suspended');
+  };
+
+  const confirmStatusChange = () => {
+    if (!pendingStatus) return;
+    update.mutate({ status: pendingStatus });
+  };
+
+  const handleRoleSelect = (nextRole) => {
+    if (nextRole === user.role) return;
+    setPendingRole(nextRole);
+  };
+
+  const confirmRoleChange = () => {
+    if (!pendingRole) return;
+    update.mutate({ role: pendingRole });
   };
 
   return (
-    <TableRow className={cn('bg-card', user.status === 'suspended' && 'bg-destructive/5')}>
-      <TableCell className="px-4 font-medium">{user.email || '—'}</TableCell>
-      <TableCell className="px-4 text-muted-foreground">{user.display_name || '—'}</TableCell>
-      <TableCell className="px-4">
-        {isSuperAdmin && !isSelf ? (
-          <select
-            className="h-8 max-w-[140px] rounded-md border border-input bg-background px-2 text-xs shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
-            value={user.role}
-            disabled={update.isPending}
-            onChange={(e) => update.mutate({ role: e.target.value })}
-          >
-            {USER_ROLES.map((role) => (
-              <option key={role} value={role}>
-                {roleLabel(role, t)}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <RoleBadge role={user.role} />
-        )}
-      </TableCell>
-      <TableCell className="px-4">
-        {user.status === 'suspended' ? (
-          <Badge variant="destructive" className="font-normal">
-            {t('account.suspended')}
-          </Badge>
-        ) : (
-          <Badge variant="outline" className="bg-background font-normal">
-            {t('admin.active')}
-          </Badge>
-        )}
-      </TableCell>
-      <TableCell className="px-4 tabular-nums text-muted-foreground">
-        {formatDate(user.created_at, locale)}
-      </TableCell>
-      <TableCell className="px-4 text-right">
-        <div className="flex flex-wrap justify-end gap-2">
-          {isSelf ? (
-            <span className="text-xs text-muted-foreground">{t('admin.selfHint')}</span>
-          ) : (
-            <Button
-              size="sm"
-              variant={user.status === 'suspended' ? 'outline' : 'destructive'}
-              className={user.status === 'suspended' ? 'bg-background' : undefined}
+    <>
+      <TableRow className={cn('bg-card', user.status === 'suspended' && 'bg-destructive/5')}>
+        <TableCell className="px-4 font-medium">{user.email || '—'}</TableCell>
+        <TableCell className="px-4 text-muted-foreground">{user.display_name || '—'}</TableCell>
+        <TableCell className="px-4">
+          {isSuperAdmin && !isSelf ? (
+            <select
+              className="h-8 max-w-[140px] rounded-md border border-input bg-background px-2 text-xs shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+              value={user.role}
               disabled={update.isPending}
-              onClick={toggleSuspend}
+              onChange={(e) => handleRoleSelect(e.target.value)}
             >
-              {update.isPending ? (
-                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-              ) : null}
-              {user.status === 'suspended' ? t('admin.unsuspend') : t('admin.suspend')}
-            </Button>
+              {USER_ROLES.map((role) => (
+                <option key={role} value={role}>
+                  {roleLabel(role, t)}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <RoleBadge role={user.role} />
           )}
-        </div>
-      </TableCell>
-    </TableRow>
+        </TableCell>
+        <TableCell className="px-4">
+          {user.status === 'suspended' ? (
+            <Badge variant="destructive" className="font-normal">
+              {t('account.suspended')}
+            </Badge>
+          ) : (
+            <Badge variant="outline" className="bg-background font-normal">
+              {t('admin.active')}
+            </Badge>
+          )}
+        </TableCell>
+        <TableCell className="px-4 tabular-nums text-muted-foreground">
+          {formatDate(user.created_at, locale)}
+        </TableCell>
+        <TableCell className="px-4 text-right">
+          <div className="flex flex-wrap justify-end gap-2">
+            {isSelf ? (
+              <span className="text-xs text-muted-foreground">{t('admin.selfHint')}</span>
+            ) : (
+              <Button
+                size="sm"
+                variant={user.status === 'suspended' ? 'outline' : 'destructive'}
+                className={user.status === 'suspended' ? 'bg-background' : undefined}
+                disabled={update.isPending}
+                onClick={openStatusConfirm}
+              >
+                {update.isPending ? (
+                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                ) : null}
+                {user.status === 'suspended' ? t('admin.unsuspend') : t('admin.suspend')}
+              </Button>
+            )}
+          </div>
+        </TableCell>
+      </TableRow>
+
+      <Dialog open={!!pendingRole} onOpenChange={(open) => !open && !update.isPending && setPendingRole(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t('admin.roleChangeConfirmTitle')}</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            {t('admin.roleChangeConfirmBody', {
+              email: user.email || user.uid,
+              fromRole: roleLabel(user.role, t),
+              toRole: pendingRole ? roleLabel(pendingRole, t) : '',
+            })}
+          </p>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              disabled={update.isPending}
+              onClick={() => setPendingRole(null)}
+            >
+              {t('common.close')}
+            </Button>
+            <Button disabled={update.isPending} onClick={confirmRoleChange}>
+              {update.isPending ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : null}
+              {t('admin.roleChangeConfirm')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={!!pendingStatus}
+        onOpenChange={(open) => !open && !update.isPending && setPendingStatus(null)}
+      >
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>
+              {pendingStatus === 'suspended'
+                ? t('admin.suspendConfirmTitle')
+                : t('admin.unsuspendConfirmTitle')}
+            </DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            {t(
+              pendingStatus === 'suspended'
+                ? 'admin.suspendConfirmBody'
+                : 'admin.unsuspendConfirmBody',
+              { email: user.email || user.uid },
+            )}
+          </p>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              disabled={update.isPending}
+              onClick={() => setPendingStatus(null)}
+            >
+              {t('common.close')}
+            </Button>
+            <Button
+              variant={pendingStatus === 'suspended' ? 'destructive' : 'default'}
+              disabled={update.isPending}
+              onClick={confirmStatusChange}
+            >
+              {update.isPending ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : null}
+              {pendingStatus === 'suspended'
+                ? t('admin.suspendConfirm')
+                : t('admin.unsuspendConfirm')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 

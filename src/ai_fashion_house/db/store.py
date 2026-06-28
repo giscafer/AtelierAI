@@ -13,6 +13,11 @@ from ai_fashion_house.db.models import AuditEvent, FeedbackItem, UsageRecord, Us
 
 FEEDBACK_RATE_LIMIT = 5
 FEEDBACK_RATE_WINDOW_HOURS = 1
+EXCLUDED_AUDIT_EVENT_TYPES = frozenset({"library.view"})
+
+
+def _visible_audit_events(events: list[AuditEvent]) -> list[AuditEvent]:
+    return [e for e in events if e.event_type not in EXCLUDED_AUDIT_EVENT_TYPES]
 
 
 class DataStore(ABC):
@@ -23,10 +28,24 @@ class DataStore(ABC):
     def upsert_user(self, profile: UserProfile) -> UserProfile: ...
 
     @abstractmethod
-    def list_users(self, *, limit: int = 100) -> list[UserProfile]: ...
+    def list_users(
+        self,
+        *,
+        email: str | None = None,
+        status: str | None = None,
+        offset: int = 0,
+        limit: int = 100,
+    ) -> tuple[list[UserProfile], int]: ...
 
     @abstractmethod
     def record_audit(self, event: AuditEvent) -> AuditEvent: ...
+
+    def find_user_ids_by_email(self, email: str) -> list[str]:
+        needle = email.strip().lower()
+        if not needle:
+            return []
+        users, _ = self.list_users(limit=500)
+        return [u.uid for u in users if needle in (u.email or "").lower()]
 
     @abstractmethod
     def list_audit_events(
@@ -34,8 +53,10 @@ class DataStore(ABC):
         *,
         user_id: str | None = None,
         event_type: str | None = None,
+        email: str | None = None,
+        offset: int = 0,
         limit: int = 100,
-    ) -> list[AuditEvent]: ...
+    ) -> tuple[list[AuditEvent], int]: ...
 
     @abstractmethod
     def record_usage(self, record: UsageRecord) -> UsageRecord: ...
@@ -87,28 +108,59 @@ class MemoryStore(DataStore):
         self._users[profile.uid] = profile
         return profile
 
-    def list_users(self, *, limit: int = 100) -> list[UserProfile]:
-        users = sorted(self._users.values(), key=lambda u: u.created_at, reverse=True)
-        return users[:limit]
+    def list_users(
+        self,
+        *,
+        email: str | None = None,
+        status: str | None = None,
+        offset: int = 0,
+        limit: int = 100,
+    ) -> tuple[list[UserProfile], int]:
+        users = list(self._users.values())
+        if email:
+            needle = email.strip().lower()
+            users = [u for u in users if needle in (u.email or "").lower()]
+        if status:
+            users = [u for u in users if u.status == status]
+        users = sorted(users, key=lambda u: u.created_at, reverse=True)
+        total = len(users)
+        return users[offset : offset + limit], total
 
     def record_audit(self, event: AuditEvent) -> AuditEvent:
         self._audit.append(event)
         return event
+
+    def find_user_ids_by_email(self, email: str) -> list[str]:
+        needle = email.strip().lower()
+        if not needle:
+            return []
+        return [
+            uid for uid, user in self._users.items() if needle in (user.email or "").lower()
+        ]
 
     def list_audit_events(
         self,
         *,
         user_id: str | None = None,
         event_type: str | None = None,
+        email: str | None = None,
+        offset: int = 0,
         limit: int = 100,
-    ) -> list[AuditEvent]:
+    ) -> tuple[list[AuditEvent], int]:
         items = self._audit
         if user_id:
             items = [e for e in items if e.user_id == user_id]
+        elif email:
+            user_ids = set(self.find_user_ids_by_email(email))
+            if not user_ids:
+                return [], 0
+            items = [e for e in items if e.user_id in user_ids]
         if event_type:
             items = [e for e in items if e.event_type == event_type]
+        items = _visible_audit_events(items)
         items = sorted(items, key=lambda e: e.created_at, reverse=True)
-        return items[:limit]
+        total = len(items)
+        return items[offset : offset + limit], total
 
     def record_usage(self, record: UsageRecord) -> UsageRecord:
         self._usage.append(record)
@@ -174,8 +226,9 @@ class MemoryStore(DataStore):
         def _in_window(events: list[AuditEvent], since: datetime) -> list[AuditEvent]:
             return [e for e in events if e.created_at >= since]
 
+        visible_audit = _visible_audit_events(self._audit)
         today_completes = [
-            e for e in _in_window(self._audit, day_ago) if e.event_type == "workflow.complete"
+            e for e in _in_window(visible_audit, day_ago) if e.event_type == "workflow.complete"
         ]
         workflow_counts: dict[str, int] = {}
         for e in today_completes:
@@ -187,12 +240,12 @@ class MemoryStore(DataStore):
         image_count = sum(r.quantity for r in self._usage if r.operation == "flash_image")
 
         active_users = {
-            e.user_id for e in self._audit if e.user_id and e.created_at >= week_ago
+            e.user_id for e in visible_audit if e.user_id and e.created_at >= week_ago
         }
 
         return {
             "total_users": len(self._users),
-            "dau": len({e.user_id for e in _in_window(self._audit, day_ago) if e.user_id}),
+            "dau": len({e.user_id for e in _in_window(visible_audit, day_ago) if e.user_id}),
             "wau": len(active_users),
             "today_workflow_completes": len(today_completes),
             "workflow_counts_today": workflow_counts,
@@ -238,15 +291,28 @@ class FirestoreStore(DataStore):
         self._db.collection(self.USERS).document(profile.uid).set(profile.to_dict(), merge=True)
         return profile
 
-    def list_users(self, *, limit: int = 100) -> list[UserProfile]:
-        docs = self._db.collection(self.USERS).limit(limit * 3).stream()
+    def list_users(
+        self,
+        *,
+        email: str | None = None,
+        status: str | None = None,
+        offset: int = 0,
+        limit: int = 100,
+    ) -> tuple[list[UserProfile], int]:
+        query = self._db.collection(self.USERS)
+        if status:
+            query = query.where("status", "==", status)
         users = []
-        for doc in docs:
+        for doc in query.stream():
             data = doc.to_dict() or {}
             data["uid"] = doc.id
             users.append(UserProfile.from_dict(data))
+        if email:
+            needle = email.strip().lower()
+            users = [u for u in users if needle in (u.email or "").lower()]
         users.sort(key=lambda u: u.created_at, reverse=True)
-        return users[:limit]
+        total = len(users)
+        return users[offset : offset + limit], total
 
     def record_audit(self, event: AuditEvent) -> AuditEvent:
         self._db.collection(self.AUDIT).document(event.id).set(event.to_dict())
@@ -257,19 +323,34 @@ class FirestoreStore(DataStore):
         *,
         user_id: str | None = None,
         event_type: str | None = None,
+        email: str | None = None,
+        offset: int = 0,
         limit: int = 100,
-    ) -> list[AuditEvent]:
-        query = self._db.collection(self.AUDIT)
+    ) -> tuple[list[AuditEvent], int]:
+        user_ids: list[str] | None = None
         if user_id:
-            query = query.where("user_id", "==", user_id)
-        elif event_type:
+            user_ids = [user_id]
+        elif email:
+            user_ids = self.find_user_ids_by_email(email)
+            if not user_ids:
+                return [], 0
+
+        query = self._db.collection(self.AUDIT)
+        if user_ids and len(user_ids) == 1:
+            query = query.where("user_id", "==", user_ids[0])
+        elif event_type and not user_ids:
             query = query.where("event_type", "==", event_type)
-        docs = query.limit(max(limit * 3, 100)).stream()
-        events = [_audit_from_doc(doc.id, doc.to_dict() or {}) for doc in docs]
-        if user_id and event_type:
+
+        events = [_audit_from_doc(doc.id, doc.to_dict() or {}) for doc in query.stream()]
+        if user_ids and len(user_ids) > 1:
+            uid_set = set(user_ids)
+            events = [e for e in events if e.user_id in uid_set]
+        if event_type and user_ids:
             events = [e for e in events if e.event_type == event_type]
+        events = _visible_audit_events(events)
         events.sort(key=lambda e: e.created_at, reverse=True)
-        return events[:limit]
+        total = len(events)
+        return events[offset : offset + limit], total
 
     def record_usage(self, record: UsageRecord) -> UsageRecord:
         self._db.collection(self.USAGE).document(record.id).set(record.to_dict())

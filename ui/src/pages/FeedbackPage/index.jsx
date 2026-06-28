@@ -98,7 +98,9 @@ export default function FeedbackPage() {
               <li key={item.id} className="rounded-lg border border-border p-4 text-sm">
                 <div className="flex justify-between gap-2">
                   <span className="font-medium">{item.title}</span>
-                  <span className="text-muted-foreground">{item.status}</span>
+                  <span className="shrink-0 text-muted-foreground">
+                    {t(`feedback.statuses.${item.status}`, item.status)}
+                  </span>
                 </div>
                 <p className="mt-1 text-muted-foreground">{item.body}</p>
               </li>
