@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { Link } from 'react-router';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import { ArrowRight, Images, Layers, Sparkles, WandSparkles } from 'lucide-react';
 
 import LanguageSwitcher from '@/components/LanguageSwitcher/index.jsx';
@@ -8,6 +8,11 @@ import { Button } from '@/components/ui/button';
 import { LANDING_OG_IMAGE, SITE_NAME, SITE_URL } from '@/config/site.js';
 import { usePageMeta } from '@/hooks/usePageMeta.js';
 import AppIconSVG from '@/Assets/logo.svg';
+
+const MET_MUSEUM_URL = 'https://www.metmuseum.org/';
+
+const MET_LINK_CLASS =
+  'font-medium text-primary underline decoration-primary/40 underline-offset-2 hover:decoration-primary';
 
 const WORKFLOW_CARDS = [
   {
@@ -281,7 +286,21 @@ export default function LandingPage() {
               {TRUST_ITEMS.map(({ titleKey, bodyKey }) => (
                 <div key={titleKey} className="space-y-3 border-t border-border pt-6">
                   <h3 className="font-serif text-xl font-semibold">{t(`landing.${titleKey}`)}</h3>
-                  <p className="text-sm leading-relaxed text-muted-foreground">{t(`landing.${bodyKey}`)}</p>
+                  <p className="text-sm leading-relaxed text-muted-foreground">
+                    <Trans
+                      i18nKey={`landing.${bodyKey}`}
+                      components={{
+                        metLink: (
+                          <a
+                            href={MET_MUSEUM_URL}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className={MET_LINK_CLASS}
+                          />
+                        ),
+                      }}
+                    />
+                  </p>
                 </div>
               ))}
             </div>

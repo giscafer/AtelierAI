@@ -260,10 +260,6 @@ ai-fashion-house start
 
 Open [http://localhost:8080](http://localhost:8080).
 
-![Fashion House interface](https://raw.githubusercontent.com/margaretmz/ai-fashion-house/main/images/Screenshot1.png)
-
-![Fashion House interface 2](https://raw.githubusercontent.com/margaretmz/ai-fashion-house/main/images/Screenshot2.png)
-
 ---
 
 ## Running locally (development)
@@ -397,6 +393,33 @@ gcloud run services update ai-fashion-house \
 ```
 
 For secrets (e.g. `GOOGLE_API_KEY`), use [Secret Manager](https://cloud.google.com/run/docs/configuring/secrets) with `--set-secrets` — see [DEPLOY.md](DEPLOY.md#第十步环境变量与密钥管理).
+
+### GitHub Actions (manual deploy)
+
+Workflow: [`.github/workflows/deploy-gcp.yml`](.github/workflows/deploy-gcp.yml) — trigger from **Actions → Deploy to GCP (Cloud Run) → Run workflow**.
+
+**One-time setup**
+
+1. Create a deploy service account and Workload Identity Federation (no JSON keys — works with org policy `iam.disableServiceAccountKeyCreation`):
+
+   ```bash
+   ./scripts/setup-github-actions-sa.sh
+   ```
+
+2. In GitHub (**Settings → Secrets and variables → Actions**), add:
+
+   | Secret | Value |
+   |--------|--------|
+   | `GCP_WORKLOAD_IDENTITY_PROVIDER` | Provider resource name printed by the script |
+   | `GCP_SERVICE_ACCOUNT` | Deploy SA email printed by the script |
+   | `GCP_ENV_FILE` | Full contents of your local `.env` (same vars as `./scripts/deploy-gcp.sh`) |
+
+**Run workflow**
+
+- **mode `full`** — build image + deploy + health check (default)
+- **mode `build`** — Cloud Build only
+- **mode `deploy`** — redeploy existing image (e.g. after editing `.env` in `GCP_ENV_FILE`)
+- **skip_verify** — skip `/api/` health check
 
 ### Verify deployment
 
