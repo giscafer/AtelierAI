@@ -144,7 +144,10 @@
     "highlight2Title": "End-to-end visual alignment",
     "highlight2Body": "Help teams align on style direction faster before briefing and sampling — from fabric intent and silhouette references to final garment renders, providing clear visual evidence for internal reviews and client conversations.",
     "highlight3Title": "Reshape industry efficiency, unlock core creativity",
-    "highlight3Body": "In apparel, the bottleneck is rarely a lack of ideas. It is the time spent finding references, producing look visuals, and repeatedly aligning style details. Atelier AI aims to compress that front-end work into a much shorter cycle — so designers can focus on silhouette, fabric, and construction decisions, while factory and business teams join the conversation earlier to decide more efficiently whether and how to sample and produce."
+    "highlight3Body": "In apparel, the bottleneck is rarely a lack of ideas. It is the time spent finding references, producing look visuals, and repeatedly aligning style details. Atelier AI aims to compress that front-end work into a much shorter cycle — so designers can focus on silhouette, fabric, and construction decisions, while factory and business teams join the conversation earlier to decide more efficiently whether and how to sample and produce.",
+    "contactTitle": "Contact",
+    "contactEmailLabel": "Email",
+    "contactEmail": "support@example.com"
   },
   "logs": {
     "calling": "Calling: {{name}}",
