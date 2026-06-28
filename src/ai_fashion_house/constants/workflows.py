@@ -1,6 +1,8 @@
 """Shared workflow identifiers for API, library, and WebSocket events."""
 
 FABRIC_WEAVER_WORKFLOW = "fabric_weaver"
+
+# Legacy ids — kept for existing library entries and older WebSocket clients
 FABRIC_WEAVER_WORKFLOW_LEGACY = "lace_visual"
 
 FABRIC_WEAVER_WS_START = "start_fabric_weaver"

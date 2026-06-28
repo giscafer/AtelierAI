@@ -5,19 +5,19 @@ def get_fabric_analysis_prompt() -> str:
         "## 1. 花纹几何与比例（最高优先级）\n"
         "- 单个花型/单元格的物理尺寸（相对人体部位：如相对手指宽度、胸围宽度、肩宽的比例）\n"
         "- 花纹重复单元（repeat unit）的宽高比与排列方式（直线排列/对角/错位）\n"
-        "- 镂空面积占比（稀疏/中等/密集，估算百分比范围）\n"
+        "- 镂空/透空面积占比（稀疏/中等/密集，估算百分比范围；若无镂空则标注为实心或半透）\n"
         "- 边缘形态：scalloped / straight / floral vine / geometric 等\n"
         "- 线迹粗细层级：主骨架线 vs 填充细线的相对粗细\n\n"
         "## 2. 色彩与材质\n"
         "- 主色、辅色、透明度层次\n"
-        "- 质感：棉质面料 / 刺绣面料 / 水溶面料 / 网纱叠加等\n"
+        "- 质感：棉质 / 刺绣 / 水溶 / 网纱叠加 / 提花 / 印花等\n"
         "- 光泽：哑光 / 半光 / 高光点缀\n\n"
         "## 3. 成图约束摘要\n"
-        "- 输出一段 **Lace Fidelity Spec**（英文，供图像模型严格遵循），明确写清：\n"
+        "- 输出一段 **Fabric Fidelity Spec**（英文，供图像模型严格遵循），明确写清：\n"
         "  * pattern scale must NOT be enlarged or reduced\n"
-        "  * do NOT substitute a different lace motif\n"
-        "  * preserve openwork density and edge morphology exactly\n\n"
-        "请用 **Markdown** 结构化中文输出，并包含独立的 `## Lace Fidelity Spec` 英文段落。"
+        "  * do NOT substitute a different fabric motif or print\n"
+        "  * preserve openwork density (if any) and edge morphology exactly\n\n"
+        "请用 **Markdown** 结构化中文输出，并包含独立的 `## Fabric Fidelity Spec` 英文段落。"
     )
 
 
@@ -28,7 +28,7 @@ def get_garment_image_prompt(
 ) -> str:
     variations = [
         "front-facing editorial pose, full body, garment clearly visible from neckline to hem",
-        "three-quarter angle, walking pose, lace pattern readable on bodice and skirt",
+        "three-quarter angle, walking pose, fabric pattern readable on bodice and skirt",
     ]
     pose = variations[(variation - 1) % len(variations)]
     constraints_block = ""
@@ -37,18 +37,19 @@ def get_garment_image_prompt(
             f"\n\n## Director's additional constraints\n{extra_constraints.strip()}"
         )
     return (
-        "TASK: Generate a high-fashion editorial photograph. The garment MUST use the EXACT lace "
-        "fabric shown in the attached reference image(s) — this is a fabric fidelity task, NOT a creative re-interpretation.\n\n"
+        "TASK: Generate a high-fashion editorial photograph. The garment MUST use the EXACT fabric "
+        "shown in the attached reference image(s) — this is a fabric fidelity task, NOT a creative re-interpretation.\n\n"
         "## NON-NEGOTIABLE FIDELITY RULES\n"
-        "1. **Pattern identity**: The lace motif, repeat unit, and geometry must match the reference — "
-        "do NOT invent a new floral/geometric lace design.\n"
+        "1. **Pattern identity**: The fabric motif, repeat unit, and geometry must match the reference — "
+        "do NOT invent a new floral/geometric/print design.\n"
         "2. **Pattern scale**: Reproduce the SAME physical scale as the reference (relative to the model's body). "
         "Do NOT zoom in, zoom out, or resize the pattern.\n"
-        "3. **Openwork density**: Match the exact ratio of solid vs void areas; do NOT make the lace sparser or denser.\n"
+        "3. **Openwork density**: Match the exact ratio of solid vs void areas (when applicable); "
+        "do NOT make the textile sparser or denser.\n"
         "4. **Edge morphology**: Preserve scalloped/straight/vine edges exactly as in the reference.\n"
         "5. **Thread weight & texture**: Match line thickness hierarchy and material finish (matte/sheer/gloss).\n"
         "6. **Color**: Match hue, value, and transparency; no arbitrary recoloring unless specified below.\n"
-        "7. The lace must read as the SAME textile swatch applied to a garment — not a similar lace, not an inspired-by lace.\n\n"
+        "7. The fabric must read as the SAME textile swatch applied to a garment — not a similar fabric, not an inspired-by variant.\n\n"
         "## Scene & styling\n"
         "- Minimalist aesthetic, luxury fashion magazine cover quality\n"
         "- Clean solid-color or geometric light-and-shadow studio background\n"
@@ -57,7 +58,7 @@ def get_garment_image_prompt(
         "## Fabric analysis (from reference)\n"
         f"{fabric_analysis}"
         f"{constraints_block}\n\n"
-        "FINAL CHECK: If the output lace would be mistaken for a different fabric swatch, the image is incorrect. "
+        "FINAL CHECK: If the output fabric would be mistaken for a different swatch, the image is incorrect. "
         "Prioritize textile fidelity over pose drama."
     )
 
@@ -68,7 +69,7 @@ def _build_garment_subject_description(
 ) -> str:
     """Derive the common subject line for editorial grid generation."""
     subject = (
-        "A high-fashion garment constructed from the EXACT lace/fabric shown in the attached "
+        "A high-fashion garment constructed from the EXACT fabric shown in the attached "
         "reference image(s), matching the analyzed motif, scale, and texture."
     )
     if extra_constraints.strip():
@@ -104,7 +105,7 @@ def get_editorial_grid_prompt(
         "(e.g., dramatic open-back, a short hemline variation, complex strapping, or a different "
         "garment from the same collection). Set against a high-key plain white wall for sharp contrast.\n"
         "Bottom-Left: High-detail, tightly-cropped close-up on the intricate fabric and texture "
-        "(e.g., fine floral lace, embroidery, a specific neckline structure). The framing should "
+        "(e.g., fine embroidery, jacquard, openwork, or a specific neckline structure). The framing should "
         "be focused, emphasizing the craftsmanship. Set against a contrasting cool-toned, textured "
         "background like a textured concrete wall or geometric block.\n"
         "Bottom-Right: Three-quarter side-profile or full-body shot of the model in motion or in "
@@ -112,11 +113,11 @@ def get_editorial_grid_prompt(
         "charcoal grey or dark blue) with a dynamic geometric light shadow (e.g., an elongated "
         "gridded shadow pattern).\n\n"
         "## NON-NEGOTIABLE FIDELITY RULES (apply to ALL four panels)\n"
-        "1. The lace/fabric motif, repeat unit, and geometry must match the reference — "
+        "1. The fabric motif, repeat unit, and geometry must match the reference — "
         "do NOT invent a new pattern.\n"
         "2. Reproduce the SAME physical pattern scale as the reference on every panel.\n"
-        "3. Match openwork density, edge morphology, thread weight, and color exactly.\n"
-        "4. Each panel shows the SAME textile applied to the garment — not similar lace.\n\n"
+        "3. Match openwork density (if any), edge morphology, thread weight, and color exactly.\n"
+        "4. Each panel shows the SAME textile applied to the garment — not a similar substitute.\n\n"
         "## Fabric analysis (from reference)\n"
         f"{fabric_analysis}"
         f"{constraints_block}\n\n"
@@ -128,7 +129,7 @@ def get_editorial_grid_prompt(
 def get_scene_video_prompt(scene_description: str) -> str:
     return (
         f"Cinematic fashion film, 4K quality, cinematic lighting. "
-        f"The model wearing the lace garment moves naturally in this scene: {scene_description}. "
-        f"Maintain the exact lace pattern, scale, and texture from the reference image. "
+        f"The model wearing the garment moves naturally in this scene: {scene_description}. "
+        f"Maintain the exact fabric pattern, scale, and texture from the reference image. "
         f"Smooth camera movement, high-end editorial production value."
     )
