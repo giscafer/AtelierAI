@@ -78,6 +78,8 @@ uv run pytest tests/ -q
 cd ui && npm run lint && npm run build
 ```
 
+**CI：** push / PR 时 [`.github/workflows/test.yml`](../../../.github/workflows/test.yml) 自动执行上述检查（无需 GCP 凭证）。
+
 **后端测试编写约定**
 
 - 文件：`tests/test_api_*.py`、`tests/test_workflows_*.py`
@@ -131,7 +133,7 @@ docker run --rm -p 8080:8080 --env-file .env ai-fashion-house:local
 ./scripts/deploy-gcp.sh --verify     # 仅健康检查
 ```
 
-GitHub Actions：`.github/workflows/deploy-gcp.yml`（需 `GCP_ENV_FILE` 等 secrets）。
+GitHub Actions：`.github/workflows/test.yml`（push/PR 自动 pytest + lint/build）；`.github/workflows/deploy-gcp.yml`（手动部署，需 `GCP_ENV_FILE` 等 secrets）。
 
 **部署硬性要求**
 

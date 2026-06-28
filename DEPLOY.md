@@ -420,6 +420,17 @@ gcloud run domain-mappings create \
 
 ## 第十三步：CI/CD（可选）
 
+### 13.0 提交自动测试（Test CI）
+
+仓库已包含 [`.github/workflows/test.yml`](../.github/workflows/test.yml)，在 **每次 push / pull_request** 时自动运行：
+
+| Job | 内容 |
+|-----|------|
+| Backend (pytest) | `uv sync --frozen --group dev` → `uv run pytest tests/` |
+| Frontend (lint & build) | `ui/` 下 `yarn lint` + `yarn build` |
+
+无需 GCP secrets。建议在 GitHub **Settings → Branches → Branch protection** 中勾选 **Require status checks**，选择 **Test / Backend** 与 **Test / Frontend**。
+
 ### 13.1 GitHub Actions 手动部署（推荐）
 
 仓库已包含 [`.github/workflows/deploy-gcp.yml`](../.github/workflows/deploy-gcp.yml)，在 GitHub **Actions → Deploy to GCP (Cloud Run) → Run workflow** 手动触发，内部调用 `./scripts/deploy-gcp.sh`。

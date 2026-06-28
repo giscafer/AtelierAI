@@ -22,7 +22,7 @@ alwaysApply: false
 1. **实时通信**：REST `POST /api/workflows/*` + SSE `GET /api/jobs/{id}/events`；禁止 WebSocket。
 2. **测试**：改 `src/` 后运行 `uv run pytest tests/`；改 `ui/` 后 `npm run lint && npm run build`。
 3. **本地**：`ai-fashion-house start --reload --workers 1` + `ui npm run dev`，确认 `/api/` 与受影响页面。
-4. **部署 / CI**：`.github/workflows/deploy-gcp.yml` 调用 `./scripts/deploy-gcp.sh`；Cloud Run 保持 `--session-affinity` 与 `--workers 1`；CI 内 Cloud Build 用 async 轮询（见脚本 `build_image_ci`）。
+4. **部署 / CI**：push/PR 触发 `.github/workflows/test.yml`（pytest + lint/build）；手动部署见 `deploy-gcp.yml` → `./scripts/deploy-gcp.sh`；Cloud Run 保持 `--session-affinity` 与 `--workers 1`。
 5. **提交**：commit 信息用中文（见 `git-commit-messages.mdc`）；仅用户要求时 commit/push。
 
 ## 最小验收（发布前）

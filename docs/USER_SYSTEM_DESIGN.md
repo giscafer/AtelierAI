@@ -524,7 +524,7 @@ sequenceDiagram
 | 工作流 REST | `api.py` — `POST /api/workflows/*` | A1 鉴权；A2 审计；A4 扣费预检 |
 | Job / SSE | `web/jobs.py`、`web/sse.py`、`web/workflows.py` | A1 job 绑定 `user_id`；A2 审计；A4 扣费 |
 | GCP 调用 | `genai_client.py` | A2 统一 `usage` hook |
-| 前端流式 | `ui/src/contexts/AgentStreamContext/`、`hooks/useWorkflowJob.js` | A1 请求带 token；A4 余额不足处理 |
+| 前端流式 | `ui/src/contexts/AgentStreamContext/`、`lib/agentStream.js` | A1 请求带 token；A4 余额不足处理 |
 | 前端路由 | `ui/src/main.jsx` | A1 登录页；A2 `/admin` |
 | 环境变量 | 新增 `DATABASE_URL`、`STRIPE_*`、`JWT_SECRET` 等 | 分阶段 |
 
