@@ -17,7 +17,14 @@ export default function App() {
       queryClient.setQueryData(['agentLogs'], (prev = []) => [...prev, { event, data }]);
     }
     if (event === 'artifact') {
-      if (data?.workflow === 'lace_visual' || data?.workflow === 'garment_three_view') return;
+      if (
+        data?.workflow === 'lace_visual' ||
+        data?.workflow === 'garment_three_view' ||
+        data?.workflow === 'library_video'
+      ) {
+        return;
+      }
+      if (data?.mime_type?.startsWith('video/')) return;
       queryClient.setQueryData(['agentArtifacts'], (prev = []) => [...prev, data]);
     }
     if (event === 'state') {
