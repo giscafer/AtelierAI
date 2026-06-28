@@ -16,11 +16,44 @@
   },
   "nav": {
     "main": "Studio",
-    "home": "Design Studio",
-    "laceVisual": "Lace Visual Director",
+    "home": "Home",
+    "designStudio": "Design Studio",
+    "panoramaWeaver": "Panorama Weaver",
     "garmentThreeView": "Garment Three Views",
     "library": "Library",
     "about": "About Project"
+  },
+  "landing": {
+    "navLabel": "Main navigation",
+    "heroEyebrow": "Fashion House Studio",
+    "heroTitle": "From inspiration to alignment in hours",
+    "heroSubtitle": "Atelier AI helps brands, design studios, and factory teams align on style direction before briefing and sampling. Verifiable references, quantified fabric analysis, transparent workflows.",
+    "heroCta": "Open Design Studio",
+    "heroSecondary": "Learn more",
+    "heroImageAlt": "Editorial garment render example from Atelier AI",
+    "heroStat": "Three workflows",
+    "heroStatLabel": "Inspiration · Fabric-faithful renders · Production three-views",
+    "workflowsTitle": "One supply chain, three core needs",
+    "workflowsSubtitle": "Each workflow targets real briefing and sampling scenarios. Key outputs are saved automatically to your library.",
+    "workflowDesignTitle": "Design Studio",
+    "workflowDesignBody": "Describe your brief in natural language. Agents search The Met collection and contemporary runway sources in parallel, then deliver a moodboard and render in one session.",
+    "workflowWeaverTitle": "Panorama Weaver",
+    "workflowWeaverBody": "Structured fabric analysis first, then fidelity-preserving garment renders built for lace and textile sales teams.",
+    "workflowThreeViewTitle": "Garment Three Views",
+    "workflowThreeViewBody": "Turn one reference photo into ghost-mannequin front views and a combined technical sheet for factory alignment.",
+    "workflowLibraryTitle": "30-day library",
+    "workflowLibraryBody": "Session-grouped archives with search, favorites, and client notes for multi-round reviews.",
+    "explore": "Get started",
+    "trustTitle": "Why the output is trustworthy",
+    "trust1Title": "References you can verify",
+    "trust1Body": "Historical inspiration from The Met open-access collection. Contemporary visuals from live search. Moodboards and logs stay visible throughout.",
+    "trust2Title": "Fabric analyzed first",
+    "trust2Body": "Panorama Weaver outputs a structured analysis and fidelity rules before rendering, so motif scale is not arbitrarily changed.",
+    "trust3Title": "Outputs you can audit",
+    "trust3Body": "Agent logs, design state, and library archives let teams show clients the full exploration path behind every render.",
+    "ctaTitle": "Ready to shorten your alignment cycle?",
+    "ctaBody": "From design brief to review-ready visuals, traditional workflows take days. In Atelier AI, one session is often enough.",
+    "footer": "© {{year}} Atelier AI. All rights reserved."
   },
   "home": {
     "eyebrow": "Inspiration Canvas",
@@ -37,25 +70,32 @@
     "gallery": {
       "designInspirations": "Design Inspirations",
       "fashionImage": "Fashion image generated with Agents"
-    }
+    },
+    "capabilitiesTitle": "Explore Atelier AI workflows",
+    "capability1Title": "Panorama Weaver",
+    "capability1Body": "Turn fabric swatches into fidelity-preserving garment renders for brand proposals and trade shows.",
+    "capability2Title": "Garment Three Views",
+    "capability2Body": "Generate ghost-mannequin front views and production three-view sheets from a single reference photo.",
+    "capability3Title": "30-day library",
+    "capability3Body": "Review, annotate, and share saved renders across client feedback rounds."
   },
-  "lace": {
+  "panoramaWeaver": {
     "eyebrow": "Fabric to runway",
-    "title": "Lace Visual Director",
-    "subtitle": "Upload up to two lace swatches, add creative notes, then compose garment renders. Video generation is optional.",
+    "title": "Panorama Weaver",
+    "subtitle": "Upload up to 2 fabric reference images, add creative notes, then generate garment renders. Optional motion video from a selected render.",
     "garmentSection": "Garment renders",
     "videoSection": "Motion video",
     "videoOptional": "Optional — requires garment renders first",
     "uploadTitle": "Drop or click to upload fabric references",
-    "uploadHint": "Lace detail with human-scale reference (JPEG / PNG, up to 2 images)",
+    "uploadHint": "Fabric pattern detail with human-scale reference (JPEG / PNG, up to 2 images)",
     "uploadCount": "{{current}} / {{max}} references selected",
     "referenceN": "Reference {{n}}",
     "constraintsLabel": "Creative direction (optional)",
-    "constraintsPlaceholder": "e.g. A-line midi skirt, cap sleeves — avoid changing lace motif or scale",
+    "constraintsPlaceholder": "e.g. A-line midi skirt, cap sleeves — do not change fabric motif or scale",
     "includeGridLabel": "Include four-panel editorial grid",
     "includeGridHint": "When enabled, the 2nd render uses a 2×2 fashion editorial grid layout",
-    "generateGarments": "Atelier Compose",
-    "generatingImages": "Analyzing lace and composing garment renders…",
+    "generateGarments": "Weave garment renders",
+    "generatingImages": "Analyzing fabric and weaving garment renders…",
     "analysisTitle": "Fabric analysis",
     "selectImage": "Select reference render",
     "imageN": "Render {{n}}",
@@ -97,10 +137,11 @@
     "loadError": "Could not load the library. Check GCS configuration and try again.",
     "filterAll": "All",
     "workflow": {
-      "lace_visual": "Lace Visual Director",
+      "fabric_weaver": "Panorama Weaver",
+      "lace_visual": "Panorama Weaver",
       "garment_three_view": "Garment Three Views",
       "marketing": "Design Studio",
-      "laceVisual": "Lace Visual Director",
+      "fabricWeaver": "Panorama Weaver",
       "threeView": "Garment Three Views"
     },
     "searchPlaceholder": "Search title, notes…",
@@ -117,7 +158,7 @@
     "deleteConfirmBody": "This cannot be undone. The image will be permanently removed from the library.",
     "deleteConfirmBodyGroup": "This will delete all {{count}} images from this design session. This cannot be undone.",
     "sessionTitle": "Design Studio · Inspiration & render",
-    "sessionTitleLace": "Lace Visual · Garment renders",
+    "sessionTitleFabricWeaver": "Panorama Weaver · Garment renders",
     "sessionTitleThreeView": "Garment Three Views · Renders",
     "groupImages": "{{count}} images",
     "zoomPreview": "Zoom in",
@@ -134,6 +175,38 @@
     "wsError": "WebSocket disconnected. Please wait and try again.",
     "needScene": "Please enter a scene description."
   },
+  "seo": {
+    "landing": {
+      "title": "Atelier AI — Intelligent Fashion Creative Platform",
+      "description": "Atelier AI compresses fashion briefing and sampling prep from days to hours. Three workflows cover inspiration, fabric-faithful renders, and production three-views with verifiable references and transparent agent logs.",
+      "keywords": "Atelier AI, fashion AI platform, fabric fidelity render, garment three view, moodboard generator"
+    },
+    "designStudio": {
+      "title": "Design Studio — Inspiration to Render | Atelier AI",
+      "description": "Describe your design brief in natural language. Multi-agents search The Met archives and contemporary runway trends, then deliver a moodboard, editorial render, and communication summary in one session.",
+      "keywords": "design studio, AI moodboard, Met museum fashion, editorial fashion render"
+    },
+    "panoramaWeaver": {
+      "title": "Panorama Weaver — Fabric-Faithful Garment Renders | Atelier AI",
+      "description": "Upload fabric references with human-scale cues. Atelier AI analyzes motif scale, openwork density, and edge structure, then generates editorial garment renders that preserve your fabric identity.",
+      "keywords": "panorama weaver, fabric swatch to garment, AI fashion render, motif scale fidelity, fabric factory proposal"
+    },
+    "garmentThreeView": {
+      "title": "Garment Three Views — Production Technical Sheets | Atelier AI",
+      "description": "Turn a single garment photo into ghost-mannequin front views and side-by-side three-view technical sheets on pure white — built for sampling and factory alignment.",
+      "keywords": "garment three view, technical flat, ghost mannequin, apparel tech pack, production drawing AI"
+    },
+    "library": {
+      "title": "30-Day Design Library — Saved Renders & Videos | Atelier AI",
+      "description": "Browse, search, and annotate AI-generated fashion images and videos from every Atelier AI workflow. Sessions are grouped for multi-round client reviews.",
+      "keywords": "fashion design library, AI render archive, client review, apparel workflow history"
+    },
+    "about": {
+      "title": "About Atelier AI — Intelligent Fashion Creative Platform",
+      "description": "Learn how Atelier AI helps fashion brands, design studios, and factories align style direction faster with verifiable references, fabric-faithful renders, and transparent multi-agent workflows.",
+      "keywords": "Atelier AI, fashion AI platform, apparel supply chain, multi-agent design, fabric fidelity"
+    }
+  },
   "about": {
     "eyebrow": "Project",
     "title": "About Atelier AI",
@@ -145,6 +218,31 @@
     "highlight2Body": "Help teams align on style direction faster before briefing and sampling — from fabric intent and silhouette references to final garment renders, providing clear visual evidence for internal reviews and client conversations.",
     "highlight3Title": "Reshape industry efficiency, unlock core creativity",
     "highlight3Body": "In apparel, the bottleneck is rarely a lack of ideas. It is the time spent finding references, producing look visuals, and repeatedly aligning style details. Atelier AI aims to compress that front-end work into a much shorter cycle — so designers can focus on silhouette, fabric, and construction decisions, while factory and business teams join the conversation earlier to decide more efficiently whether and how to sample and produce.",
+    "workflowsTitle": "Three core workflows",
+    "workflow1Title": "Design Studio — inspiration to editorial render",
+    "workflow1Body": "Describe silhouette, era mood, or fabric intent in natural language. Agents search The Met's 500,000+ open-access collection alongside contemporary runway and editorial sources, assemble a moodboard, and generate a high-fidelity fashion image with a communication summary — all in one session.",
+    "workflow2Title": "Panorama Weaver — swatch to runway look",
+    "workflow2Body": "Upload 1–2 fabric references with human-scale cues. The system quantifies motif size, repeat layout, openwork density, and edge structure, applies fidelity constraints, then composes editorial garment renders — optionally with a four-panel grid or motion video for trade shows.",
+    "workflow3Title": "Garment Three Views — showroom to factory sheet",
+    "workflow3Body": "From a single garment photo, generate a clean ghost-mannequin front view and a combined front-side-back technical sheet on pure white — preserving openwork structure and fabric texture for sampling conversations.",
+    "audienceTitle": "Who benefits",
+    "audience1Title": "Brands & buyers",
+    "audience1Body": "Align on style direction faster with visual evidence instead of repeated verbal revisions.",
+    "audience2Title": "Design studios",
+    "audience2Body": "Explore heritage and contemporary references in parallel for seasonal themes and client pitches.",
+    "audience3Title": "Fabric & lace suppliers",
+    "audience3Body": "Visualize swatches on garments without AI altering motif scale — a common pain point in lace sales.",
+    "audience4Title": "Factories & production teams",
+    "audience4Body": "Supplement hero renders with three-view sheets before sampling to reduce structural misunderstandings.",
+    "faqTitle": "Frequently asked questions",
+    "faq1Q": "Where does design inspiration come from?",
+    "faq1A": "Design Studio pulls historical references from The Metropolitan Museum of Art open-access collection and contemporary visuals from live search. Prompt generation is constrained to retrieved references — not free-form model memory.",
+    "faq2Q": "How does Atelier AI keep fabric motifs accurate?",
+    "faq2A": "Panorama Weaver first outputs a structured fabric analysis report, then generates explicit fidelity rules (motif scale, openwork density, edge shape) before rendering. The task is defined as fabric preservation, not creative reinterpretation.",
+    "faq3Q": "Can teams review past proposals?",
+    "faq3A": "Yes. Key renders from every workflow are saved to the 30-day library, grouped by session. You can search, favorite, and annotate titles or client notes for multi-round reviews.",
+    "faq4Q": "Is the generation process auditable?",
+    "faq4A": "Each Design Studio run exposes agent logs, design state, and a media gallery so teams can explain why a render looks the way it does — useful for client and investor conversations.",
     "contactTitle": "Contact",
     "contactEmailLabel": "Email",
     "contactEmail": "yefang811@foxmail.com"

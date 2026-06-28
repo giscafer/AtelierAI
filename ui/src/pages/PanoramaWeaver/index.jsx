@@ -21,10 +21,17 @@ import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { compressImagesForUpload } from '@/lib/compressImage.js';
+import {
+  isFabricWeaverWorkflow,
+  WS_FABRIC_WEAVER_IMAGES_COMPLETE,
+  WS_FABRIC_WEAVER_VIDEO_COMPLETE,
+  WS_START_FABRIC_WEAVER,
+  WS_VIDEO_FABRIC_WEAVER,
+} from '@/constants/workflows.js';
 
 const MAX_REFERENCE_IMAGES = 2;
 
-export default function LaceVisualPage() {
+export default function PanoramaWeaverPage() {
   const { t } = useTranslation();
   const { sendJsonMessage, lastJsonMessage, readyState } = useWebSocketContext();
   const fileInputRef = useRef(null);
@@ -58,7 +65,7 @@ export default function LaceVisualPage() {
   useEffect(() => {
     if (!lastJsonMessage) return;
     const { event, data } = lastJsonMessage;
-    if (data?.workflow !== 'lace_visual') return;
+    if (!isFabricWeaverWorkflow(data?.workflow)) return;
 
     const phase = data.phase;
 
@@ -74,19 +81,19 @@ export default function LaceVisualPage() {
       }
     }
 
-    if (event === 'lace_visual_images_complete') {
+    if (event === WS_FABRIC_WEAVER_IMAGES_COMPLETE) {
       setSessionId(data.session_id);
       setLoadingImages(false);
       setImageError('');
     }
 
-    if (event === 'lace_visual_video_complete') {
+    if (event === WS_FABRIC_WEAVER_VIDEO_COMPLETE) {
       setLoadingVideo(false);
       setVideoError('');
     }
 
     if (event === 'error') {
-      const message = typeof data === 'string' ? data : data.message || t('lace.unknownError');
+      const message = typeof data === 'string' ? data : data.message || t('panoramaWeaver.unknownError');
       if (phase === 'video') {
         setVideoError(message);
         setLoadingVideo(false);
@@ -101,7 +108,7 @@ export default function LaceVisualPage() {
     (fileList) => {
       const incoming = Array.from(fileList || []).filter((f) => f.type.startsWith('image/'));
       if (incoming.length === 0) {
-        setImageError(t('lace.invalidFile'));
+        setImageError(t('panoramaWeaver.invalidFile'));
         return;
       }
 
@@ -145,7 +152,7 @@ export default function LaceVisualPage() {
   const handleGenerateGarments = useCallback(async () => {
     if (!canGenerateGarments) return;
     if (!isWsReady) {
-      setImageError(t('lace.wsError'));
+      setImageError(t('panoramaWeaver.wsError'));
       return;
     }
 
@@ -159,7 +166,7 @@ export default function LaceVisualPage() {
       const images = await compressImagesForUpload(referenceImages.map(({ file }) => file));
 
       sendJsonMessage({
-        event: 'start_lace_visual',
+        event: WS_START_FABRIC_WEAVER,
         data: {
           session_id: newSessionId,
           images,
@@ -169,7 +176,7 @@ export default function LaceVisualPage() {
       });
     } catch {
       setLoadingImages(false);
-      setImageError(t('lace.unknownError'));
+      setImageError(t('panoramaWeaver.unknownError'));
     }
   }, [
     canGenerateGarments,
@@ -184,18 +191,18 @@ export default function LaceVisualPage() {
 
   const handleGenerateVideo = useCallback(() => {
     if (!sessionId) {
-      setVideoError(t('lace.needImagesFirst'));
+      setVideoError(t('panoramaWeaver.needImagesFirst'));
       return;
     }
     if (!sceneDescription.trim()) {
-      setVideoError(t('lace.needScene'));
+      setVideoError(t('panoramaWeaver.needScene'));
       return;
     }
 
     setVideoError('');
     setLoadingVideo(true);
     sendJsonMessage({
-      event: 'lace_visual_video',
+      event: WS_VIDEO_FABRIC_WEAVER,
       data: {
         session_id: sessionId,
         selected_image: parseInt(selectedImage, 10),
@@ -224,16 +231,16 @@ export default function LaceVisualPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-8">
       <header className="space-y-2">
-        <p className="text-xs font-medium uppercase tracking-[0.2em] text-primary">{t('lace.eyebrow')}</p>
-        <h1 className="font-serif text-4xl font-semibold">{t('lace.title')}</h1>
-        <p className="text-muted-foreground">{t('lace.subtitle')}</p>
+        <p className="text-xs font-medium uppercase tracking-[0.2em] text-primary">{t('panoramaWeaver.eyebrow')}</p>
+        <h1 className="font-serif text-4xl font-semibold">{t('panoramaWeaver.title')}</h1>
+        <p className="text-muted-foreground">{t('panoramaWeaver.subtitle')}</p>
       </header>
 
       <Card>
         <CardHeader>
           <div className="flex items-center gap-2">
             <ImageIcon className="h-5 w-5 text-primary" />
-            <CardTitle>{t('lace.garmentSection')}</CardTitle>
+            <CardTitle>{t('panoramaWeaver.garmentSection')}</CardTitle>
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -276,15 +283,15 @@ export default function LaceVisualPage() {
             {loadingImages ? (
               <div className="flex flex-col items-center gap-3">
                 <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                <p className="text-sm text-muted-foreground">{t('lace.generatingImages')}</p>
+                <p className="text-sm text-muted-foreground">{t('panoramaWeaver.generatingImages')}</p>
               </div>
             ) : (
               <div className="flex flex-col items-center gap-3">
                 <CloudUpload className="h-10 w-10 text-muted-foreground" />
-                <p className="font-medium">{t('lace.uploadTitle')}</p>
-                <p className="text-sm text-muted-foreground">{t('lace.uploadHint')}</p>
+                <p className="font-medium">{t('panoramaWeaver.uploadTitle')}</p>
+                <p className="text-sm text-muted-foreground">{t('panoramaWeaver.uploadHint')}</p>
                 <p className="text-xs text-muted-foreground">
-                  {t('lace.uploadCount', { current: referenceImages.length, max: MAX_REFERENCE_IMAGES })}
+                  {t('panoramaWeaver.uploadCount', { current: referenceImages.length, max: MAX_REFERENCE_IMAGES })}
                 </p>
               </div>
             )}
@@ -301,7 +308,7 @@ export default function LaceVisualPage() {
                   />
                   <div className="absolute inset-x-0 top-0 flex items-center justify-between bg-gradient-to-b from-black/50 to-transparent px-2 py-1.5">
                     <span className="text-xs font-medium text-white">
-                      {t('lace.referenceN', { n: index + 1 })}
+                      {t('panoramaWeaver.referenceN', { n: index + 1 })}
                     </span>
                     {!loadingImages && (
                       <Button
@@ -324,13 +331,13 @@ export default function LaceVisualPage() {
           )}
 
           <div className="space-y-2">
-            <Label htmlFor="garment-constraints">{t('lace.constraintsLabel')}</Label>
+            <Label htmlFor="garment-constraints">{t('panoramaWeaver.constraintsLabel')}</Label>
             <Textarea
               id="garment-constraints"
               rows={1}
-              className="min-h-9 resize-y"
+              className="min-h-12 resize-y"
               value={garmentConstraints}
-              placeholder={t('lace.constraintsPlaceholder')}
+              placeholder={t('panoramaWeaver.constraintsPlaceholder')}
               onChange={(e) => setGarmentConstraints(e.target.value)}
               disabled={loadingImages}
             />
@@ -345,8 +352,8 @@ export default function LaceVisualPage() {
               disabled={loadingImages}
             />
             <span className="space-y-0.5">
-              <span className="block text-sm font-medium">{t('lace.includeGridLabel')}</span>
-              <span className="block text-xs text-muted-foreground">{t('lace.includeGridHint')}</span>
+              <span className="block text-sm font-medium">{t('panoramaWeaver.includeGridLabel')}</span>
+              <span className="block text-xs text-muted-foreground">{t('panoramaWeaver.includeGridHint')}</span>
             </span>
           </label>
 
@@ -358,23 +365,23 @@ export default function LaceVisualPage() {
             {loadingImages ? (
               <>
                 <Loader2 className="animate-spin" />
-                {t('lace.generatingImages')}
+                {t('panoramaWeaver.generatingImages')}
               </>
             ) : (
               <>
                 <Sparkles />
-                {t('lace.generateGarments')}
+                {t('panoramaWeaver.generateGarments')}
               </>
             )}
           </Button>
 
-          {hasGarmentImages && <AgentArtifactGallery artifacts={imageArtifacts} layout="lace-garments" />}
+          {hasGarmentImages && <AgentArtifactGallery artifacts={imageArtifacts} layout="fabric-garments" />}
 
           {analysis && (
             <Accordion type="single" collapsible className="rounded-lg border px-4">
               <AccordionItem value="analysis" className="border-none">
                 <AccordionTrigger className="py-3 hover:no-underline">
-                  {t('lace.analysisTitle')}
+                  {t('panoramaWeaver.analysisTitle')}
                 </AccordionTrigger>
                 <AccordionContent>
                   <div className="prose prose-sm max-w-none text-muted-foreground dark:prose-invert">
@@ -393,9 +400,9 @@ export default function LaceVisualPage() {
         <CardHeader>
           <div className="flex flex-wrap items-center gap-2">
             <Film className="h-5 w-5 text-accent-foreground" />
-            <CardTitle>{t('lace.videoSection')}</CardTitle>
+            <CardTitle>{t('panoramaWeaver.videoSection')}</CardTitle>
             <CardDescription className="ml-0 w-full sm:ml-2 sm:w-auto">
-              ({t('lace.videoOptional')})
+              ({t('panoramaWeaver.videoOptional')})
             </CardDescription>
           </div>
         </CardHeader>
@@ -408,18 +415,18 @@ export default function LaceVisualPage() {
 
           {!hasGarmentImages ? (
             <Alert variant="info">
-              <AlertDescription>{t('lace.videoHintEmpty')}</AlertDescription>
+              <AlertDescription>{t('panoramaWeaver.videoHintEmpty')}</AlertDescription>
             </Alert>
           ) : (
             <div className="space-y-4">
               <Alert variant="success">
                 <AlertDescription>
-                  {t('lace.videoHintReady', { count: imageArtifacts.length })}
+                  {t('panoramaWeaver.videoHintReady', { count: imageArtifacts.length })}
                 </AlertDescription>
               </Alert>
 
               <div className="space-y-3">
-                <Label>{t('lace.selectImage')}</Label>
+                <Label>{t('panoramaWeaver.selectImage')}</Label>
                 <RadioGroup
                   className="flex flex-wrap gap-4"
                   value={selectedImage}
@@ -429,7 +436,7 @@ export default function LaceVisualPage() {
                     <div key={i + 1} className="flex items-center gap-2">
                       <RadioGroupItem value={String(i + 1)} id={`img-${i + 1}`} />
                       <Label htmlFor={`img-${i + 1}`}>
-                        {artifact.is_grid ? t('lace.gridImage') : t('lace.imageN', { n: i + 1 })}
+                        {artifact.is_grid ? t('panoramaWeaver.gridImage') : t('panoramaWeaver.imageN', { n: i + 1 })}
                       </Label>
                     </div>
                   ))}
@@ -437,12 +444,12 @@ export default function LaceVisualPage() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="scene">{t('lace.sceneLabel')}</Label>
+                <Label htmlFor="scene">{t('panoramaWeaver.sceneLabel')}</Label>
                 <Textarea
                   id="scene"
                   rows={3}
                   value={sceneDescription}
-                  placeholder={t('lace.scenePlaceholder')}
+                  placeholder={t('panoramaWeaver.scenePlaceholder')}
                   onChange={(e) => setSceneDescription(e.target.value)}
                 />
               </div>
@@ -454,12 +461,12 @@ export default function LaceVisualPage() {
                 {loadingVideo ? (
                   <>
                     <Loader2 className="animate-spin" />
-                    {t('lace.generatingVideo')}
+                    {t('panoramaWeaver.generatingVideo')}
                   </>
                 ) : (
                   <>
                     <Film />
-                    {t('lace.generateVideo')}
+                    {t('panoramaWeaver.generateVideo')}
                   </>
                 )}
               </Button>

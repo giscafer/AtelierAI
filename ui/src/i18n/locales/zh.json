@@ -16,11 +16,44 @@
   },
   "nav": {
     "main": "工作室",
-    "home": "设计工坊",
-    "laceVisual": "全景织造师",
+    "home": "首页",
+    "designStudio": "设计工坊",
+    "panoramaWeaver": "全景织造师",
     "garmentThreeView": "服装三视图",
     "library": "作品库",
     "about": "项目介绍"
+  },
+  "landing": {
+    "navLabel": "主导航",
+    "heroEyebrow": "时尚工坊",
+    "heroTitle": "从灵感到对齐，压缩到小时级",
+    "heroSubtitle": "Atelier AI 帮助品牌、设计工作室与工厂团队，在立项与打样前更快完成款式方向对齐。参考有据、面料可量化、过程透明。",
+    "heroCta": "进入设计工坊",
+    "heroSecondary": "了解产品",
+    "heroImageAlt": "Atelier AI 生成的 editorial 级服装效果图示例",
+    "heroStat": "三大工作流",
+    "heroStatLabel": "灵感探索 · 面料保真成衣 · 生产级三视图",
+    "workflowsTitle": "一条供应链，三种刚需",
+    "workflowsSubtitle": "每条工作流针对服装立项与打样阶段的真实场景设计，产出自动归档至作品库。",
+    "workflowDesignTitle": "设计工坊",
+    "workflowDesignBody": "自然语言简报驱动，并行检索 MET 馆藏与当代秀场，一轮会话完成灵感拼贴与成图。",
+    "workflowWeaverTitle": "全景织造师",
+    "workflowWeaverBody": "先解析面料花型尺度与镂空结构，再生成保真成衣效果图，专为蕾丝与面料行业设计。",
+    "workflowThreeViewTitle": "服装三视图",
+    "workflowThreeViewBody": "单张参考图生成 ghost mannequin 正面图与正侧背技术图，连接秀场与工厂。",
+    "workflowLibraryTitle": "30 天作品库",
+    "workflowLibraryBody": "按设计会话分组保存成图，支持搜索、收藏与客户备注，支撑多轮评审。",
+    "explore": "开始使用",
+    "trustTitle": "为什么结果可信",
+    "trust1Title": "参考有据",
+    "trust1Body": "历史灵感来自大都会艺术博物馆正式开放馆藏，当代参考来自实时检索，拼贴与日志全程可见。",
+    "trust2Title": "面料先量化",
+    "trust2Body": "全景织造师先输出结构化解析报告与保真约束，再进入成图，花型尺度不被随意放大缩小。",
+    "trust3Title": "产出可追溯",
+    "trust3Body": "智能体日志、设计日志与作品库归档，团队可以向客户展示完整的探索路径。",
+    "ctaTitle": "准备好缩短款式对齐周期了吗？",
+    "ctaBody": "从设计简报到可评审的成图方案，传统流程需要数天。在 Atelier AI 中，往往只需一次会话。",
+    "footer": "© {{year}} Atelier AI. 保留所有权利。"
   },
   "home": {
     "eyebrow": "灵感画布",
@@ -37,15 +70,22 @@
     "gallery": {
       "designInspirations": "设计灵感",
       "fashionImage": "生成的时尚图"
-    }
+    },
+    "capabilitiesTitle": "探索 Atelier AI 工作流",
+    "capability1Title": "全景织造师",
+    "capability1Body": "将面料小样转化为保真成衣效果图，用于品牌提案与展会推介。",
+    "capability2Title": "服装三视图",
+    "capability2Body": "基于单张参考图生成镂空正面图与生产级三视图技术图。",
+    "capability3Title": "30 天作品库",
+    "capability3Body": "在多轮客户反馈中回顾、标注并分享已保存的成图方案。"
   },
-  "lace": {
+  "panoramaWeaver": {
     "eyebrow": "从面料到秀场",
     "title": "全景织造师",
     "subtitle": "最多上传 2 张面料参考图，补充创意要求后一键成衣效果图；还可基于成衣图生成视频。",
     "garmentSection": "成衣生图",
-    "videoSection": "动态视频",
-    "videoOptional": "可选，需先完成成衣生图",
+    "videoSection": "动态秀场",
+    "videoOptional": "需先完成成衣生图",
     "uploadTitle": "拖拽或点击上传面料参考图",
     "uploadHint": "面料花样细节与人体对比图（JPEG / PNG，最多 2 张）",
     "uploadCount": "已选 {{current}} / {{max}} 张",
@@ -64,7 +104,7 @@
     "scenePlaceholder": "例如：模特走在巴黎街头、在极简工作室微风吹拂",
     "generateVideo": "生成动态展示视频",
     "generatingVideo": "正在生成视频…",
-    "videoHintEmpty": "生成成衣图后，可在此选择图片并描述场景，继续生成动态展示视频。",
+    "videoHintEmpty": "💡 匠心延伸：成衣图织就后，选择满意的作品并赋予秀场场景描述，即可一键定格 Runway 级动态展示视频。",
     "videoHintReady": "已生成 {{count}} 张成衣效果图。如需动态视频，请选择图片并描述场景。",
     "invalidFile": "请上传图片文件（JPEG 或 PNG）。",
     "wsError": "WebSocket 未连接，请稍后重试。",
@@ -97,10 +137,11 @@
     "loadError": "无法加载作品库，请确认 GCS 配置后重试。",
     "filterAll": "全部",
     "workflow": {
+      "fabric_weaver": "全景织造师",
       "lace_visual": "全景织造师",
       "garment_three_view": "服装三视图",
       "marketing": "设计工坊",
-      "laceVisual": "全景织造师",
+      "fabricWeaver": "全景织造师",
       "threeView": "服装三视图"
     },
     "searchPlaceholder": "搜索标题、备注…",
@@ -117,11 +158,11 @@
     "deleteConfirmBody": "此操作不可撤销，图片将从作品库中永久移除。",
     "deleteConfirmBodyGroup": "将删除该次设计的 {{count}} 张图片，此操作不可撤销。",
     "sessionTitle": "设计工坊 · 灵感与成图",
-    "sessionTitleLace": "全景织造师 · 成衣效果图",
+    "sessionTitleFabricWeaver": "全景织造师 · 成衣效果图",
     "sessionTitleThreeView": "服装三视图 · 成图",
     "groupImages": "{{count}} 张",
     "zoomPreview": "放大预览",
-    "videoSection": "生成动态视频",
+    "videoSection": "生成秀场视频",
     "videoHint": "基于作品库图片生成视频，生成后会自动保存到作品库。",
     "savedVideoTitle": "已保存的视频",
     "viewSavedVideo": "查看已保存视频",
@@ -134,6 +175,38 @@
     "wsError": "WebSocket 未连接，请稍后重试。",
     "needScene": "请填写视频场景描述。"
   },
+  "seo": {
+    "landing": {
+      "title": "Atelier AI 时尚工坊 — 智能服装协同创意平台",
+      "description": "Atelier AI 将服装立项与打样前的视觉对齐从数天压缩到小时级。三大工作流覆盖灵感探索、面料保真成衣与生产级三视图，参考有据、过程透明。",
+      "keywords": "Atelier AI, 时尚工坊, AI 服装设计, 面料保真成图, 服装三视图, 灵感拼贴"
+    },
+    "designStudio": {
+      "title": "设计工坊 — 从灵感到成图 | Atelier AI",
+      "description": "用自然语言描述设计简报，多智能体协同检索大都会博物馆馆藏与当代秀场趋势，在一轮会话内生成灵感拼贴、时尚成图与沟通摘要。",
+      "keywords": "设计工坊, AI 灵感拼贴, 大都会博物馆服饰, 时尚成图, moodboard"
+    },
+    "panoramaWeaver": {
+      "title": "全景织造师 — 面料保真成衣效果图 | Atelier AI",
+      "description": "上传含人体比例参照的面料参考图，系统自动解析花型尺度、镂空密度与边缘结构，生成忠实还原面料身份的 editorial 级成衣渲染图。",
+      "keywords": "全景织造师, 面料小样成衣, AI 时尚成图, 花型保真, 面料工厂提案"
+    },
+    "garmentThreeView": {
+      "title": "服装三视图 — 生产级技术图 | Atelier AI",
+      "description": "一张服装参考图即可生成镂空正面图与正侧背三视图技术图，纯白背景、无人体假模特，适用于打样前对齐与工厂沟通。",
+      "keywords": "服装三视图, 技术平铺图, ghost mannequin, 技术包, 生产制图 AI"
+    },
+    "library": {
+      "title": "30 天作品库 — 成图与视频归档 | Atelier AI",
+      "description": "浏览、搜索并标注各工作流自动保存的 AI 时尚成图与视频，按设计会话分组，支撑多轮客户评审。",
+      "keywords": "服装设计作品库, AI 成图归档, 客户评审, 款式方案追溯"
+    },
+    "about": {
+      "title": "关于 Atelier AI — 智能服装协同创意平台",
+      "description": "了解 Atelier AI 如何帮助服装品牌、设计工作室与工厂团队，以可验证的参考来源、面料保真成图与透明的多智能体流程，更快完成款式方向对齐。",
+      "keywords": "Atelier AI, 时尚工坊, 服装 AI 平台, 供应链打样, 多智能体设计, 面料保真"
+    }
+  },
   "about": {
     "eyebrow": "项目",
     "title": "项目介绍",
@@ -145,6 +218,31 @@
     "highlight2Body": "帮助团队在立项与打样前，更快速地完成款式方向的对齐——从面料意向、廓形参考到最终的成衣效果图，为内部评审与客户沟通提供直观的可视化依据。",
     "highlight3Title": "重塑行业效率，释放核心创造力",
     "highlight3Body": "服装行业的瓶颈往往不在于「缺乏想法」，而在于寻找参考、出效果图、反复对齐款式细节所消耗的大量时间。Atelier AI 旨在将这些前置工作压缩到极短的周期内，让设计师能将精力集中在廓形、面料与工艺等关键决策上；同时让工厂与业务团队更早参与讨论，从而更高效地决策是否投产与如何打样。",
+    "workflowsTitle": "三大核心工作流",
+    "workflow1Title": "设计工坊 — 从灵感到 editorial 成图",
+    "workflow1Body": "用自然语言描述廓形意向、时代氛围或面料偏好。智能体并行检索大都会艺术博物馆 50 万+ 开放馆藏与当代秀场资料，整理灵感拼贴，并在一轮会话内生成高保真时尚成图与沟通摘要。",
+    "workflow2Title": "全景织造师 — 从小样到秀场成衣",
+    "workflow2Body": "上传 1–2 张含人体比例参照的面料图。系统量化花型尺度、重复排列、镂空密度与边缘形态，生成保真约束后再成图；可选四宫格排版或动态展示视频，用于展会与客户提案。",
+    "workflow3Title": "服装三视图 — 从秀场感到生产感",
+    "workflow3Body": "基于单张服装参考图，生成纯白背景的 ghost mannequin 正面图，以及正、侧、背三视图技术图，保留蕾丝结构与面料质感，服务打样与技术沟通。",
+    "audienceTitle": "适用对象",
+    "audience1Title": "品牌与买手",
+    "audience1Body": "以可视化依据替代反复口头描述，更快完成款式方向对齐。",
+    "audience2Title": "设计工作室",
+    "audience2Body": "历史馆藏与当代趋势并行探索，适合季度主题系列与客户提案。",
+    "audience3Title": "面料与蕾丝工厂",
+    "audience3Body": "将小样可视化为成衣方案，并避免 AI 随意放大缩小花型——面料行业最常见的 AI 痛点。",
+    "audience4Title": "工厂与生产团队",
+    "audience4Body": "在打样前补充三视图技术图，减少仅依赖单张效果图带来的结构理解偏差。",
+    "faqTitle": "常见问题",
+    "faq1Q": "设计灵感从哪里来？",
+    "faq1A": "设计工坊的历史参考来自大都会艺术博物馆正式开放馆藏，当代参考来自实时检索。提示词生成阶段约束为仅使用检索到的参考，而非模型的自由联想。",
+    "faq2Q": "如何保证蕾丝与面料花型准确？",
+    "faq2A": "全景织造师先输出结构化面料解析报告，再生成明确的保真规则（花型尺度、镂空密度、边缘形态），最后才进入成图。任务定义为面料保真，而非创意再诠释。",
+    "faq3Q": "团队可以回顾历史方案吗？",
+    "faq3A": "可以。各工作流的关键成图会自动保存至 30 天作品库，按会话分组，支持搜索、收藏以及标题与客户备注，便于多轮评审。",
+    "faq4Q": "生成过程是否可审计？",
+    "faq4A": "设计工坊每次运行提供智能体日志、设计日志与媒体画廊，团队可以展示完整的探索路径，向客户或投资者解释成图依据。",
     "contactTitle": "联系信息",
     "contactEmailLabel": "邮箱",
     "contactEmail": "yefang811@foxmail.com"

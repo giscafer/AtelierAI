@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { ReadyState } from 'react-use-websocket';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -14,7 +15,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 
-export default function HomePage() {
+export default function DesignStudioPage() {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const { sendJsonMessage, lastJsonMessage, readyState } = useWebSocketContext();
@@ -171,6 +172,28 @@ export default function HomePage() {
           </CardContent>
         </Card>
       )}
+
+      <section className="space-y-4 border-t border-border pt-8" aria-labelledby="capabilities-heading">
+        <h2 id="capabilities-heading" className="font-serif text-2xl font-semibold">
+          {t('home.capabilitiesTitle')}
+        </h2>
+        <div className="grid gap-4 sm:grid-cols-3">
+          {[
+            { to: '/panorama-weaver', titleKey: 'capability1Title', bodyKey: 'capability1Body' },
+            { to: '/garment-three-view', titleKey: 'capability2Title', bodyKey: 'capability2Body' },
+            { to: '/library', titleKey: 'capability3Title', bodyKey: 'capability3Body' },
+          ].map(({ to, titleKey, bodyKey }) => (
+            <Link
+              key={to}
+              to={to}
+              className="group rounded-lg border border-border bg-card/60 p-4 transition-colors hover:border-primary/40 hover:bg-card"
+            >
+              <h3 className="font-medium text-foreground group-hover:text-primary">{t(`home.${titleKey}`)}</h3>
+              <p className="mt-2 text-sm text-muted-foreground leading-relaxed">{t(`home.${bodyKey}`)}</p>
+            </Link>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }

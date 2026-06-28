@@ -24,7 +24,8 @@ IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 VIDEO_EXTENSIONS = {".mp4", ".webm", ".mov"}
 
 WORKFLOW_LABELS = {
-    "lace_visual": "Lace Visual Director",
+    "fabric_weaver": "Panorama Weaver",
+    "lace_visual": "Panorama Weaver",
     "garment_three_view": "Garment Three Views",
     "marketing": "Design Studio",
 }
@@ -336,7 +337,7 @@ def save_video_to_library(
     source_image_id: str = "",
     session_id: str = "",
     scene_description: str = "",
-    filename: str = "lace_visual_video.mp4",
+    filename: str = "fabric_weaver_video.mp4",
     section_name: str = "动态展示视频",
 ) -> dict:
     """Persist a generated video under the library videos prefix."""

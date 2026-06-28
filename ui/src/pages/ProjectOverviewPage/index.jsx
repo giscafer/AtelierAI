@@ -1,14 +1,23 @@
 import { useTranslation } from 'react-i18next';
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '@/components/ui/accordion';
 import { Card, CardContent } from '@/components/ui/card';
 
 const HIGHLIGHTS = ['highlight1', 'highlight2', 'highlight3'];
+const WORKFLOWS = ['workflow1', 'workflow2', 'workflow3'];
+const AUDIENCES = ['audience1', 'audience2', 'audience3', 'audience4'];
+const FAQ_ITEMS = ['faq1', 'faq2', 'faq3', 'faq4'];
 
 export default function ProjectOverviewPage() {
   const { t } = useTranslation();
   const contactEmail = t('about.contactEmail');
 
   return (
-    <div className="mx-auto max-w-3xl space-y-8">
+    <article className="mx-auto max-w-3xl space-y-8">
       <section className="space-y-4">
         <header className="space-y-2">
           <p className="text-xs font-medium uppercase tracking-[0.2em] text-primary">{t('about.eyebrow')}</p>
@@ -32,6 +41,56 @@ export default function ProjectOverviewPage() {
         </Card>
       </section>
 
+      <section className="space-y-4" aria-labelledby="workflows-heading">
+        <h2 id="workflows-heading" className="font-serif text-2xl font-semibold">
+          {t('about.workflowsTitle')}
+        </h2>
+        <div className="space-y-4">
+          {WORKFLOWS.map((key) => (
+            <Card key={key}>
+              <CardContent className="space-y-2 pt-6 text-muted-foreground leading-relaxed">
+                <h3 className="text-lg font-semibold text-foreground">{t(`about.${key}Title`)}</h3>
+                <p>{t(`about.${key}Body`)}</p>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      </section>
+
+      <section className="space-y-4" aria-labelledby="audience-heading">
+        <h2 id="audience-heading" className="font-serif text-2xl font-semibold">
+          {t('about.audienceTitle')}
+        </h2>
+        <Card>
+          <CardContent className="grid gap-6 pt-6 sm:grid-cols-2">
+            {AUDIENCES.map((key) => (
+              <div key={key} className="space-y-1.5">
+                <h3 className="font-medium text-foreground">{t(`about.${key}Title`)}</h3>
+                <p className="text-sm text-muted-foreground leading-relaxed">{t(`about.${key}Body`)}</p>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      </section>
+
+      <section className="space-y-4" aria-labelledby="faq-heading">
+        <h2 id="faq-heading" className="font-serif text-2xl font-semibold">
+          {t('about.faqTitle')}
+        </h2>
+        <Accordion type="single" collapsible className="rounded-lg border border-border bg-card px-4">
+          {FAQ_ITEMS.map((key) => (
+            <AccordionItem key={key} value={key}>
+              <AccordionTrigger className="text-left text-foreground hover:no-underline">
+                {t(`about.${key}Q`)}
+              </AccordionTrigger>
+              <AccordionContent className="text-muted-foreground leading-relaxed">
+                {t(`about.${key}A`)}
+              </AccordionContent>
+            </AccordionItem>
+          ))}
+        </Accordion>
+      </section>
+
       <section className="space-y-4">
         <h2 className="font-serif text-2xl font-semibold">{t('about.contactTitle')}</h2>
 
@@ -48,6 +107,6 @@ export default function ProjectOverviewPage() {
           </CardContent>
         </Card>
       </section>
-    </div>
+    </article>
   );
 }

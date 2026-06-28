@@ -47,7 +47,7 @@ def upload_reference_images(
     uris: list[str] = []
     for index, (image_bytes, mime_type) in enumerate(images, start=1):
         ext = "png" if "png" in mime_type else "jpg"
-        relative_path = f"lace_visual/{session_id}/reference_{index}.{ext}"
+        relative_path = f"fabric_weaver/{session_id}/reference_{index}.{ext}"
         gcs_uri = resolve_gcs_output_uri(bucket_uri, relative_path)
         bucket_name, blob_path = parse_gcs_uri(gcs_uri)
         upload_media_file_to_gcs(bucket_name, blob_path, image_bytes, mime_type)
@@ -95,7 +95,7 @@ async def generate_garment_images(
             prompt=prompt,
             aspect_ratio=aspect_ratio,
             output_gcs_uri=bucket_uri,
-            gcs_blob_path=f"lace_visual/{session_id}/garment_image_{i}.png",
+            gcs_blob_path=f"fabric_weaver/{session_id}/garment_image_{i}.png",
             reference_image_uris=reference_gcs_uris,
             reference_mime_types=reference_mime_types,
         )
@@ -152,10 +152,10 @@ async def generate_scene_video(image_gcs_uri: str, scene_description: str) -> di
     bucket_name, blob_path = parse_gcs_uri(video_gcs_uri)
     video_bytes, video_mime = download_media_file_from_gcs(bucket_name, blob_path)
 
-    filename = "lace_visual_video.mp4"
+    filename = "fabric_weaver_video.mp4"
     local_path = output_folder / filename
     local_path.write_bytes(video_bytes)
-    logger.info("Saved lace visual video to %s", local_path)
+    logger.info("Saved fabric weaver video to %s", local_path)
 
     return {
         "filename": filename,

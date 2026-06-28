@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Outlet } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useWebSocketContext } from '@/contexts/WebSocketContext/index.jsx';
+import { isFabricWeaverWorkflow } from '@/constants/workflows.js';
 
 export default function App() {
   const queryClient = useQueryClient();
@@ -13,12 +14,12 @@ export default function App() {
     const { event, data } = lastJsonMessage;
 
     if (['function_call', 'function_response', 'text_response'].includes(event)) {
-      if (data?.workflow === 'lace_visual' || data?.workflow === 'garment_three_view') return;
+      if (isFabricWeaverWorkflow(data?.workflow) || data?.workflow === 'garment_three_view') return;
       queryClient.setQueryData(['agentLogs'], (prev = []) => [...prev, { event, data }]);
     }
     if (event === 'artifact') {
       if (
-        data?.workflow === 'lace_visual' ||
+        isFabricWeaverWorkflow(data?.workflow) ||
         data?.workflow === 'garment_three_view' ||
         data?.workflow === 'library_video'
       ) {
