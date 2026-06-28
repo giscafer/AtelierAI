@@ -1,4 +1,4 @@
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import {
   Accordion,
   AccordionContent,
@@ -6,11 +6,21 @@ import {
   AccordionTrigger,
 } from '@/components/ui/accordion';
 import { Card, CardContent } from '@/components/ui/card';
+import { MET_LINK_TRANS_COMPONENTS } from '@/config/metMuseumLink.jsx';
 
 const HIGHLIGHTS = ['highlight1', 'highlight2', 'highlight3'];
 const WORKFLOWS = ['workflow1', 'workflow2', 'workflow3'];
 const AUDIENCES = ['audience1', 'audience2', 'audience3', 'audience4'];
 const FAQ_ITEMS = ['faq1', 'faq2', 'faq3', 'faq4'];
+
+const MET_LINK_I18N_KEYS = new Set(['about.workflow1Body', 'about.faq1A']);
+
+function renderAboutText(t, i18nKey) {
+  if (MET_LINK_I18N_KEYS.has(i18nKey)) {
+    return <Trans i18nKey={i18nKey} components={MET_LINK_TRANS_COMPONENTS} />;
+  }
+  return t(i18nKey);
+}
 
 export default function ProjectOverviewPage() {
   const { t } = useTranslation();
@@ -50,7 +60,7 @@ export default function ProjectOverviewPage() {
             <Card key={key}>
               <CardContent className="space-y-2 pt-6 text-muted-foreground leading-relaxed">
                 <h3 className="text-lg font-semibold text-foreground">{t(`about.${key}Title`)}</h3>
-                <p>{t(`about.${key}Body`)}</p>
+                <p>{renderAboutText(t, `about.${key}Body`)}</p>
               </CardContent>
             </Card>
           ))}
@@ -84,7 +94,7 @@ export default function ProjectOverviewPage() {
                 {t(`about.${key}Q`)}
               </AccordionTrigger>
               <AccordionContent className="text-muted-foreground leading-relaxed">
-                {t(`about.${key}A`)}
+                {renderAboutText(t, `about.${key}A`)}
               </AccordionContent>
             </AccordionItem>
           ))}
