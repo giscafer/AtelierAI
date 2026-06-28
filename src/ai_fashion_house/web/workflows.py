@@ -378,7 +378,11 @@ async def run_fabric_weaver_video(job: Job, data: dict) -> None:
             "source_image_id": source_image_id,
         }
         await emitter.emit(FABRIC_WEAVER_VIDEO_COMPLETE, complete_data)
-        await emitter.done(job.id, FABRIC_WEAVER_WORKFLOW, phase="video", **complete_data)
+        await emitter.done(
+            job.id,
+            FABRIC_WEAVER_WORKFLOW,
+            **{k: v for k, v in complete_data.items() if k != "workflow"},
+        )
         if job.user_id:
             record_workflow_complete(
                 job.user_id,
@@ -459,7 +463,7 @@ async def run_garment_three_view(job: Job, data: dict) -> None:
             "session_id": result["session_id"],
         }
         await emitter.emit("garment_three_view_complete", complete_data)
-        await emitter.done(job.id, "garment_three_view", **complete_data)
+        await emitter.done(job.id, "garment_three_view", session_id=result["session_id"])
         if job.user_id:
             record_workflow_complete(
                 job.user_id,
@@ -534,7 +538,11 @@ async def run_library_video(job: Job, data: dict) -> None:
             "library_video": saved_video,
         }
         await emitter.emit("library_video_complete", complete_data)
-        await emitter.done(job.id, "library_video", **complete_data)
+        await emitter.done(
+            job.id,
+            "library_video",
+            **{k: v for k, v in complete_data.items() if k != "workflow"},
+        )
         if job.user_id:
             record_workflow_complete(
                 job.user_id,

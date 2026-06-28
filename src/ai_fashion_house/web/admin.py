@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import math
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from ai_fashion_house.db.models import UserProfile
+from ai_fashion_house.db.models import AuditEvent, UserProfile
 from ai_fashion_house.db.store import get_store, new_audit_event
 from ai_fashion_house.web.auth import AuthUser, require_admin
 
@@ -22,6 +23,16 @@ class UserUpdateBody(BaseModel):
 class FeedbackUpdateBody(BaseModel):
     status: str | None = None
     admin_note: str | None = Field(default=None, max_length=2000)
+
+
+def _audit_event_dict(event: AuditEvent, store: Any) -> dict[str, Any]:
+    data = event.to_dict()
+    if event.user_id:
+        user = store.get_user(event.user_id)
+        data["user_email"] = user.email if user else None
+    else:
+        data["user_email"] = None
+    return data
 
 
 def _record_user_admin_action(admin: AuthUser, target_uid: str, *, changes: dict[str, Any]) -> None:
@@ -42,10 +53,26 @@ async def admin_dashboard(_admin: Annotated[AuthUser, Depends(require_admin)]) -
 @admin_router.get("/users")
 async def admin_list_users(
     _admin: Annotated[AuthUser, Depends(require_admin)],
-    limit: int = Query(default=100, ge=1, le=500),
+    email: str | None = None,
+    status: Literal["active", "suspended"] | None = None,
+    page: int = Query(default=1, ge=1),
+    limit: int = Query(default=10, ge=1, le=100),
 ) -> dict[str, Any]:
-    users = get_store().list_users(limit=limit)
-    return {"users": [u.to_dict() for u in users]}
+    offset = (page - 1) * limit
+    users, total = get_store().list_users(
+        email=email.strip() if email else None,
+        status=status,
+        offset=offset,
+        limit=limit,
+    )
+    pages = math.ceil(total / limit) if total else 0
+    return {
+        "users": [u.to_dict() for u in users],
+        "total": total,
+        "page": page,
+        "limit": limit,
+        "pages": pages,
+    }
 
 
 @admin_router.get("/users/{uid}")
@@ -58,13 +85,13 @@ async def admin_user_detail(
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
-    audit = store.list_audit_events(user_id=uid, limit=20)
+    audit, _ = store.list_audit_events(user_id=uid, limit=20)
     usage = store.list_usage_records(user_id=uid, limit=100)
     total_cost = sum(r.estimated_cost_usd for r in usage)
 
     return {
         "user": user.to_dict(),
-        "recent_audit": [e.to_dict() for e in audit],
+        "recent_audit": [_audit_event_dict(e, store) for e in audit],
         "usage_summary": {
             "total_estimated_cost_usd": round(total_cost, 4),
             "record_count": len(usage),
@@ -127,11 +154,28 @@ async def admin_update_user(
 async def admin_audit_events(
     _admin: Annotated[AuthUser, Depends(require_admin)],
     user_id: str | None = None,
+    email: str | None = None,
     event_type: str | None = None,
-    limit: int = Query(default=100, ge=1, le=500),
+    page: int = Query(default=1, ge=1),
+    limit: int = Query(default=10, ge=1, le=100),
 ) -> dict[str, Any]:
-    events = get_store().list_audit_events(user_id=user_id, event_type=event_type, limit=limit)
-    return {"events": [e.to_dict() for e in events]}
+    store = get_store()
+    offset = (page - 1) * limit
+    events, total = store.list_audit_events(
+        user_id=user_id,
+        email=email.strip() if email else None,
+        event_type=event_type,
+        offset=offset,
+        limit=limit,
+    )
+    pages = math.ceil(total / limit) if total else 0
+    return {
+        "events": [_audit_event_dict(e, store) for e in events],
+        "total": total,
+        "page": page,
+        "limit": limit,
+        "pages": pages,
+    }
 
 
 @admin_router.get("/usage-records")

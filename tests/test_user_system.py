@@ -149,3 +149,99 @@ def test_super_admin_can_change_role():
     response = client.patch("/admin/users/target-user-3", json={"role": "admin"})
     assert response.status_code == 200
     assert response.json()["role"] == "admin"
+
+
+def test_admin_list_users_pagination_and_filters():
+    from ai_fashion_house.db.models import UserProfile, utc_now
+    from ai_fashion_house.db.store import get_store
+
+    store = get_store()
+    for i in range(12):
+        store.upsert_user(
+            UserProfile(
+                uid=f"list-user-{i}",
+                email=f"pager{i}@users-pagination.test",
+                display_name=f"User {i}",
+                role="user",
+                status="suspended" if i % 4 == 0 else "active",
+                created_at=utc_now(),
+            )
+        )
+
+    response = client.get("/admin/users?page=1&limit=10&email=users-pagination.test")
+    assert response.status_code == 200
+    body = response.json()
+    assert len(body["users"]) == 10
+    assert body["total"] == 12
+    assert body["pages"] == 2
+
+    response = client.get("/admin/users?email=pager1@&status=active&limit=10")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total"] == 1
+    assert body["users"][0]["email"] == "pager1@users-pagination.test"
+    assert body["users"][0]["status"] == "active"
+
+    response = client.get("/admin/users?email=users-pagination.test&status=suspended&limit=10")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total"] == 3
+    assert all(u["status"] == "suspended" for u in body["users"])
+
+
+def test_admin_audit_events_pagination_and_filters():
+    from ai_fashion_house.db.models import UserProfile, utc_now
+    from ai_fashion_house.db.store import get_store, new_audit_event
+
+    store = get_store()
+    store.upsert_user(
+        UserProfile(
+            uid="audit-user-a",
+            email="alice@test.local",
+            display_name="Alice",
+            role="user",
+            created_at=utc_now(),
+        )
+    )
+    store.upsert_user(
+        UserProfile(
+            uid="audit-user-b",
+            email="bob@test.local",
+            display_name="Bob",
+            role="user",
+            created_at=utc_now(),
+        )
+    )
+
+    for i in range(15):
+        store.record_audit(
+            new_audit_event(
+                user_id="audit-user-a" if i % 2 == 0 else "audit-user-b",
+                event_type="test.audit.pagination",
+                workflow="marketing",
+            )
+        )
+
+    response = client.get("/admin/audit-events?page=1&limit=10&event_type=test.audit.pagination")
+    assert response.status_code == 200
+    body = response.json()
+    assert len(body["events"]) == 10
+    assert body["total"] == 15
+    assert body["page"] == 1
+    assert body["limit"] == 10
+    assert body["pages"] == 2
+    assert body["events"][0]["user_email"] in ("alice@test.local", "bob@test.local")
+
+    response = client.get(
+        "/admin/audit-events?email=alice&event_type=test.audit.pagination&limit=10"
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total"] == 8
+    assert all(e["event_type"] == "test.audit.pagination" for e in body["events"])
+    assert all("alice" in (e["user_email"] or "") for e in body["events"])
+
+    response = client.get("/admin/audit-events?email=missing-user@test.local")
+    assert response.status_code == 200
+    assert response.json()["total"] == 0
+    assert response.json()["events"] == []

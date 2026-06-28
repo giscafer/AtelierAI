@@ -204,13 +204,11 @@ async def auth_me(user: Annotated[AuthUser, Depends(get_current_user)]) -> dict:
 @api.get("/library")
 async def get_library(
     user: Annotated[AuthUser, Depends(get_current_user)],
-    request: Request,
     days: int = Query(default=RETENTION_DAYS, ge=1, le=90),
     workflow: str | None = None,
     favorites_only: bool = False,
     search: str | None = None,
 ) -> dict:
-    record_library_event(user, "library.view", ip_hash=hash_ip(_client_ip(request)))
     try:
         items = list_library_items(
             user_id=user.uid,
