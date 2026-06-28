@@ -2,14 +2,36 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 
-from ai_fashion_house.db.store import get_store
+from ai_fashion_house.db.models import UserProfile
+from ai_fashion_house.db.store import get_store, new_audit_event
 from ai_fashion_house.web.auth import AuthUser, require_admin
 
 admin_router = APIRouter(prefix="/admin", tags=["admin"])
+
+
+class UserUpdateBody(BaseModel):
+    role: Literal["user", "admin", "super_admin"] | None = None
+    status: Literal["active", "suspended"] | None = None
+
+
+class FeedbackUpdateBody(BaseModel):
+    status: str | None = None
+    admin_note: str | None = Field(default=None, max_length=2000)
+
+
+def _record_user_admin_action(admin: AuthUser, target_uid: str, *, changes: dict[str, Any]) -> None:
+    get_store().record_audit(
+        new_audit_event(
+            user_id=admin.uid,
+            event_type="admin.user_update",
+            metadata={"target_uid": target_uid, **changes},
+        )
+    )
 
 
 @admin_router.get("/dashboard")
@@ -51,6 +73,56 @@ async def admin_user_detail(
     }
 
 
+@admin_router.patch("/users/{uid}")
+async def admin_update_user(
+    uid: str,
+    body: UserUpdateBody,
+    admin: Annotated[AuthUser, Depends(require_admin)],
+) -> dict[str, Any]:
+    if body.role is None and body.status is None:
+        raise HTTPException(status_code=422, detail="No fields to update")
+
+    store = get_store()
+    existing = store.get_user(uid)
+    if not existing:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    changes: dict[str, Any] = {}
+    profile = UserProfile(
+        uid=existing.uid,
+        email=existing.email,
+        display_name=existing.display_name,
+        avatar_url=existing.avatar_url,
+        role=existing.role,
+        status=existing.status,
+        created_at=existing.created_at,
+        last_login_at=existing.last_login_at,
+    )
+
+    if body.status is not None:
+        if uid == admin.uid and body.status == "suspended":
+            raise HTTPException(status_code=403, detail="Cannot suspend your own account")
+        if profile.status != body.status:
+            profile.status = body.status
+            changes["status"] = body.status
+
+    if body.role is not None:
+        if not admin.is_super_admin:
+            raise HTTPException(status_code=403, detail="Super admin access required for role changes")
+        if uid == admin.uid and body.role != admin.role:
+            raise HTTPException(status_code=403, detail="Cannot change your own role")
+        if profile.role != body.role:
+            profile.role = body.role
+            changes["role"] = body.role
+
+    if not changes:
+        return profile.to_dict()
+
+    store.upsert_user(profile)
+    _record_user_admin_action(admin, uid, changes=changes)
+    return profile.to_dict()
+
+
 @admin_router.get("/audit-events")
 async def admin_audit_events(
     _admin: Annotated[AuthUser, Depends(require_admin)],
@@ -86,13 +158,13 @@ async def admin_list_feedback(
 @admin_router.patch("/feedback/{feedback_id}")
 async def admin_update_feedback(
     feedback_id: str,
-    body: dict[str, Any],
+    body: FeedbackUpdateBody,
     _admin: Annotated[AuthUser, Depends(require_admin)],
 ) -> dict[str, Any]:
     updated = get_store().update_feedback(
         feedback_id,
-        status=body.get("status"),
-        admin_note=body.get("admin_note"),
+        status=body.status,
+        admin_note=body.admin_note,
     )
     if not updated:
         raise HTTPException(status_code=404, detail="Feedback not found")

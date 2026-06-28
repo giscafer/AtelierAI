@@ -143,6 +143,7 @@ VITE_FIREBASE_MEASUREMENT_ID=<ga-measurement-id>
 - `BIGQUERY_CAPTIONING_MODEL` 请使用 `gemini-2.5-flash`（`gemini-2.0-flash` 已不被 BigQuery remote model 支持）
 - Cloud Run 通过 ADC 验证 Firebase ID Token 并读写 Firestore；确保运行 SA 具备 Firebase Admin / Cloud Datastore User 权限
 - 首个管理员：登录后在 Firestore `users/{uid}` 将 `role` 设为 `admin`
+- 角色分配（升/降管理员）需 `super_admin`；封禁/解封 `admin` 与 `super_admin` 均可，在管理后台「用户」Tab 操作
 - 作品库按用户隔离：`library/users/{uid}/images|videos/...`；历史匿名 GCS 对象对普通用户不可见
 
 ---

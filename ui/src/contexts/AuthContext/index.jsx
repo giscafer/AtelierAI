@@ -93,6 +93,7 @@ export function AuthProvider({ children }) {
       loading,
       isAuthenticated: authDisabled || Boolean(user),
       isAdmin: profile?.role === 'admin' || profile?.role === 'super_admin',
+      isSuperAdmin: profile?.role === 'super_admin',
       authDisabled,
       signInGoogle,
       signInEmailLink,

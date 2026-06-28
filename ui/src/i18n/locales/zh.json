@@ -34,6 +34,7 @@
     "guest": "访客",
     "roleUser": "普通用户",
     "roleAdmin": "管理员",
+    "roleSuperAdmin": "超级管理员",
     "suspended": "已封禁",
     "userId": "用户 ID",
     "feedbackCount": "已提交反馈",
@@ -74,10 +75,29 @@
   },
   "admin": {
     "title": "管理后台",
-    "subtitle": "用户、用量与反馈（运营只读视图）",
+    "subtitle": "用户管理、行为日志与反馈处理",
     "email": "邮箱",
+    "displayName": "昵称",
     "role": "角色",
+    "status": "状态",
+    "active": "正常",
     "created": "注册时间",
+    "time": "时间",
+    "eventType": "事件类型",
+    "workflow": "工作流",
+    "userId": "用户 ID",
+    "submittedBy": "提交人",
+    "submittedAt": "提交时间",
+    "adminNote": "管理员备注",
+    "loading": "加载中…",
+    "loadError": "加载失败，请稍后重试",
+    "count": "共 {{count}} 条",
+    "anonymous": "匿名",
+    "actions": "操作",
+    "suspend": "封禁",
+    "unsuspend": "解除封禁",
+    "selfHint": "当前账号",
+    "roleChangeForbidden": "仅超级管理员可修改角色",
     "tabs": {
       "dashboard": "仪表盘",
       "users": "用户",
@@ -92,10 +112,22 @@
       "total_estimated_cost_usd": "估算 GCP 成本 (USD)",
       "video_count": "视频生成数"
     },
+    "empty": {
+      "users": "暂无注册用户",
+      "audit": "暂无行为记录",
+      "feedback": "暂无用户反馈"
+    },
     "feedbackStatus": {
-      "triaged": "已分类",
-      "done": "已完成",
+      "triaged": "标记已分类",
+      "done": "标记已完成",
       "closed": "关闭"
+    },
+    "feedbackStatusAll": {
+      "open": "待处理",
+      "triaged": "已分类",
+      "planned": "已规划",
+      "done": "已完成",
+      "closed": "已关闭"
     }
   },
   "landing": {

@@ -49,6 +49,10 @@ class AuthUser:
         return self.role in ("admin", "super_admin")
 
     @property
+    def is_super_admin(self) -> bool:
+        return self.role == "super_admin"
+
+    @property
     def is_active(self) -> bool:
         return self.status != "suspended"
 
@@ -201,4 +205,12 @@ async def require_admin(
 ) -> AuthUser:
     if not user.is_admin:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Admin access required")
+    return user
+
+
+async def require_super_admin(
+    user: Annotated[AuthUser, Depends(get_current_user)],
+) -> AuthUser:
+    if not user.is_super_admin:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Super admin access required")
     return user
