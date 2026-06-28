@@ -15,7 +15,8 @@ const WORKFLOW_CARDS = [
     icon: WandSparkles,
     titleKey: 'workflowDesignTitle',
     bodyKey: 'workflowDesignBody',
-    image: 'https://picsum.photos/seed/atelier-moodboard-editorial/900/700',
+    image: '/images/moodboard.png',
+    imageAltKey: 'demoMoodboardAlt',
     span: 'lg:col-span-7',
   },
   {
@@ -23,7 +24,8 @@ const WORKFLOW_CARDS = [
     icon: Sparkles,
     titleKey: 'workflowWeaverTitle',
     bodyKey: 'workflowWeaverBody',
-    image: 'https://picsum.photos/seed/atelier-fabric-lace-swatch/700/900',
+    image: '/images/garment_image_lace.png',
+    imageAltKey: 'demoWeaverAlt',
     span: 'lg:col-span-5',
   },
   {
@@ -31,7 +33,8 @@ const WORKFLOW_CARDS = [
     icon: Layers,
     titleKey: 'workflowThreeViewTitle',
     bodyKey: 'workflowThreeViewBody',
-    image: 'https://picsum.photos/seed/atelier-ghost-mannequin-flat/700/520',
+    image: '/images/garment_side_view.png',
+    imageAltKey: 'demoThreeViewAlt',
     span: 'lg:col-span-5',
   },
   {
@@ -39,7 +42,8 @@ const WORKFLOW_CARDS = [
     icon: Images,
     titleKey: 'workflowLibraryTitle',
     bodyKey: 'workflowLibraryBody',
-    image: 'https://picsum.photos/seed/atelier-design-archive-grid/900/520',
+    image: '/images/design_studio.png',
+    imageAltKey: 'demoLibraryAlt',
     span: 'lg:col-span-7',
   },
 ];
@@ -157,9 +161,10 @@ export default function LandingPage() {
             <div className="relative">
               <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-[0_24px_80px_oklch(0.22_0.02_30/0.12)]">
                 <img
-                  src="https://picsum.photos/seed/atelier-editorial-gown-runway/1000/1200"
+                  src="/images/weaver_grid_image.png"
+                  // src="/images/design_studio.png"
                   alt={t('landing.heroImageAlt')}
-                  className="aspect-[4/5] w-full object-cover"
+                  className="aspect-[4/5] w-full object-cover object-top"
                   width={1000}
                   height={1200}
                   loading="eager"
@@ -176,6 +181,30 @@ export default function LandingPage() {
           </div>
         </section>
 
+        <section className="border-t border-border bg-card/30" aria-labelledby="demo-heading">
+          <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
+            <div className="mb-8 max-w-2xl">
+              <h2 id="demo-heading" className="font-serif text-3xl font-semibold sm:text-4xl">
+                {t('landing.demoTitle')}
+              </h2>
+              <p className="mt-3 text-muted-foreground leading-relaxed">{t('landing.demoSubtitle')}</p>
+            </div>
+            <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-md">
+              <video
+                className="aspect-video w-full bg-muted object-cover"
+                src="/videos/design-studio.mp4"
+                poster="/images/moodboard.png"
+                controls
+                playsInline
+                preload="metadata"
+                aria-label={t('landing.demoVideoAlt')}
+              >
+                {t('landing.demoVideoAlt')}
+              </video>
+            </div>
+          </div>
+        </section>
+
         <section className="border-t border-border bg-card/40" aria-labelledby="workflows-heading">
           <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-24">
             <div className="mb-10 max-w-2xl">
@@ -186,7 +215,9 @@ export default function LandingPage() {
             </div>
 
             <div className="grid gap-5 lg:grid-cols-12">
-              {WORKFLOW_CARDS.map(({ to, icon: Icon, titleKey, bodyKey, image, span }) => (
+              {WORKFLOW_CARDS.map((card) => {
+                const { to, icon: WorkflowIcon, titleKey, bodyKey, image, imageAltKey, span } = card;
+                return (
                 <Link
                   key={to}
                   to={to}
@@ -196,14 +227,14 @@ export default function LandingPage() {
                     <div className="relative min-h-[200px] sm:min-h-[240px]">
                       <img
                         src={image}
-                        alt=""
-                        className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                        alt={t(`landing.${imageAltKey}`)}
+                        className="absolute inset-0 h-full w-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]"
                         loading="lazy"
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-card/80 via-card/20 to-transparent sm:bg-gradient-to-r" />
                     </div>
                     <div className="flex flex-col justify-center gap-3 p-6 sm:p-8">
-                      <Icon className="h-5 w-5 text-primary" strokeWidth={1.75} />
+                      <WorkflowIcon className="h-5 w-5 text-primary" strokeWidth={1.75} />
                       <h3 className="font-serif text-xl font-semibold">{t(`landing.${titleKey}`)}</h3>
                       <p className="text-sm leading-relaxed text-muted-foreground">{t(`landing.${bodyKey}`)}</p>
                       <span className="inline-flex items-center gap-1 text-sm font-medium text-primary">
@@ -213,7 +244,8 @@ export default function LandingPage() {
                     </div>
                   </div>
                 </Link>
-              ))}
+                );
+              })}
             </div>
           </div>
         </section>
@@ -236,7 +268,7 @@ export default function LandingPage() {
 
         <section className="border-t border-border bg-primary text-primary-foreground">
           <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-6 px-4 py-14 sm:px-6 lg:flex-row lg:items-center lg:px-8 lg:py-16">
-            <div className="max-w-xl space-y-2">
+            <div className="max-w-2xl space-y-2">
               <h2 className="font-serif text-2xl font-semibold sm:text-3xl">{t('landing.ctaTitle')}</h2>
               <p className="text-primary-foreground/85 leading-relaxed">{t('landing.ctaBody')}</p>
             </div>
