@@ -10,6 +10,7 @@ import Layout from './layouts/Default/index.jsx';
 import HomePage from './pages/Home/index.jsx';
 import GarmentThreeViewPage from './pages/GarmentThreeView/index.jsx';
 import LaceVisualPage from './pages/LaceVisual/index.jsx';
+import LibraryPage from './pages/LibraryPage/index.jsx';
 import ProjectOverviewPage from './pages/ProjectOverviewPage/index.jsx';
 import { WebSocketProvider } from './contexts/WebSocketContext/index.jsx';
 
@@ -26,6 +27,7 @@ const router = createBrowserRouter([
           { path: '', Component: HomePage },
           { path: 'lace-visual', Component: LaceVisualPage },
           { path: 'garment-three-view', Component: GarmentThreeViewPage },
+          { path: 'library', Component: LibraryPage },
           { path: 'about', Component: ProjectOverviewPage },
         ],
       },

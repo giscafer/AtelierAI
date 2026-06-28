@@ -92,6 +92,27 @@ async def run_garment_generation(
     }
 
 
+async def run_video_from_gcs_uri(gcs_uri: str, scene_description: str) -> dict:
+    """Generate a motion video directly from a GCS image URI (library reuse)."""
+    if not scene_description.strip():
+        raise ValueError("请填写视频场景描述。")
+
+    video = await generate_scene_video(gcs_uri, scene_description.strip())
+
+    artifact = {
+        "filename": video["filename"],
+        "mime_type": video["mime_type"],
+        "section_name": "动态展示视频",
+        "content": base64.b64encode(video["bytes"]).decode("utf-8"),
+    }
+
+    return {
+        "gcs_uri": gcs_uri,
+        "scene_description": scene_description,
+        "artifacts": [artifact],
+    }
+
+
 async def run_video_generation(
     session_id: str,
     selected_image: int,

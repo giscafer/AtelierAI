@@ -19,6 +19,7 @@
     "home": "设计工坊",
     "laceVisual": "全景织造师",
     "garmentThreeView": "服装三视图",
+    "library": "作品库",
     "about": "项目介绍"
   },
   "home": {
@@ -82,6 +83,41 @@
     "invalidFile": "请上传图片文件（JPEG 或 PNG）。",
     "wsError": "WebSocket 未连接，请稍后重试。",
     "unknownError": "发生未知错误。"
+  },
+  "library": {
+    "eyebrow": "作品库",
+    "title": "近 30 天作品库",
+    "subtitle": "自动保存各工作流生成的图片（不含视频），保留 {{days}} 天。",
+    "refresh": "刷新",
+    "empty": "暂无已保存的图片。在各工作流中生成图片后，会自动出现在这里。",
+    "loadError": "无法加载作品库，请确认 GCS 配置后重试。",
+    "filterAll": "全部",
+    "workflow": {
+      "lace_visual": "全景织造师",
+      "garment_three_view": "服装三视图",
+      "marketing": "设计工坊",
+      "laceVisual": "全景织造师",
+      "threeView": "服装三视图"
+    },
+    "searchPlaceholder": "搜索标题、备注…",
+    "search": "搜索",
+    "favoritesOnly": "收藏",
+    "captionLabel": "标题",
+    "notesLabel": "备注",
+    "notesPlaceholder": "款式说明、客户名、评审意见…",
+    "saveMeta": "保存",
+    "delete": "删除",
+    "deleteConfirmTitle": "确认删除？",
+    "deleteConfirmBody": "此操作不可撤销，图片将从作品库中永久移除。",
+    "videoSection": "生成动态视频",
+    "videoHint": "基于作品库图片生成视频（视频不会存入作品库）。",
+    "sceneLabel": "视频场景描述",
+    "scenePlaceholder": "例如：模特在巴黎街头漫步、极简工作室微风吹拂",
+    "generateVideo": "生成视频",
+    "generatingVideo": "正在生成视频…",
+    "videoError": "视频生成失败。",
+    "wsError": "WebSocket 未连接，请稍后重试。",
+    "needScene": "请填写视频场景描述。"
   },
   "about": {
     "eyebrow": "项目",

@@ -74,6 +74,12 @@ gsutil mb -l $REGION gs://$BUCKET_NAME
 
 记下 URI：`gs://$BUCKET_NAME`，后续环境变量 `MEDIA_FILES_BUCKET_GCS_URI` 需要用到。
 
+**作品库 30 天自动清理**（可选，推荐）：生成的图片会额外写入 `library/images/` 前缀，可配置生命周期规则自动删除超过 30 天的对象：
+
+```bash
+gsutil lifecycle set scripts/gcs-library-lifecycle.json gs://$BUCKET_NAME
+```
+
 ---
 
 ## 第四步：配置环境变量
@@ -103,6 +109,10 @@ VEO2_MODEL_ID=veo-3.0-generate-preview
 IMAGEN_MODEL_ID=gemini-2.5-flash-image
 
 MEDIA_FILES_BUCKET_GCS_URI=gs://<your-bucket-name>
+
+# Library (optional)
+LIBRARY_RETENTION_DAYS=30
+LIBRARY_SIGNED_URL_MINUTES=60
 ```
 
 说明：
