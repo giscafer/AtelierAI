@@ -6,13 +6,9 @@ import { ArrowRight, Images, Layers, Sparkles, WandSparkles } from 'lucide-react
 import LanguageSwitcher from '@/components/LanguageSwitcher/index.jsx';
 import { Button } from '@/components/ui/button';
 import { LANDING_OG_IMAGE, SITE_NAME, SITE_URL } from '@/config/site.js';
+import { MET_LINK_TRANS_COMPONENTS } from '@/config/metMuseumLink.jsx';
 import { usePageMeta } from '@/hooks/usePageMeta.js';
 import AppIconSVG from '@/Assets/logo.svg';
-
-const MET_MUSEUM_URL = 'https://www.metmuseum.org/';
-
-const MET_LINK_CLASS =
-  'font-medium text-primary underline decoration-primary/40 underline-offset-2 hover:decoration-primary';
 
 const WORKFLOW_CARDS = [
   {
@@ -289,16 +285,7 @@ export default function LandingPage() {
                   <p className="text-sm leading-relaxed text-muted-foreground">
                     <Trans
                       i18nKey={`landing.${bodyKey}`}
-                      components={{
-                        metLink: (
-                          <a
-                            href={MET_MUSEUM_URL}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className={MET_LINK_CLASS}
-                          />
-                        ),
-                      }}
+                      components={MET_LINK_TRANS_COMPONENTS}
                     />
                   </p>
                 </div>
