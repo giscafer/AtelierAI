@@ -34,6 +34,7 @@
     "guest": "Guest",
     "roleUser": "Member",
     "roleAdmin": "Administrator",
+    "roleSuperAdmin": "Super admin",
     "suspended": "Suspended",
     "userId": "User ID",
     "feedbackCount": "Feedback submitted",
@@ -74,10 +75,29 @@
   },
   "admin": {
     "title": "Admin dashboard",
-    "subtitle": "Usage, users, and feedback (read-only ops view)",
+    "subtitle": "User management, audit log, and feedback handling",
     "email": "Email",
+    "displayName": "Display name",
     "role": "Role",
+    "status": "Status",
+    "active": "Active",
     "created": "Registered",
+    "time": "Time",
+    "eventType": "Event",
+    "workflow": "Workflow",
+    "userId": "User ID",
+    "submittedBy": "Submitted by",
+    "submittedAt": "Submitted",
+    "adminNote": "Admin note",
+    "loading": "Loading…",
+    "loadError": "Failed to load. Please try again.",
+    "count": "{{count}} items",
+    "anonymous": "Anonymous",
+    "actions": "Actions",
+    "suspend": "Suspend",
+    "unsuspend": "Unsuspend",
+    "selfHint": "Current account",
+    "roleChangeForbidden": "Only super admins can change roles",
     "tabs": {
       "dashboard": "Dashboard",
       "users": "Users",
@@ -92,10 +112,22 @@
       "total_estimated_cost_usd": "Est. GCP cost (USD)",
       "video_count": "Videos generated"
     },
+    "empty": {
+      "users": "No users yet",
+      "audit": "No audit events yet",
+      "feedback": "No feedback yet"
+    },
     "feedbackStatus": {
-      "triaged": "Triage",
-      "done": "Done",
+      "triaged": "Mark triaged",
+      "done": "Mark done",
       "closed": "Close"
+    },
+    "feedbackStatusAll": {
+      "open": "Open",
+      "triaged": "Triaged",
+      "planned": "Planned",
+      "done": "Done",
+      "closed": "Closed"
     }
   },
   "landing": {

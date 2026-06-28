@@ -18,7 +18,8 @@ import { useAuth } from '@/contexts/AuthContext/index.jsx';
 import { apiJson } from '@/lib/apiClient.js';
 
 function roleLabel(role, t) {
-  if (role === 'admin' || role === 'super_admin') return t('account.roleAdmin');
+  if (role === 'super_admin') return t('account.roleSuperAdmin');
+  if (role === 'admin') return t('account.roleAdmin');
   return t('account.roleUser');
 }
 
