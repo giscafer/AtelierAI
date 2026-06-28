@@ -34,7 +34,15 @@ ai-fashion-house = "ai_fashion_house.cli:app"
 [project.scripts]
 ai-fashion-house = "ai_fashion_house.cli:app"
 
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "httpx>=0.28",
+]
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning"]
 
 [tool.hatch.build]
 exclude = [
