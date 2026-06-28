@@ -76,6 +76,11 @@ export default function HomePage() {
 
   const isWsReady = useMemo(() => readyState === ReadyState.OPEN, [readyState]);
 
+  const galleryArtifacts = useMemo(
+    () => agentArtifacts.filter((item) => !item.mime_type?.startsWith('video/')),
+    [agentArtifacts],
+  );
+
   const handleClick = useCallback(() => {
     if (!isWsReady) return;
 
@@ -153,7 +158,7 @@ export default function HomePage() {
                 <TabsTrigger value="state" disabled={Object.keys(agentState).length === 0}>
                   {t('home.tabState')}
                 </TabsTrigger>
-                <TabsTrigger value="gallery" disabled={agentArtifacts.length === 0}>
+                <TabsTrigger value="gallery" disabled={galleryArtifacts.length === 0}>
                   {t('home.tabGallery')}
                 </TabsTrigger>
               </TabsList>
@@ -164,7 +169,7 @@ export default function HomePage() {
                 <StateViewer state={agentState} />
               </TabsContent>
               <TabsContent value="gallery">
-                <AgentArtifactGallery artifacts={agentArtifacts} />
+                <AgentArtifactGallery artifacts={galleryArtifacts} />
               </TabsContent>
             </Tabs>
           </CardContent>

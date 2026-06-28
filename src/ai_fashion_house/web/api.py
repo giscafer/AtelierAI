@@ -7,6 +7,7 @@ import uuid
 from dotenv import load_dotenv, find_dotenv
 from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from google.adk.agents import BaseAgent
 from google.adk.runners import InMemoryRunner
@@ -25,6 +26,7 @@ from ai_fashion_house.utils.library import (
     get_library_item,
     list_library_items,
     persist_artifacts_to_library,
+    read_library_item_content,
     update_library_item,
 )
 
@@ -91,6 +93,22 @@ class LibraryItemUpdate(BaseModel):
     caption: str | None = None
     notes: str | None = Field(default=None, max_length=500)
     favorite: bool | None = None
+
+
+@api.get("/library/items/{item_id:path}/content")
+async def get_library_item_content(item_id: str) -> Response:
+    """Stream a library image through the API (used when GCS signed URLs are unavailable)."""
+    try:
+        data, mime_type = read_library_item_content(item_id)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return Response(
+        content=data,
+        media_type=mime_type,
+        headers={"Cache-Control": "private, max-age=3600"},
+    )
 
 
 @api.get("/library/items/{item_id:path}")
@@ -507,17 +525,19 @@ async def send_artifacts(
         app_name=APP_NAME, user_id=user_id, session_id=session_id
     )
 
-    # Mapping from filename to section name
+    # Design workshop gallery: inspirations + fashion image only (no video).
     artifact_sections = {
         "met_rag_results.csv": "Design Inspirations",
         "moodboard.png": "Design Inspirations",
         "generated_image.png": "Fashion image generated with Imagen 4",
-        "generated_video.mp4": "Runway video with music generated with Veo 3"
     }
 
     desired_sorted_keys = list(artifact_sections.keys())
     ordered_keys = [k for k in desired_sorted_keys if k in artifact_keys]
-    extras = [k for k in artifact_keys if k not in desired_sorted_keys]
+    extras = [
+        k for k in artifact_keys
+        if k not in desired_sorted_keys and k != "generated_video.mp4"
+    ]
     final_keys = ordered_keys + extras
 
     for key in final_keys:

@@ -50,6 +50,27 @@ def _library_blob_path(mime_type: str) -> str:
     return f"{LIBRARY_PREFIX}/{now:%Y/%m/%d}/{uuid.uuid4().hex}{ext}"
 
 
+def _library_item_proxy_url(blob_name: str) -> str:
+    """Same-origin proxy URL when GCS signed URLs are unavailable (local user ADC)."""
+    from urllib.parse import quote
+
+    encoded = "/".join(quote(part, safe="") for part in blob_name.split("/"))
+    return f"/api/library/items/{encoded}/content"
+
+
+def _item_access_url(blob: storage.Blob) -> str:
+    """Prefer signed GCS URLs; fall back to API proxy for user ADC / Cloud Run default creds."""
+    try:
+        return blob.generate_signed_url(
+            version="v4",
+            expiration=timedelta(minutes=SIGNED_URL_MINUTES),
+            method="GET",
+        )
+    except AttributeError:
+        logger.debug("Signed URL unavailable for %s; using API proxy", blob.name)
+        return _library_item_proxy_url(blob.name)
+
+
 def _blob_to_item(blob: storage.Blob, bucket_name: str) -> dict | None:
     if blob.name.endswith("/"):
         return None
@@ -67,11 +88,7 @@ def _blob_to_item(blob: storage.Blob, bucket_name: str) -> dict | None:
     if created_at and created_at.tzinfo is None:
         created_at = created_at.replace(tzinfo=timezone.utc)
 
-    url = blob.generate_signed_url(
-        version="v4",
-        expiration=timedelta(minutes=SIGNED_URL_MINUTES),
-        method="GET",
-    )
+    url = _item_access_url(blob)
 
     return {
         "id": blob.name,
@@ -112,6 +129,27 @@ def get_library_item(item_id: str) -> dict:
     if not item:
         raise ValueError(f"Not a library image: {blob_path}")
     return item
+
+
+def read_library_item_content(item_id: str) -> tuple[bytes, str]:
+    """Download library image bytes for the API content proxy."""
+    blob_path = _validate_library_item_id(item_id)
+    bucket_name = _require_bucket_name()
+    client = storage.Client()
+    blob = client.bucket(bucket_name).blob(blob_path)
+    if not blob.exists():
+        raise FileNotFoundError(f"Library item not found: {blob_path}")
+    blob.reload()
+
+    ext = os.path.splitext(blob.name)[1].lower()
+    if ext not in IMAGE_EXTENSIONS:
+        raise ValueError(f"Not a library image: {blob_path}")
+
+    mime_type = blob.content_type or mimetypes.guess_type(blob.name)[0] or "image/octet-stream"
+    if not mime_type.startswith("image/"):
+        raise ValueError(f"Not a library image: {blob_path}")
+
+    return blob.download_as_bytes(), mime_type
 
 
 def delete_library_item(item_id: str) -> None:
