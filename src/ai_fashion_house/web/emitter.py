@@ -18,6 +18,8 @@ class QueueEmitter:
 
     async def emit(self, event: str, data: Any) -> None:
         await self._queue.put(("event", event, data))
+        # Yield so the SSE stream can flush before the next blocking workflow step.
+        await asyncio.sleep(0)
 
     async def done(self, job_id: str, workflow: str, **extra: Any) -> None:
         await self.emit(

@@ -22,6 +22,8 @@ dependencies = [
     "pillow>=11.2.1",
     "rich>=14.0.0",
     "typer>=0.16.0",
+    "firebase-admin>=6.6.0",
+    "google-cloud-firestore>=2.19.0",
 ]
 
 [build-system]
@@ -34,7 +36,15 @@ ai-fashion-house = "ai_fashion_house.cli:app"
 [project.scripts]
 ai-fashion-house = "ai_fashion_house.cli:app"
 
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "httpx>=0.28",
+]
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning"]
 
 [tool.hatch.build]
 exclude = [

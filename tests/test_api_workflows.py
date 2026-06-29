@@ -1,0 +1,77 @@
+"""API health and workflow route tests (no Vertex/GCS calls)."""
+
+import pytest
+from fastapi.testclient import TestClient
+
+from ai_fashion_house.web.api import api
+
+client = TestClient(api)
+
+
+@pytest.fixture(autouse=True)
+def disable_credits(monkeypatch):
+    monkeypatch.setenv("CREDITS_ENABLED", "0")
+    import ai_fashion_house.db.store as store_mod
+
+    store_mod._store = None
+
+
+def test_health_check():
+    response = client.get("/")
+    assert response.status_code == 200
+    assert response.json()["message"] == "Atelier AI API is running!"
+
+
+def test_start_design_requires_prompt():
+    response = client.post("/workflows/start-design", json={})
+    assert response.status_code == 422
+
+
+def test_start_design_accepts_job():
+    response = client.post("/workflows/start-design", json={"prompt": "test silk evening gown"})
+    assert response.status_code == 202
+    body = response.json()
+    assert body["workflow"] == "start_design"
+    assert body["job_id"]
+    assert body["stream_url"].endswith("/events")
+
+
+def test_start_design_rejects_prompt_over_max_length():
+    response = client.post(
+        "/workflows/start-design",
+        json={"prompt": "x" * 1001},
+    )
+    assert response.status_code == 422
+
+
+def test_fabric_weaver_images_requires_images_field():
+    response = client.post("/workflows/fabric-weaver/images", json={})
+    assert response.status_code == 422
+
+
+def test_garment_three_view_requires_images():
+    response = client.post("/workflows/garment-three-view", json={})
+    assert response.status_code == 422
+
+
+def test_library_video_requires_item_id():
+    response = client.post("/workflows/library/video", json={})
+    assert response.status_code == 422
+
+
+def test_job_events_not_found():
+    response = client.get("/jobs/00000000-0000-0000-0000-000000000000/events")
+    assert response.status_code == 404
+
+
+def test_start_design_streams_when_accept_sse():
+    with client.stream(
+        "POST",
+        "/workflows/start-design",
+        json={"prompt": "test silk evening gown"},
+        headers={"Accept": "text/event-stream"},
+    ) as response:
+        assert response.status_code == 200
+        assert "text/event-stream" in response.headers.get("content-type", "")
+        first_line = next(response.iter_lines())
+        assert first_line.startswith("event: job_started")

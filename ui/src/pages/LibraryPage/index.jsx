@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
@@ -16,6 +15,7 @@ import {
 } from 'lucide-react';
 
 import { useAgentStreamContext } from '@/contexts/AgentStreamContext/index.jsx';
+import VideoUpgradeDialog from '@/components/VideoUpgradeDialog/index.jsx';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -32,6 +32,10 @@ import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
+import { apiJson } from '@/lib/apiClient.js';
+import { useVideoEntitlement } from '@/hooks/useVideoEntitlement.js';
+import { downloadLibraryItem, downloadLibraryItemSync, resolveLibraryDownloadUrl } from '@/lib/libraryMedia.js';
+import { LibraryImage, LibraryVideo } from '@/components/LibraryMedia/index.jsx';
 import {
   isFabricWeaverWorkflow,
   normalizeFabricWeaverWorkflow,
@@ -43,27 +47,21 @@ async function fetchLibrary(params) {
   const qs = new URLSearchParams();
   if (params.favoritesOnly) qs.set('favorites_only', 'true');
   if (params.search) qs.set('search', params.search);
-  const res = await fetch(`/api/library?${qs.toString()}`);
-  if (!res.ok) throw new Error('Failed to load library');
-  return res.json();
+  return apiJson(`/api/library?${qs.toString()}`);
 }
 
 async function patchLibraryItem(itemId, body) {
-  const res = await fetch(`/api/library/items/${encodeURIComponent(itemId)}`, {
+  return apiJson(`/api/library/items/${encodeURIComponent(itemId)}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error('Failed to update item');
-  return res.json();
 }
 
 async function deleteLibraryItem(itemId) {
-  const res = await fetch(`/api/library/items/${encodeURIComponent(itemId)}`, {
+  return apiJson(`/api/library/items/${encodeURIComponent(itemId)}`, {
     method: 'DELETE',
   });
-  if (!res.ok) throw new Error('Failed to delete item');
-  return res.json();
 }
 
 function formatDate(iso, locale) {
@@ -127,6 +125,9 @@ const SESSION_GROUP_CONFIG = {
 };
 
 function getGallerySectionLabel(item, t) {
+  if (item.mime_type?.startsWith('video/')) {
+    return t('library.savedVideoTitle');
+  }
   const key = item.section_key || item.section_name;
   if (key === 'designInspirations' || key === 'fashionImage') {
     return t(`home.gallery.${key}`);
@@ -143,6 +144,18 @@ function getGroupSessionTitle(group, t) {
   if (workflow === 'marketing') return t('library.sessionTitle');
   if (isFabricWeaverWorkflow(workflow)) return t('library.sessionTitleFabricWeaver');
   if (workflow === 'garment_three_view') return t('library.sessionTitleThreeView');
+  return group.primary.caption || getGallerySectionLabel(group.primary, t);
+}
+
+function getGroupDesignBrief(group) {
+  const item = group.items.find((i) => i.design_brief) || group.primary;
+  return item?.design_brief?.trim() || '';
+}
+
+function getGroupCardSubtitle(group, t) {
+  const designBrief = getGroupDesignBrief(group);
+  if (designBrief) return designBrief;
+  if (group.items.length > 1) return getGroupSessionTitle(group, t);
   return group.primary.caption || getGallerySectionLabel(group.primary, t);
 }
 
@@ -203,6 +216,16 @@ export default function LibraryPage() {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const { isApiHealthy, runWorkflowJob } = useAgentStreamContext();
+  const {
+    billingEnabled,
+    videoAllowed,
+    currentPlan,
+    upgradePlan,
+    contactEmail,
+    upgradeOpen,
+    setUpgradeOpen,
+    requireVideo,
+  } = useVideoEntitlement();
 
   const [previewItem, setPreviewItem] = useState(null);
   const [previewGroup, setPreviewGroup] = useState([]);
@@ -311,6 +334,13 @@ export default function LibraryPage() {
     { id: 'marketing', labelKey: 'library.workflow.marketing' },
   ];
 
+  const handleDownloadItem = useCallback((item, e) => {
+    e?.preventDefault();
+    e?.stopPropagation();
+    if (downloadLibraryItemSync(item)) return;
+    void downloadLibraryItem(item);
+  }, []);
+
   const openLightbox = useCallback((item) => {
     lightboxOpenRef.current = true;
     setLightboxItem(item);
@@ -330,8 +360,8 @@ export default function LibraryPage() {
 
   const renderDetailImage = (item) => (
     <div className="group/image relative overflow-hidden rounded-lg border border-border bg-muted">
-      <img
-        src={item.url}
+      <LibraryImage
+        item={item}
         alt={getGallerySectionLabel(item, t)}
         className="mx-auto max-h-[40vh] w-full object-contain sm:max-h-[36vh]"
       />
@@ -410,7 +440,7 @@ export default function LibraryPage() {
     });
   };
 
-  const handleGenerateVideo = async () => {
+  const startVideoGeneration = async () => {
     if (!videoSourceItem || !isApiHealthy) {
       setVideoError(t('library.apiError'));
       return;
@@ -460,6 +490,10 @@ export default function LibraryPage() {
       setLoadingVideo(false);
       setVideoError(t('library.videoError'));
     }
+  };
+
+  const handleGenerateVideo = () => {
+    requireVideo(startVideoGeneration);
   };
 
   return (
@@ -559,9 +593,9 @@ export default function LibraryPage() {
                   {group.items.length > 1 ? (
                     <div className="grid h-full grid-cols-2 gap-px bg-border">
                       {group.items.map((item) => (
-                        <img
+                        <LibraryImage
                           key={item.id}
-                          src={item.url}
+                          item={item}
                           alt={getGallerySectionLabel(item, t)}
                           className="h-full w-full object-cover transition-transform group-hover:scale-[1.02]"
                           loading="lazy"
@@ -569,8 +603,8 @@ export default function LibraryPage() {
                       ))}
                     </div>
                   ) : (
-                    <img
-                      src={group.primary.url}
+                    <LibraryImage
+                      item={group.primary}
                       alt={group.primary.caption || group.primary.filename}
                       className="h-full w-full object-cover transition-transform group-hover:scale-[1.02]"
                       loading="lazy"
@@ -594,10 +628,8 @@ export default function LibraryPage() {
                       </Badge>
                     )}
                   </div>
-                  <p className="line-clamp-1 text-xs text-muted-foreground">
-                    {group.items.length > 1
-                      ? getGroupSessionTitle(group, t)
-                      : (group.primary.caption || getGallerySectionLabel(group.primary, t))}
+                  <p className="line-clamp-2 text-xs text-muted-foreground">
+                    {getGroupCardSubtitle(group, t)}
                   </p>
                   <p className="flex items-center gap-1 text-[10px] text-muted-foreground/80">
                     <Calendar className="h-3 w-3" />
@@ -653,12 +685,6 @@ export default function LibraryPage() {
       >
         <DialogContent
           className="max-h-[90vh] max-w-3xl overflow-y-auto"
-          onInteractOutside={(e) => {
-            if (lightboxOpenRef.current) {
-              e.preventDefault();
-              closeLightbox();
-            }
-          }}
           onEscapeKeyDown={(e) => {
             if (lightboxOpenRef.current) {
               e.preventDefault();
@@ -698,7 +724,7 @@ export default function LibraryPage() {
                     {t('library.viewSavedVideo')}
                   </Button>
                   <Button type="button" size="sm" variant="outline" asChild>
-                    <a href={linkedVideo.url} target="_blank" rel="noreferrer">
+                    <a href={resolveLibraryDownloadUrl(linkedVideo)} target="_blank" rel="noreferrer">
                       {t('common.download')}
                     </a>
                   </Button>
@@ -711,6 +737,15 @@ export default function LibraryPage() {
                 </Badge>
                 <span>{formatDate(previewItem.created_at, locale)}</span>
               </div>
+
+              {getGroupDesignBrief({ items: previewGroup, primary: previewItem }) && (
+                <div className="space-y-1.5">
+                  <p className="text-sm font-medium">{t('library.designBriefLabel')}</p>
+                  <p className="whitespace-pre-wrap text-sm text-muted-foreground">
+                    {getGroupDesignBrief({ items: previewGroup, primary: previewItem })}
+                  </p>
+                </div>
+              )}
 
               <div className="space-y-3">
                 <div className="space-y-1.5">
@@ -771,7 +806,7 @@ export default function LibraryPage() {
                     <p className="text-xs text-muted-foreground">{linkedVideo.scene_description}</p>
                   )}
                   <div className="overflow-hidden rounded-lg border border-border bg-black">
-                    <video src={linkedVideo.url} controls className="mx-auto max-h-64 w-full" />
+                    <LibraryVideo item={linkedVideo} controls className="mx-auto max-h-64 w-full" />
                   </div>
                 </div>
               )}
@@ -796,6 +831,9 @@ export default function LibraryPage() {
                   />
                 </div>
                 {videoError && <p className="text-sm text-destructive">{videoError}</p>}
+                {billingEnabled && !videoAllowed && (
+                  <p className="text-xs text-muted-foreground">{t('billing.videoUpgrade.lockedHint')}</p>
+                )}
                 <Button onClick={handleGenerateVideo} disabled={loadingVideo || !isApiHealthy}>
                   {loadingVideo ? <Loader2 className="h-4 w-4 animate-spin" /> : <Film className="h-4 w-4" />}
                   {loadingVideo ? t('library.generatingVideo') : t('library.generateVideo')}
@@ -828,75 +866,68 @@ export default function LibraryPage() {
                 <Button variant="outline" onClick={() => setPreviewItem(null)}>
                   {t('common.close')}
                 </Button>
-                <Button asChild>
-                  <a href={previewItem.url} download={previewItem.filename} target="_blank" rel="noreferrer">
-                    {t('common.download')}
-                  </a>
+                <Button
+                  type="button"
+                  onClick={(e) => handleDownloadItem(previewItem, e)}
+                >
+                  {t('common.download')}
                 </Button>
               </DialogFooter>
             </>
           )}
+
+          {lightboxItem && (
+            <div
+              className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4"
+              role="dialog"
+              aria-modal="true"
+              aria-label={getGallerySectionLabel(lightboxItem, t)}
+              onClick={(e) => {
+                if (e.target === e.currentTarget) closeLightbox();
+              }}
+            >
+              <div
+                className="relative grid max-h-[95vh] w-full max-w-5xl gap-4 overflow-y-auto rounded-lg border bg-background p-6 shadow-lg"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-start justify-between gap-4 pr-8">
+                  <h2 className="font-serif text-lg font-semibold leading-none">
+                    {getGallerySectionLabel(lightboxItem, t)}
+                  </h2>
+                </div>
+                <div className="overflow-hidden rounded-lg border border-border bg-muted">
+                  <LibraryImage
+                    item={lightboxItem}
+                    alt={getGallerySectionLabel(lightboxItem, t)}
+                    className="mx-auto max-h-[75vh] w-full object-contain"
+                  />
+                </div>
+                <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                  <Button type="button" variant="outline" onClick={closeLightbox}>
+                    {t('common.close')}
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={(e) => handleDownloadItem(lightboxItem, e)}
+                  >
+                    {t('common.download')}
+                  </Button>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="absolute right-4 top-4 h-8 w-8 opacity-70 hover:opacity-100"
+                  aria-label={t('common.close')}
+                  onClick={closeLightbox}
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
-
-      {lightboxItem && typeof document !== 'undefined' && createPortal(
-        <div
-          className="fixed inset-0 z-[200] flex items-center justify-center bg-black/70 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label={getGallerySectionLabel(lightboxItem, t)}
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            e.stopPropagation();
-            if (e.target === e.currentTarget) closeLightbox();
-          }}
-        >
-          <div
-            className="relative grid max-h-[95vh] w-full max-w-5xl gap-4 overflow-y-auto rounded-lg border bg-background p-6 shadow-lg"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-4 pr-8">
-              <h2 className="font-serif text-lg font-semibold leading-none">
-                {getGallerySectionLabel(lightboxItem, t)}
-              </h2>
-            </div>
-            <div className="overflow-hidden rounded-lg border border-border bg-muted">
-              <img
-                src={lightboxItem.url}
-                alt={getGallerySectionLabel(lightboxItem, t)}
-                className="mx-auto max-h-[75vh] w-full object-contain"
-              />
-            </div>
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Button variant="outline" onClick={closeLightbox}>
-                {t('common.close')}
-              </Button>
-              <Button asChild>
-                <a
-                  href={lightboxItem.url}
-                  download={lightboxItem.filename}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {t('common.download')}
-                </a>
-              </Button>
-            </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="absolute right-4 top-4 h-8 w-8 opacity-70 hover:opacity-100"
-              aria-label={t('common.close')}
-              onClick={closeLightbox}
-            >
-              <X className="h-4 w-4" />
-            </Button>
-          </div>
-        </div>,
-        document.body,
-      )}
 
       {/* Delete confirmation */}
       <Dialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
@@ -924,6 +955,14 @@ export default function LibraryPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <VideoUpgradeDialog
+        open={upgradeOpen}
+        onOpenChange={setUpgradeOpen}
+        currentPlan={currentPlan}
+        upgradePlan={upgradePlan}
+        contactEmail={contactEmail}
+      />
     </div>
   );
 }

@@ -1,5 +1,7 @@
+import asyncio
 import base64
 import logging
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
 from ai_fashion_house.agents.fabric_weaver_agent.tools import (
@@ -28,13 +30,23 @@ def get_session(session_id: str) -> FabricWeaverSession | None:
     return _sessions.get(session_id)
 
 
+ProgressCallback = Callable[[str, str], Awaitable[None]]
+
+
 async def run_garment_generation(
     images: list[dict[str, str]],
     session_id: str,
     extra_constraints: str = "",
     include_grid: bool = True,
+    *,
+    emit_log: ProgressCallback | None = None,
 ) -> dict:
     """Upload references, analyze fabric, and generate garment images."""
+
+    async def progress(stage: str, message: str) -> None:
+        if emit_log:
+            await emit_log(stage, message)
+
     if not images:
         raise ValueError("请至少上传一张面料参考图。")
     if len(images) > MAX_REFERENCE_IMAGES:
@@ -50,12 +62,17 @@ async def run_garment_generation(
         decoded.append((base64.b64decode(image_b64), mime_type))
         mime_types.append(mime_type)
 
-    reference_uris = upload_reference_images(decoded, session_id)
+    await progress("upload", "正在上传面料参考图…")
+    reference_uris = await asyncio.to_thread(upload_reference_images, decoded, session_id)
     logger.info("Uploaded %s reference image(s) for session %s", len(reference_uris), session_id)
 
-    fabric_analysis = analyze_fabric_reference(reference_uris, mime_types)
+    await progress("analyze", "正在解析面料比例与质感…")
+    fabric_analysis = await asyncio.to_thread(
+        analyze_fabric_reference, reference_uris, mime_types
+    )
     logger.info("Fabric analysis complete for session %s", session_id)
 
+    await progress("generate", "开始生成成衣效果图…")
     garment_images = await generate_garment_images(
         fabric_analysis,
         session_id,
@@ -63,7 +80,10 @@ async def run_garment_generation(
         reference_gcs_uris=reference_uris,
         reference_mime_types=mime_types,
         include_grid=include_grid,
+        emit_log=emit_log,
     )
+
+    await progress("save", "正在整理生成结果…")
 
     session = FabricWeaverSession(
         session_id=session_id,
@@ -117,8 +137,15 @@ async def run_video_generation(
     session_id: str,
     selected_image: int,
     scene_description: str,
+    *,
+    emit_log: ProgressCallback | None = None,
 ) -> dict:
     """Generate video from a previously generated garment image."""
+
+    async def progress(stage: str, message: str) -> None:
+        if emit_log:
+            await emit_log(stage, message)
+
     session = _sessions.get(session_id)
     if not session:
         raise ValueError("未找到成衣图会话，请先生成成衣效果图。")
@@ -133,7 +160,10 @@ async def run_video_generation(
         raise ValueError("请填写视频场景描述。")
 
     selected = session.garment_images[selected_image - 1]
+    await progress("prepare", f"已选择成衣图 {selected_image}，正在准备视频生成…")
+    await progress("generate", "正在调用视频生成模型，请稍候…")
     video = await generate_scene_video(selected["gcs_uri"], scene_description.strip())
+    await progress("save", "正在保存视频结果…")
 
     artifact = {
         "filename": video["filename"],

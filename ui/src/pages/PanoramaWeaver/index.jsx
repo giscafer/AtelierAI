@@ -4,6 +4,8 @@ import ReactMarkdown from 'react-markdown';
 import { CloudUpload, Film, ImageIcon, Loader2, Sparkles, X } from 'lucide-react';
 
 import AgentArtifactGallery from '@/components/AgentArtifactGallery/index.jsx';
+import VideoUpgradeDialog from '@/components/VideoUpgradeDialog/index.jsx';
+import WorkflowStreamPanel from '@/components/WorkflowStreamPanel/index.jsx';
 import { useAgentStreamContext } from '@/contexts/AgentStreamContext/index.jsx';
 import {
   Accordion,
@@ -20,6 +22,7 @@ import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { compressImagesForUpload } from '@/lib/compressImage.js';
+import { useVideoEntitlement } from '@/hooks/useVideoEntitlement.js';
 import {
   isFabricWeaverWorkflow,
   WS_FABRIC_WEAVER_IMAGES_COMPLETE,
@@ -28,9 +31,30 @@ import {
 
 const MAX_REFERENCE_IMAGES = 2;
 
+function normalizeStreamLog(event, data) {
+  if (event === 'artifact' && data?.content) {
+    const { content, ...rest } = data;
+    return {
+      event,
+      data: { ...rest, content_kb: Math.round(String(content).length / 1024) },
+    };
+  }
+  return { event, data };
+}
+
 export default function PanoramaWeaverPage() {
   const { t } = useTranslation();
   const { isApiHealthy, runWorkflowJob } = useAgentStreamContext();
+  const {
+    billingEnabled,
+    videoAllowed,
+    currentPlan,
+    upgradePlan,
+    contactEmail,
+    upgradeOpen,
+    setUpgradeOpen,
+    requireVideo,
+  } = useVideoEntitlement();
   const fileInputRef = useRef(null);
 
   const [loadingImages, setLoadingImages] = useState(false);
@@ -46,6 +70,13 @@ export default function PanoramaWeaverPage() {
   const [sceneDescription, setSceneDescription] = useState('');
   const [imageError, setImageError] = useState('');
   const [videoError, setVideoError] = useState('');
+  const [streamLogs, setStreamLogs] = useState([]);
+  const [streamPhase, setStreamPhase] = useState('images');
+  const [streamPanelOpen, setStreamPanelOpen] = useState(false);
+
+  const appendStreamLog = useCallback((event, data) => {
+    setStreamLogs((prev) => [...prev, normalizeStreamLog(event, data)]);
+  }, []);
 
   const hasGarmentImages = imageArtifacts.length > 0;
   const canGenerateGarments = referenceImages.length > 0 && !loadingImages;
@@ -54,6 +85,14 @@ export default function PanoramaWeaverPage() {
     (event, data, phaseHint) => {
       if (!isFabricWeaverWorkflow(data?.workflow) && event !== 'error') return;
       const phase = data?.phase ?? phaseHint;
+
+      if (['log', 'text_response', 'artifact', 'error', 'done'].includes(event)) {
+        appendStreamLog(event, data);
+      }
+
+      if (event === WS_FABRIC_WEAVER_IMAGES_COMPLETE || event === WS_FABRIC_WEAVER_VIDEO_COMPLETE) {
+        appendStreamLog(event, data);
+      }
 
       if (event === 'text_response' && phase === 'images' && data.text) {
         setAnalysis(data.text);
@@ -97,7 +136,7 @@ export default function PanoramaWeaverPage() {
         }
       }
     },
-    [t],
+    [appendStreamLog, t],
   );
 
   const clearGenerationResults = useCallback(() => {
@@ -163,6 +202,9 @@ export default function PanoramaWeaverPage() {
     setImageError('');
     setVideoError('');
     clearGenerationResults();
+    setStreamLogs([]);
+    setStreamPhase('images');
+    setStreamPanelOpen(false);
     setLoadingImages(true);
 
     const newSessionId = crypto.randomUUID();
@@ -195,21 +237,9 @@ export default function PanoramaWeaverPage() {
     t,
   ]);
 
-  const handleGenerateVideo = useCallback(async () => {
-    if (!sessionId) {
-      setVideoError(t('panoramaWeaver.needImagesFirst'));
-      return;
-    }
-    if (!sceneDescription.trim()) {
-      setVideoError(t('panoramaWeaver.needScene'));
-      return;
-    }
-    if (!isApiHealthy) {
-      setVideoError(t('panoramaWeaver.apiError'));
-      return;
-    }
-
+  const startVideoGeneration = useCallback(async () => {
     setVideoError('');
+    setStreamPhase('video');
     setLoadingVideo(true);
 
     try {
@@ -228,11 +258,34 @@ export default function PanoramaWeaverPage() {
     }
   }, [
     handleFabricWeaverEvent,
-    isApiHealthy,
     runWorkflowJob,
     sceneDescription,
     selectedImage,
     sessionId,
+    t,
+  ]);
+
+  const handleGenerateVideo = useCallback(() => {
+    if (!sessionId) {
+      setVideoError(t('panoramaWeaver.needImagesFirst'));
+      return;
+    }
+    if (!sceneDescription.trim()) {
+      setVideoError(t('panoramaWeaver.needScene'));
+      return;
+    }
+    if (!isApiHealthy) {
+      setVideoError(t('panoramaWeaver.apiError'));
+      return;
+    }
+
+    requireVideo(startVideoGeneration);
+  }, [
+    isApiHealthy,
+    requireVideo,
+    sceneDescription,
+    sessionId,
+    startVideoGeneration,
     t,
   ]);
 
@@ -251,7 +304,12 @@ export default function PanoramaWeaverPage() {
     setSceneDescription('');
     setImageError('');
     setVideoError('');
+    setStreamLogs([]);
+    setStreamPanelOpen(false);
   }, [referenceImages]);
+
+  const streamPanelVisible = loadingImages || loadingVideo || streamLogs.length > 0;
+  const streamPanelRunning = loadingImages || loadingVideo;
 
   return (
     <div className="mx-auto max-w-3xl space-y-8">
@@ -400,6 +458,12 @@ export default function PanoramaWeaverPage() {
             )}
           </Button>
 
+          {loadingImages && (
+            <p className="text-sm text-muted-foreground">
+              {t('panoramaWeaver.progressHintInline')}
+            </p>
+          )}
+
           {hasGarmentImages && <AgentArtifactGallery artifacts={imageArtifacts} layout="fabric-garments" />}
 
           {analysis && (
@@ -479,6 +543,10 @@ export default function PanoramaWeaverPage() {
                 />
               </div>
 
+              {billingEnabled && !videoAllowed && (
+                <p className="text-xs text-muted-foreground">{t('billing.videoUpgrade.lockedHint')}</p>
+              )}
+
               <Button
                 onClick={handleGenerateVideo}
                 disabled={loadingVideo || !isApiHealthy || !sceneDescription.trim()}
@@ -507,6 +575,25 @@ export default function PanoramaWeaverPage() {
           {t('common.reset')}
         </Button>
       )}
+
+      <WorkflowStreamPanel
+        visible={streamPanelVisible}
+        isRunning={streamPanelRunning}
+        open={streamPanelOpen}
+        onOpenChange={setStreamPanelOpen}
+        logs={streamLogs}
+        phase={streamPhase}
+        title={streamPhase === 'video' ? t('panoramaWeaver.progressTitleVideo') : t('panoramaWeaver.progressTitle')}
+        subtitle={streamPanelRunning ? t('panoramaWeaver.progressRunning') : t('panoramaWeaver.progressDone')}
+      />
+
+      <VideoUpgradeDialog
+        open={upgradeOpen}
+        onOpenChange={setUpgradeOpen}
+        currentPlan={currentPlan}
+        upgradePlan={upgradePlan}
+        contactEmail={contactEmail}
+      />
     </div>
   );
 }

@@ -394,6 +394,17 @@ gcloud run services update ai-fashion-house \
 
 For secrets (e.g. `GOOGLE_API_KEY`), use [Secret Manager](https://cloud.google.com/run/docs/configuring/secrets) with `--set-secrets` — see [DEPLOY.md](DEPLOY.md#第十步环境变量与密钥管理).
 
+### GitHub Actions (CI)
+
+Workflow: [`.github/workflows/test.yml`](.github/workflows/test.yml) — runs on **every push and pull request**:
+
+| Job | Command |
+|-----|---------|
+| Backend | `uv sync --group dev` → `uv run pytest tests/` |
+| Frontend | `yarn lint` + `yarn build` in `ui/` |
+
+No GCP secrets required. Enable **branch protection** → require the **Test** workflow to pass before merge (optional).
+
 ### GitHub Actions (manual deploy)
 
 Workflow: [`.github/workflows/deploy-gcp.yml`](.github/workflows/deploy-gcp.yml) — trigger from **Actions → Deploy to GCP (Cloud Run) → Run workflow**.
