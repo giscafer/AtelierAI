@@ -37,13 +37,14 @@ def auth_required() -> bool:
 
 
 def auth_client_mode() -> str:
-    """sdk = browser Firebase SDK + Bearer; proxy = backend REST + HttpOnly cookies."""
+    """sdk = Firebase SDK only; proxy = email/password + cookies; hybrid = both."""
     mode = os.getenv("AUTH_CLIENT_MODE", "sdk").strip().lower()
-    return mode if mode in ("sdk", "proxy") else "sdk"
+    return mode if mode in ("sdk", "proxy", "hybrid") else "sdk"
 
 
 def auth_proxy_enabled() -> bool:
-    return auth_client_mode() == "proxy" and auth_required()
+    """Cookie-based proxy login (email/password) — proxy and hybrid modes."""
+    return auth_client_mode() in ("proxy", "hybrid") and auth_required()
 
 
 @dataclass

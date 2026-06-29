@@ -1,4 +1,4 @@
-import { useProxyAuth } from '@/lib/authConfig.js';
+import { useCookieAuth, useFirebaseOAuth } from '@/lib/authConfig.js';
 import { authDisabled, firebaseSignOut, getIdToken } from '@/lib/firebase.js';
 import { proxyLogout } from '@/lib/authProxy.js';
 
@@ -22,9 +22,10 @@ export async function handleUnauthorized() {
 
   if (!authDisabled) {
     try {
-      if (useProxyAuth) {
+      if (useCookieAuth) {
         await proxyLogout();
-      } else {
+      }
+      if (useFirebaseOAuth) {
         await firebaseSignOut();
       }
     } catch {
@@ -38,7 +39,7 @@ export async function handleUnauthorized() {
 
 export async function authHeaders(extra = {}) {
   const headers = { ...extra };
-  if (!useProxyAuth) {
+  if (useFirebaseOAuth) {
     const token = await getIdToken();
     if (token) {
       headers.Authorization = `Bearer ${token}`;

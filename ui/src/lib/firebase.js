@@ -1,4 +1,4 @@
-import { useProxyAuth } from '@/lib/authConfig.js';
+import { useFirebaseOAuth } from '@/lib/authConfig.js';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -14,13 +14,13 @@ const firebaseConfig = {
 export const authDisabled = import.meta.env.VITE_AUTH_DISABLED === '1';
 
 export const firebaseConfigured =
-  !useProxyAuth && Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
+  useFirebaseOAuth && Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
 
 let app = null;
 let auth = null;
 
 async function ensureFirebaseAuth() {
-  if (useProxyAuth || !firebaseConfigured) return null;
+  if (!firebaseConfigured) return null;
   if (auth) return auth;
   const { initializeApp } = await import('firebase/app');
   const { getAuth } = await import('firebase/auth');
@@ -79,14 +79,14 @@ export async function firebaseSignOut() {
 }
 
 export async function getIdToken(forceRefresh = false) {
-  if (authDisabled || useProxyAuth) return null;
+  if (authDisabled || !firebaseConfigured) return null;
   const instance = await ensureFirebaseAuth();
   if (!instance?.currentUser) return null;
   return instance.currentUser.getIdToken(forceRefresh);
 }
 
 export async function subscribeAuthState(callback) {
-  if (useProxyAuth || !firebaseConfigured) {
+  if (!firebaseConfigured) {
     callback(null);
     return () => {};
   }

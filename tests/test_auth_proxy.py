@@ -56,7 +56,25 @@ def test_auth_config_proxy(proxy_mode):
     assert body["features"]["google_oauth"] is False
 
 
-def test_proxy_login_sets_cookies(proxy_mode):
+@pytest.fixture
+def hybrid_mode(monkeypatch):
+    monkeypatch.setenv("AUTH_CLIENT_MODE", "hybrid")
+    monkeypatch.setenv("FIREBASE_PROJECT_ID", "test-project")
+    monkeypatch.setenv("FIREBASE_WEB_API_KEY", "test-api-key")
+    monkeypatch.setenv("AUTH_DISABLED", "0")
+
+
+def test_auth_config_hybrid(hybrid_mode):
+    response = client.get("/auth/config")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["client_mode"] == "hybrid"
+    assert body["features"]["email_password"] is True
+    assert body["features"]["google_oauth"] is True
+    assert body["features"]["magic_link"] is False
+
+
+def test_hybrid_login_sets_cookies(hybrid_mode):
     with (
         patch(
             "ai_fashion_house.web.auth_routes.sign_in_with_password",
