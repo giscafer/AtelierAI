@@ -5,7 +5,7 @@ from typing import Annotated, Any
 from dotenv import load_dotenv, find_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from ai_fashion_house.services.audit_usage import record_library_event, record_workflow_start
@@ -16,14 +16,15 @@ from ai_fashion_house.utils.library import (
     list_library_items,
     read_library_item_content,
     update_library_item,
+    verify_library_content_access,
 )
 from ai_fashion_house.db.store import hash_ip
 from ai_fashion_house.web.admin import admin_router
-from ai_fashion_house.web.auth import AuthUser, get_current_user
+from ai_fashion_house.web.auth import AuthUser, get_current_user, get_optional_user
 from ai_fashion_house.web.billing import billing_router
 from ai_fashion_house.web.feedback import feedback_router
 from ai_fashion_house.web.jobs import job_registry
-from ai_fashion_house.web.sse import sse_event_generator
+from ai_fashion_house.web.sse import format_sse_event, sse_event_generator
 from ai_fashion_house.web.workflows import (
     run_fabric_weaver_images,
     run_fabric_weaver_video,
@@ -113,6 +114,48 @@ def _job_response(job, *, phase: str | None = None) -> JobStartResponse:
     )
 
 
+def _job_json_response(job, *, phase: str | None = None) -> JSONResponse:
+    return JSONResponse(
+        status_code=202,
+        content=_job_response(job, phase=phase).model_dump(),
+    )
+
+
+def _wants_sse_stream(request: Request) -> bool:
+    return "text/event-stream" in request.headers.get("accept", "")
+
+
+def _sse_stream_headers() -> dict[str, str]:
+    return {
+        "Cache-Control": "no-cache",
+        "Connection": "keep-alive",
+        "X-Accel-Buffering": "no",
+    }
+
+
+def _sse_streaming_response(job, *, phase: str | None = None) -> StreamingResponse:
+    """Stream workflow events on the same connection as job creation (avoids multi-instance 404)."""
+
+    async def combined():
+        yield format_sse_event(
+            "job_started",
+            {
+                "job_id": job.id,
+                "workflow": job.workflow,
+                "phase": phase,
+                "stream_url": f"/api/jobs/{job.id}/events",
+            },
+        )
+        async for chunk in sse_event_generator(job):
+            yield chunk
+
+    return StreamingResponse(
+        combined(),
+        media_type="text/event-stream; charset=utf-8",
+        headers=_sse_stream_headers(),
+    )
+
+
 async def _cleanup_job_later(job_id: str, delay: float = 600.0) -> None:
     await asyncio.sleep(delay)
     job_registry.remove_job(job_id)
@@ -172,7 +215,7 @@ def _start_workflow_job(
     session_id: str | None,
     payload: dict[str, Any],
     coro_factory,
-) -> JobStartResponse:
+) -> JobStartResponse | StreamingResponse:
     job = job_registry.create_job(workflow, user_id=user.uid, phase=phase)
     payload["user_id"] = user.uid
     _start_background_job(job, coro_factory(job, payload))
@@ -184,7 +227,9 @@ def _start_workflow_job(
         phase=phase,
         ip_hash=hash_ip(_client_ip(request)),
     )
-    return _job_response(job, phase=phase)
+    if _wants_sse_stream(request):
+        return _sse_streaming_response(job, phase=phase)
+    return _job_json_response(job, phase=phase)
 
 
 @api.get("/")
@@ -227,10 +272,20 @@ async def get_library(
 @api.get("/library/items/{item_id:path}/content")
 async def get_library_item_content(
     item_id: str,
-    user: Annotated[AuthUser, Depends(get_current_user)],
+    access: Annotated[str | None, Query()] = None,
+    user: Annotated[AuthUser | None, Depends(get_optional_user)] = None,
 ) -> Response:
+    if user:
+        if not user.is_active:
+            raise HTTPException(status_code=403, detail="Account suspended")
+        user_id = user.uid
+    elif access and verify_library_content_access(item_id, access):
+        user_id = None
+    else:
+        raise HTTPException(status_code=401, detail="Authentication required")
+
     try:
-        data, mime_type = read_library_item_content(item_id, user_id=user.uid)
+        data, mime_type = read_library_item_content(item_id, user_id=user_id)
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except FileNotFoundError as exc:
@@ -306,12 +361,12 @@ async def remove_library_item(
     return {"deleted": True, "id": item_id}
 
 
-@api.post("/workflows/start-design", status_code=202, response_model=JobStartResponse)
+@api.post("/workflows/start-design", response_model=None)
 async def workflow_start_design(
     body: StartDesignBody,
     user: Annotated[AuthUser, Depends(get_current_user)],
     request: Request,
-) -> JobStartResponse:
+) -> Response:
     payload = body.model_dump(exclude_none=True)
     return _start_workflow_job(
         user,
@@ -324,12 +379,12 @@ async def workflow_start_design(
     )
 
 
-@api.post("/workflows/fabric-weaver/images", status_code=202, response_model=JobStartResponse)
+@api.post("/workflows/fabric-weaver/images", response_model=None)
 async def workflow_fabric_weaver_images(
     body: FabricWeaverImagesBody,
     user: Annotated[AuthUser, Depends(get_current_user)],
     request: Request,
-) -> JobStartResponse:
+) -> Response:
     payload = _images_to_dict(body)
     return _start_workflow_job(
         user,
@@ -342,21 +397,21 @@ async def workflow_fabric_weaver_images(
     )
 
 
-@api.post("/workflows/lace-visual/images", status_code=202, response_model=JobStartResponse)
+@api.post("/workflows/lace-visual/images", response_model=None)
 async def workflow_lace_visual_images_alias(
     body: FabricWeaverImagesBody,
     user: Annotated[AuthUser, Depends(get_current_user)],
     request: Request,
-) -> JobStartResponse:
+) -> Response:
     return await workflow_fabric_weaver_images(body, user, request)
 
 
-@api.post("/workflows/fabric-weaver/video", status_code=202, response_model=JobStartResponse)
+@api.post("/workflows/fabric-weaver/video", response_model=None)
 async def workflow_fabric_weaver_video(
     body: FabricWeaverVideoBody,
     user: Annotated[AuthUser, Depends(get_current_user)],
     request: Request,
-) -> JobStartResponse:
+) -> Response:
     payload = body.model_dump()
     return _start_workflow_job(
         user,
@@ -369,21 +424,21 @@ async def workflow_fabric_weaver_video(
     )
 
 
-@api.post("/workflows/lace-visual/video", status_code=202, response_model=JobStartResponse)
+@api.post("/workflows/lace-visual/video", response_model=None)
 async def workflow_lace_visual_video_alias(
     body: FabricWeaverVideoBody,
     user: Annotated[AuthUser, Depends(get_current_user)],
     request: Request,
-) -> JobStartResponse:
+) -> Response:
     return await workflow_fabric_weaver_video(body, user, request)
 
 
-@api.post("/workflows/garment-three-view", status_code=202, response_model=JobStartResponse)
+@api.post("/workflows/garment-three-view", response_model=None)
 async def workflow_garment_three_view(
     body: GarmentThreeViewBody,
     user: Annotated[AuthUser, Depends(get_current_user)],
     request: Request,
-) -> JobStartResponse:
+) -> Response:
     payload = _images_to_dict(body)
     return _start_workflow_job(
         user,
@@ -396,12 +451,12 @@ async def workflow_garment_three_view(
     )
 
 
-@api.post("/workflows/library/video", status_code=202, response_model=JobStartResponse)
+@api.post("/workflows/library/video", response_model=None)
 async def workflow_library_video(
     body: LibraryVideoBody,
     user: Annotated[AuthUser, Depends(get_current_user)],
     request: Request,
-) -> JobStartResponse:
+) -> Response:
     payload = body.model_dump()
     return _start_workflow_job(
         user,
@@ -459,9 +514,5 @@ async def stream_job_events(
     return StreamingResponse(
         sse_event_generator(job),
         media_type="text/event-stream; charset=utf-8",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no",
-        },
+        headers=_sse_stream_headers(),
     )

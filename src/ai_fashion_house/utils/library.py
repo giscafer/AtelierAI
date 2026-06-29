@@ -3,15 +3,23 @@
 from __future__ import annotations
 
 import base64
+import hashlib
+import hmac
 import logging
 import mimetypes
 import os
+import time
 import uuid
 from datetime import datetime, timedelta, timezone
+from urllib.parse import quote
 
 from google.cloud import storage
 
-from ai_fashion_house.utils.gcp_utils import parse_gcs_uri, upload_media_file_to_gcs
+from ai_fashion_house.utils.gcp_utils import (
+    generate_blob_get_signed_url,
+    parse_gcs_uri,
+    upload_media_file_to_gcs,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -76,24 +84,66 @@ def _library_video_blob_path(mime_type: str, user_id: str | None = None) -> str:
     return f"{LIBRARY_VIDEO_PREFIX}/{now:%Y/%m/%d}/{uuid.uuid4().hex}{ext}"
 
 
+def _content_access_secret() -> str:
+    secret = os.getenv("LIBRARY_CONTENT_SECRET")
+    if secret:
+        return secret
+    project = os.getenv("GOOGLE_CLOUD_PROJECT") or "local-dev"
+    return f"atelier-library-{project}"
+
+
+def sign_library_content_access(blob_name: str) -> str:
+    """Short-lived HMAC token so <img>/<video> can load API-proxied library media."""
+    exp = int(time.time()) + SIGNED_URL_MINUTES * 60
+    payload = f"{blob_name}:{exp}"
+    sig = hmac.new(
+        _content_access_secret().encode(),
+        payload.encode(),
+        hashlib.sha256,
+    ).hexdigest()
+    return f"{exp}.{sig}"
+
+
+def verify_library_content_access(blob_name: str, token: str) -> bool:
+    try:
+        exp_str, sig = token.split(".", 1)
+        exp = int(exp_str)
+    except ValueError:
+        return False
+    if exp < int(time.time()):
+        return False
+    payload = f"{blob_name}:{exp}"
+    expected = hmac.new(
+        _content_access_secret().encode(),
+        payload.encode(),
+        hashlib.sha256,
+    ).hexdigest()
+    return hmac.compare_digest(expected, sig)
+
+
 def _library_item_proxy_url(blob_name: str) -> str:
     """Same-origin proxy URL when GCS signed URLs are unavailable (local user ADC)."""
-    from urllib.parse import quote
-
     encoded = "/".join(quote(part, safe="") for part in blob_name.split("/"))
-    return f"/api/library/items/{encoded}/content"
+    access = sign_library_content_access(blob_name)
+    return f"/api/library/items/{encoded}/content?access={quote(access, safe='.')}"
+
+
+def _library_use_api_proxy() -> bool:
+    """Same-origin /api/library/... URLs (Plan A: Cloudflare 主站 + API 代理，不走 GCS 直链)."""
+    return os.getenv("LIBRARY_USE_API_PROXY", "").lower() in ("1", "true", "yes")
 
 
 def _item_access_url(blob: storage.Blob) -> str:
-    """Prefer signed GCS URLs; fall back to API proxy for user ADC / Cloud Run default creds."""
+    """Prefer signed GCS URLs; fall back to same-origin proxy. Force proxy when LIBRARY_USE_API_PROXY=1."""
+    if _library_use_api_proxy():
+        return _library_item_proxy_url(blob.name)
     try:
-        return blob.generate_signed_url(
-            version="v4",
-            expiration=timedelta(minutes=SIGNED_URL_MINUTES),
-            method="GET",
-        )
+        return generate_blob_get_signed_url(blob, expiration_minutes=SIGNED_URL_MINUTES)
     except AttributeError:
         logger.debug("Signed URL unavailable for %s; using API proxy", blob.name)
+        return _library_item_proxy_url(blob.name)
+    except Exception as exc:
+        logger.warning("Signed URL generation failed for %s: %s; using API proxy", blob.name, exc)
         return _library_item_proxy_url(blob.name)
 
 

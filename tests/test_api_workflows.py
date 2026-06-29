@@ -53,3 +53,16 @@ def test_library_video_requires_item_id():
 def test_job_events_not_found():
     response = client.get("/jobs/00000000-0000-0000-0000-000000000000/events")
     assert response.status_code == 404
+
+
+def test_start_design_streams_when_accept_sse():
+    with client.stream(
+        "POST",
+        "/workflows/start-design",
+        json={"prompt": "test silk evening gown"},
+        headers={"Accept": "text/event-stream"},
+    ) as response:
+        assert response.status_code == 200
+        assert "text/event-stream" in response.headers.get("content-type", "")
+        first_line = next(response.iter_lines())
+        assert first_line.startswith("event: job_started")

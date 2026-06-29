@@ -118,9 +118,20 @@ ENV_VAR_SPECS: tuple[EnvVarSpec, ...] = (
     ),
     EnvVarSpec(
         "LIBRARY_SIGNED_URL_MINUTES",
-        "GCS 签名 URL 有效期（分钟）",
+        "GCS 签名 URL / API access token 有效期（分钟）",
         default="60",
         module="utils/library.py",
+    ),
+    EnvVarSpec(
+        "LIBRARY_USE_API_PROXY",
+        "1/true=作品库 url 固定走 /api/library/.../content（方案 A：Cloudflare 主站同域代理）",
+        default="0",
+        module="utils/library.py",
+    ),
+    EnvVarSpec(
+        "LIBRARY_SIGNED_URL_HOST",
+        "方案 B：GCS 签名 URL 自定义 CDN 域名（与 LIBRARY_USE_API_PROXY 互斥）",
+        module="utils/gcp_utils.py",
     ),
     EnvVarSpec(
         "OUTPUT_FOLDER",

@@ -19,42 +19,33 @@ export async function checkApiHealth() {
 }
 
 /**
- * POST a workflow job and subscribe to its SSE event stream.
+ * POST a workflow job and subscribe to its SSE event stream on the same connection.
+ * Avoids a separate GET /jobs/{id}/events request that can 404 on multi-instance Cloud Run.
  * @param {string} workflowPath e.g. "start-design", "fabric-weaver/images"
  * @param {object} body JSON request body
  * @param {{ onEvent?: (event: string, data: unknown) => void, signal?: AbortSignal }} options
  * @returns {Promise<string>} job_id
  */
 export async function runWorkflow(workflowPath, body, { onEvent, signal } = {}) {
-  const headers = await authHeaders({ 'Content-Type': 'application/json' });
-  const res = await fetch(`${API_BASE}/api/workflows/${workflowPath}`, {
+  const headers = await authHeaders({
+    'Content-Type': 'application/json',
+    Accept: 'text/event-stream',
+  });
+
+  let jobId = null;
+
+  await fetchEventSource(`${API_BASE}/api/workflows/${workflowPath}`, {
     method: 'POST',
     headers,
     body: JSON.stringify(body),
     signal,
     credentials: 'include',
-  });
-
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(text || `HTTP ${res.status}`);
-  }
-
-  const { job_id, stream_url: streamUrlPath } = await res.json();
-  const streamUrl = streamUrlPath.startsWith('http')
-    ? streamUrlPath
-    : `${window.location.origin}${streamUrlPath}`;
-
-  const sseHeaders = await authHeaders({ Accept: 'text/event-stream' });
-
-  await fetchEventSource(streamUrl, {
-    method: 'GET',
-    headers: sseHeaders,
-    signal,
-    credentials: 'include',
     onmessage(ev) {
       if (!ev.data) return;
       const data = JSON.parse(ev.data);
+      if (ev.event === 'job_started') {
+        jobId = data.job_id;
+      }
       onEvent?.(ev.event, data);
       if (ev.event === 'done') {
         throw new StreamDoneError();
@@ -68,5 +59,5 @@ export async function runWorkflow(workflowPath, body, { onEvent, signal } = {}) 
     },
   });
 
-  return job_id;
+  return jobId;
 }
