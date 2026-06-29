@@ -9,7 +9,16 @@ from abc import ABC, abstractmethod
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from ai_fashion_house.db.models import AuditEvent, FeedbackItem, UsageRecord, UserProfile, utc_now
+from ai_fashion_house.db.models import (
+    AuditEvent,
+    CreditBalance,
+    CreditTransaction,
+    FeedbackItem,
+    Subscription,
+    UsageRecord,
+    UserProfile,
+    utc_now,
+)
 
 FEEDBACK_RATE_LIMIT = 5
 FEEDBACK_RATE_WINDOW_HOURS = 1
@@ -91,6 +100,32 @@ class DataStore(ABC):
     @abstractmethod
     def dashboard_stats(self) -> dict[str, Any]: ...
 
+    @abstractmethod
+    def get_subscription(self, user_id: str) -> Subscription | None: ...
+
+    @abstractmethod
+    def upsert_subscription(self, subscription: Subscription) -> Subscription: ...
+
+    @abstractmethod
+    def get_credit_balance(self, user_id: str) -> CreditBalance | None: ...
+
+    @abstractmethod
+    def set_credit_balance(self, balance: CreditBalance) -> CreditBalance: ...
+
+    @abstractmethod
+    def adjust_credit_balance(self, user_id: str, delta: int) -> CreditBalance: ...
+
+    @abstractmethod
+    def add_credit_transaction(self, transaction: CreditTransaction) -> CreditTransaction: ...
+
+    @abstractmethod
+    def list_credit_transactions(
+        self,
+        *,
+        user_id: str | None = None,
+        limit: int = 50,
+    ) -> list[CreditTransaction]: ...
+
 
 class MemoryStore(DataStore):
     """In-process store for tests and AUTH_DISABLED local dev."""
@@ -100,6 +135,9 @@ class MemoryStore(DataStore):
         self._audit: list[AuditEvent] = []
         self._usage: list[UsageRecord] = []
         self._feedback: dict[str, FeedbackItem] = {}
+        self._subscriptions: dict[str, Subscription] = {}
+        self._credit_balances: dict[str, CreditBalance] = {}
+        self._credit_transactions: list[CreditTransaction] = []
 
     def get_user(self, uid: str) -> UserProfile | None:
         return self._users.get(uid)
@@ -255,6 +293,44 @@ class MemoryStore(DataStore):
             "top_users": _top_users_by_usage(self._usage, limit=10),
         }
 
+    def get_subscription(self, user_id: str) -> Subscription | None:
+        return self._subscriptions.get(user_id)
+
+    def upsert_subscription(self, subscription: Subscription) -> Subscription:
+        subscription.updated_at = utc_now()
+        self._subscriptions[subscription.user_id] = subscription
+        return subscription
+
+    def get_credit_balance(self, user_id: str) -> CreditBalance | None:
+        return self._credit_balances.get(user_id)
+
+    def set_credit_balance(self, balance: CreditBalance) -> CreditBalance:
+        balance.updated_at = utc_now()
+        self._credit_balances[balance.user_id] = balance
+        return balance
+
+    def adjust_credit_balance(self, user_id: str, delta: int) -> CreditBalance:
+        existing = self._credit_balances.get(user_id)
+        new_balance = (existing.balance if existing else 0) + delta
+        balance = CreditBalance(user_id=user_id, balance=new_balance)
+        return self.set_credit_balance(balance)
+
+    def add_credit_transaction(self, transaction: CreditTransaction) -> CreditTransaction:
+        self._credit_transactions.append(transaction)
+        return transaction
+
+    def list_credit_transactions(
+        self,
+        *,
+        user_id: str | None = None,
+        limit: int = 50,
+    ) -> list[CreditTransaction]:
+        items = self._credit_transactions
+        if user_id:
+            items = [t for t in items if t.user_id == user_id]
+        items = sorted(items, key=lambda t: t.created_at, reverse=True)
+        return items[:limit]
+
 
 def _top_users_by_usage(records: list[UsageRecord], *, limit: int) -> list[dict[str, Any]]:
     totals: dict[str, float] = {}
@@ -271,6 +347,9 @@ class FirestoreStore(DataStore):
     AUDIT = "audit_events"
     USAGE = "usage_records"
     FEEDBACK = "feedback"
+    SUBSCRIPTIONS = "subscriptions"
+    CREDIT_BALANCES = "credit_balances"
+    CREDIT_TRANSACTIONS = "credit_transactions"
 
     def __init__(self) -> None:
         from google.cloud import firestore
@@ -421,6 +500,61 @@ class FirestoreStore(DataStore):
                 count += 1
         return count
 
+    def get_subscription(self, user_id: str) -> Subscription | None:
+        doc = self._db.collection(self.SUBSCRIPTIONS).document(user_id).get()
+        if not doc.exists:
+            return None
+        data = doc.to_dict() or {}
+        data["user_id"] = user_id
+        return Subscription.from_dict(data)
+
+    def upsert_subscription(self, subscription: Subscription) -> Subscription:
+        subscription.updated_at = utc_now()
+        self._db.collection(self.SUBSCRIPTIONS).document(subscription.user_id).set(
+            subscription.to_dict(), merge=True
+        )
+        return subscription
+
+    def get_credit_balance(self, user_id: str) -> CreditBalance | None:
+        doc = self._db.collection(self.CREDIT_BALANCES).document(user_id).get()
+        if not doc.exists:
+            return None
+        data = doc.to_dict() or {}
+        data["user_id"] = user_id
+        return CreditBalance.from_dict(data)
+
+    def set_credit_balance(self, balance: CreditBalance) -> CreditBalance:
+        balance.updated_at = utc_now()
+        self._db.collection(self.CREDIT_BALANCES).document(balance.user_id).set(
+            balance.to_dict(), merge=True
+        )
+        return balance
+
+    def adjust_credit_balance(self, user_id: str, delta: int) -> CreditBalance:
+        existing = self.get_credit_balance(user_id)
+        new_balance = (existing.balance if existing else 0) + delta
+        return self.set_credit_balance(CreditBalance(user_id=user_id, balance=new_balance))
+
+    def add_credit_transaction(self, transaction: CreditTransaction) -> CreditTransaction:
+        self._db.collection(self.CREDIT_TRANSACTIONS).document(transaction.id).set(
+            transaction.to_dict()
+        )
+        return transaction
+
+    def list_credit_transactions(
+        self,
+        *,
+        user_id: str | None = None,
+        limit: int = 50,
+    ) -> list[CreditTransaction]:
+        query = self._db.collection(self.CREDIT_TRANSACTIONS)
+        if user_id:
+            query = query.where("user_id", "==", user_id)
+        docs = query.limit(max(limit * 3, 100)).stream()
+        items = [_credit_tx_from_doc(doc.id, doc.to_dict() or {}) for doc in docs]
+        items.sort(key=lambda t: t.created_at, reverse=True)
+        return items[:limit]
+
     def dashboard_stats(self) -> dict[str, Any]:
         memory = MemoryStore()
         for doc in self._db.collection(self.USERS).stream():
@@ -431,6 +565,18 @@ class FirestoreStore(DataStore):
             memory.record_audit(_audit_from_doc(doc.id, doc.to_dict() or {}))
         for doc in self._db.collection(self.USAGE).stream():
             memory.record_usage(_usage_from_doc(doc.id, doc.to_dict() or {}))
+        for doc in self._db.collection(self.SUBSCRIPTIONS).stream():
+            data = doc.to_dict() or {}
+            data["user_id"] = doc.id
+            memory.upsert_subscription(Subscription.from_dict(data))
+        for doc in self._db.collection(self.CREDIT_BALANCES).stream():
+            data = doc.to_dict() or {}
+            data["user_id"] = doc.id
+            memory.set_credit_balance(CreditBalance.from_dict(data))
+        for doc in self._db.collection(self.CREDIT_TRANSACTIONS).stream():
+            memory.add_credit_transaction(
+                _credit_tx_from_doc(doc.id, doc.to_dict() or {})
+            )
         return memory.dashboard_stats()
 
 
@@ -459,6 +605,19 @@ def _usage_from_doc(doc_id: str, data: dict[str, Any]) -> UsageRecord:
         quantity=int(data.get("quantity", 0)),
         estimated_cost_usd=float(data.get("estimated_cost_usd", 0)),
         credits_charged=int(data.get("credits_charged", 0)),
+        created_at=datetime.fromisoformat(created) if isinstance(created, str) else utc_now(),
+    )
+
+
+def _credit_tx_from_doc(doc_id: str, data: dict[str, Any]) -> CreditTransaction:
+    created = data.get("created_at")
+    return CreditTransaction(
+        id=doc_id,
+        user_id=data.get("user_id", ""),
+        delta=int(data.get("delta", 0)),
+        reason=data.get("reason", ""),
+        usage_id=data.get("usage_id"),
+        note=data.get("note"),
         created_at=datetime.fromisoformat(created) if isinstance(created, str) else utc_now(),
     )
 
@@ -536,4 +695,22 @@ def new_usage_record(
         quantity=quantity,
         estimated_cost_usd=estimated_cost_usd,
         session_id=session_id,
+    )
+
+
+def new_credit_transaction(
+    *,
+    user_id: str,
+    delta: int,
+    reason: str,
+    usage_id: str | None = None,
+    note: str | None = None,
+) -> CreditTransaction:
+    return CreditTransaction(
+        id=str(uuid.uuid4()),
+        user_id=user_id,
+        delta=delta,
+        reason=reason,
+        usage_id=usage_id,
+        note=note,
     )

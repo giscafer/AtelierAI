@@ -41,7 +41,31 @@
     "refreshProfile": "Refresh profile",
     "quickLinks": "Quick links",
     "signOutHint": "Sign out on this device",
-    "loading": "Loading profile…"
+    "loading": "Loading profile…",
+    "billingTitle": "Credits & plan",
+    "billingSubtitle": "Your allowance and usage this month",
+    "creditsBalance": "Credit balance",
+    "currentPlan": "Current plan",
+    "monthlyCredits": "Monthly credits",
+    "videoQuota": "Videos this month",
+    "videoQuotaValue": "{{used}} / {{limit}}",
+    "videoNotIncluded": "Video not included on this plan",
+    "monthlyUsage": "Workflows this month",
+    "noUsageThisMonth": "No usage recorded this month",
+    "recentTransactions": "Recent credit activity",
+    "noTransactions": "No credit transactions yet",
+    "upgradeHint": "Paid upgrades and checkout are coming soon. Contact an admin to adjust your plan.",
+    "plansTitle": "Available plans",
+    "priceFree": "Free",
+    "pricePerMonth": "${{price}}/mo",
+    "priceCustom": "Contact sales",
+    "txReason": {
+      "signup_grant": "Signup bonus",
+      "subscription_grant": "Monthly grant",
+      "admin_adjust": "Admin adjustment",
+      "pack_purchase": "Credit pack",
+      "usage_charge": "Usage charge"
+    }
   },
   "auth": {
     "title": "Sign in to Atelier AI",
