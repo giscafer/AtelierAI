@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { CheckCircle2, Code2, HelpCircle, Info, MessageSquare } from 'lucide-react';
+import { CheckCircle2, Code2, HelpCircle, ImageIcon, Info, MessageSquare, AlertCircle } from 'lucide-react';
 
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { Badge } from '@/components/ui/badge';
@@ -9,7 +9,21 @@ const EVENT_META = {
   function_response: { variant: 'success', icon: CheckCircle2 },
   text_response: { variant: 'default', icon: MessageSquare },
   log: { variant: 'secondary', icon: Info },
+  artifact: { variant: 'info', icon: ImageIcon },
+  error: { variant: 'outline', icon: AlertCircle },
+  fabric_weaver_images_complete: { variant: 'success', icon: CheckCircle2 },
+  fabric_weaver_video_complete: { variant: 'success', icon: CheckCircle2 },
+  done: { variant: 'outline', icon: CheckCircle2 },
 };
+
+function sanitizePayload(data) {
+  if (!data || typeof data !== 'object') return data;
+  const { content, ...rest } = data;
+  if (content) {
+    return { ...rest, content: `[${Math.round(String(content).length / 1024)} KB omitted]` };
+  }
+  return rest;
+}
 
 export default function AgentLogViewer({ logs }) {
   const { t } = useTranslation();
@@ -34,8 +48,23 @@ export default function AgentLogViewer({ logs }) {
           summaryText = t('logs.says', { author: data.author, text: data.text });
           detailContent = data.text;
         } else if (event === 'log') {
-          summaryText = t('logs.log', { text: data });
-          detailContent = String(data);
+          const message = typeof data === 'string' ? data : data?.message || JSON.stringify(data);
+          summaryText = message;
+          detailContent = typeof data === 'object' ? JSON.stringify(sanitizePayload(data), null, 2) : String(data);
+        } else if (event === 'artifact') {
+          summaryText = t('logs.artifactGenerated', {
+            name: data.filename || data.section_name || 'media',
+          });
+          detailContent = JSON.stringify(sanitizePayload(data), null, 2);
+        } else if (event === 'error') {
+          summaryText = typeof data === 'string' ? data : data.message || t('logs.error');
+          detailContent = typeof data === 'object' ? JSON.stringify(data, null, 2) : String(data);
+        } else if (event === 'fabric_weaver_images_complete' || event === 'fabric_weaver_video_complete') {
+          summaryText = t('logs.complete');
+          detailContent = JSON.stringify(sanitizePayload(data), null, 2);
+        } else if (event === 'done') {
+          summaryText = t('logs.done');
+          detailContent = JSON.stringify(sanitizePayload(data), null, 2);
         } else {
           summaryText = t('logs.event', { name: event });
           detailContent = JSON.stringify(data, null, 2);

@@ -1,5 +1,6 @@
 import logging
 import os
+from collections.abc import Awaitable, Callable
 from io import BytesIO
 from pathlib import Path
 from typing import Optional
@@ -71,6 +72,8 @@ async def generate_garment_images(
     reference_gcs_uris: list[str] | None = None,
     reference_mime_types: list[str] | None = None,
     include_grid: bool = True,
+    *,
+    emit_log: Callable[[str, str], Awaitable[None]] | None = None,
 ) -> list[dict[str, str]]:
     """Generate editorial garment images based on fabric analysis."""
     bucket_uri = os.getenv("MEDIA_FILES_BUCKET_GCS_URI")
@@ -84,6 +87,12 @@ async def generate_garment_images(
 
     for i in range(1, GARMENT_IMAGE_COUNT + 1):
         use_grid = include_grid and i == 2
+        label = "四宫格成衣图" if use_grid else f"成衣效果图 {i}"
+        if emit_log:
+            await emit_log(
+                "generate",
+                f"正在生成{label}（{i}/{GARMENT_IMAGE_COUNT}）…",
+            )
         if use_grid:
             prompt = get_editorial_grid_prompt(fabric_analysis, extra_constraints)
             aspect_ratio = "1:1"

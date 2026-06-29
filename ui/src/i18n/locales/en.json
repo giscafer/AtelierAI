@@ -276,7 +276,32 @@
     "apiError": "Studio server unavailable. Please wait and try again.",
     "needImagesFirst": "Generate garment renders first.",
     "needScene": "Please enter a scene description.",
-    "unknownError": "An unknown error occurred."
+    "unknownError": "An unknown error occurred.",
+    "progressHint": "Tap to view progress",
+    "progressHintInline": "This may take a while — use the button at bottom-right to follow live progress and logs.",
+    "openProgress": "Open generation progress",
+    "progressTitle": "Panorama Weaver · Progress",
+    "progressTitleVideo": "Motion video · Progress",
+    "progressRunning": "Working on your request…",
+    "progressDone": "Task finished — expand entries below for details.",
+    "progressActive": "In progress",
+    "progressFinished": "Completed",
+    "progressEmpty": "Waiting for server events…",
+    "progress": {
+      "images": {
+        "upload": "Upload references",
+        "analyze": "Analyze fabric scale",
+        "generate": "Render garments",
+        "save": "Finalize output",
+        "done": "Complete"
+      },
+      "video": {
+        "prepare": "Prepare assets",
+        "generate": "Generate video",
+        "save": "Save video",
+        "done": "Complete"
+      }
+    }
   },
   "threeView": {
     "eyebrow": "Image-to-image · Three views",
@@ -433,6 +458,10 @@
     "says": "{{author}} says: {{text}}",
     "log": "Log: {{text}}",
     "event": "Event: {{name}}",
+    "artifactGenerated": "Generated: {{name}}",
+    "complete": "Task complete",
+    "done": "Stream closed",
+    "error": "Error occurred",
     "state": "state",
     "other": "Other"
   }

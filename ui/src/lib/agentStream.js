@@ -9,6 +9,12 @@ export class StreamDoneError extends Error {
   }
 }
 
+export function isStreamDoneError(err) {
+  return err instanceof StreamDoneError
+    || err?.name === 'StreamDoneError'
+    || err?.message === 'STREAM_DONE';
+}
+
 export async function checkApiHealth() {
   try {
     const res = await fetch(`${API_BASE}/api/`, { credentials: 'include' });
@@ -34,30 +40,37 @@ export async function runWorkflow(workflowPath, body, { onEvent, signal } = {}) 
 
   let jobId = null;
 
-  await fetchEventSource(`${API_BASE}/api/workflows/${workflowPath}`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(body),
-    signal,
-    credentials: 'include',
-    onmessage(ev) {
-      if (!ev.data) return;
-      const data = JSON.parse(ev.data);
-      if (ev.event === 'job_started') {
-        jobId = data.job_id;
-      }
-      onEvent?.(ev.event, data);
-      if (ev.event === 'done') {
-        throw new StreamDoneError();
-      }
-    },
-    onerror(err) {
-      if (err instanceof StreamDoneError || err?.message === 'STREAM_DONE') {
+  try {
+    await fetchEventSource(`${API_BASE}/api/workflows/${workflowPath}`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+      signal,
+      credentials: 'include',
+      onmessage(ev) {
+        if (!ev.data) return;
+        const data = JSON.parse(ev.data);
+        if (ev.event === 'job_started') {
+          jobId = data.job_id;
+        }
+        onEvent?.(ev.event, data);
+        if (ev.event === 'done') {
+          throw new StreamDoneError();
+        }
+      },
+      onerror(err) {
+        if (isStreamDoneError(err)) {
+          throw err;
+        }
         throw err;
-      }
-      throw err;
-    },
-  });
+      },
+    });
+  } catch (err) {
+    if (isStreamDoneError(err)) {
+      return jobId;
+    }
+    throw err;
+  }
 
   return jobId;
 }

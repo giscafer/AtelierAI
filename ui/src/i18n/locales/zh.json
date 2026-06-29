@@ -276,7 +276,32 @@
     "apiError": "工作室服务不可用，请稍后重试。",
     "needImagesFirst": "请先生成成衣效果图。",
     "needScene": "请填写视频场景描述。",
-    "unknownError": "发生未知错误。"
+    "unknownError": "发生未知错误。",
+    "progressHint": "点击查看生成进度",
+    "progressHintInline": "生成需要一些时间，可点击右下角按钮查看实时进度与调用日志。",
+    "openProgress": "打开生成进度",
+    "progressTitle": "匠心织就 · 生成进度",
+    "progressTitleVideo": "动态视频 · 生成进度",
+    "progressRunning": "正在处理，请稍候…",
+    "progressDone": "本次任务已完成，可展开查看详细日志。",
+    "progressActive": "进行中",
+    "progressFinished": "已完成",
+    "progressEmpty": "等待服务端响应…",
+    "progress": {
+      "images": {
+        "upload": "上传参考图",
+        "analyze": "解析面料比例",
+        "generate": "生成成衣效果图",
+        "save": "保存结果",
+        "done": "完成"
+      },
+      "video": {
+        "prepare": "准备素材",
+        "generate": "生成视频",
+        "save": "保存视频",
+        "done": "完成"
+      }
+    }
   },
   "threeView": {
     "eyebrow": "图生图 · 三视图",
@@ -433,6 +458,10 @@
     "says": "{{author}}：{{text}}",
     "log": "日志：{{text}}",
     "event": "事件：{{name}}",
+    "artifactGenerated": "已生成：{{name}}",
+    "complete": "任务完成",
+    "done": "流式连接结束",
+    "error": "发生错误",
     "state": "状态",
     "other": "其他"
   }

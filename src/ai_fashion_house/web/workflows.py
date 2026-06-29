@@ -242,9 +242,21 @@ async def run_fabric_weaver_images(job: Job, data: dict) -> None:
         {
             "workflow": FABRIC_WEAVER_WORKFLOW,
             "phase": "images",
-            "message": "正在解析面料比例并生成成衣效果图...",
+            "stage": "upload",
+            "message": "正在解析面料比例并生成成衣效果图…",
         },
     )
+
+    async def emit_progress(stage: str, message: str) -> None:
+        await emitter.emit(
+            "log",
+            {
+                "workflow": FABRIC_WEAVER_WORKFLOW,
+                "phase": "images",
+                "stage": stage,
+                "message": message,
+            },
+        )
 
     try:
         result = await run_garment_generation(
@@ -252,6 +264,7 @@ async def run_fabric_weaver_images(job: Job, data: dict) -> None:
             session_id,
             extra_constraints,
             include_grid=include_grid,
+            emit_log=emit_progress,
         )
 
         await emitter.emit(
@@ -270,7 +283,12 @@ async def run_fabric_weaver_images(job: Job, data: dict) -> None:
                 "artifact",
                 {"workflow": FABRIC_WEAVER_WORKFLOW, "phase": "images", **artifact},
             )
+            await emit_progress(
+                "save",
+                f"已生成 {artifact.get('filename', '成衣图')}",
+            )
 
+        await emit_progress("save", "正在保存至作品库…")
         persist_artifacts_to_library(
             result["artifacts"],
             workflow=FABRIC_WEAVER_WORKFLOW,
@@ -286,6 +304,7 @@ async def run_fabric_weaver_images(job: Job, data: dict) -> None:
                 "session_id": result["session_id"],
             },
         )
+        await emit_progress("done", "成衣效果图生成完成")
         await emitter.done(
             job.id,
             FABRIC_WEAVER_WORKFLOW,
@@ -349,12 +368,29 @@ async def run_fabric_weaver_video(job: Job, data: dict) -> None:
         {
             "workflow": FABRIC_WEAVER_WORKFLOW,
             "phase": "video",
-            "message": "正在生成动态展示视频...",
+            "stage": "generate",
+            "message": "正在生成动态展示视频…",
         },
     )
 
+    async def emit_video_progress(stage: str, message: str) -> None:
+        await emitter.emit(
+            "log",
+            {
+                "workflow": FABRIC_WEAVER_WORKFLOW,
+                "phase": "video",
+                "stage": stage,
+                "message": message,
+            },
+        )
+
     try:
-        result = await run_video_generation(session_id, int(selected_image), scene_description)
+        result = await run_video_generation(
+            session_id,
+            int(selected_image),
+            scene_description,
+            emit_log=emit_video_progress,
+        )
         source_filename = f"garment_image_{int(selected_image)}.png"
         source_item = find_library_image_by_session_and_filename(
             session_id, source_filename, user_id=job.user_id
@@ -375,6 +411,9 @@ async def run_fabric_weaver_video(job: Job, data: dict) -> None:
                 session_id=result["session_id"],
                 scene_description=result.get("scene_description", scene_description),
             )
+            await emit_video_progress("save", "视频已保存至作品库")
+
+        await emit_video_progress("done", "动态展示视频生成完成")
 
         complete_data = {
             "workflow": FABRIC_WEAVER_WORKFLOW,
