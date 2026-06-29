@@ -34,7 +34,7 @@ from ai_fashion_house.utils.library import (
 from ai_fashion_house.web.emitter import EventEmitter, QueueEmitter
 from ai_fashion_house.web.jobs import Job
 from ai_fashion_house.web.settings import APP_NAME
-from ai_fashion_house.services.audit_usage import record_workflow_complete
+from ai_fashion_house.services.audit_usage import record_workflow_complete, refund_workflow_job
 
 logger = logging.getLogger("AI-Fashion-API")
 
@@ -236,6 +236,7 @@ async def run_fabric_weaver_images(job: Job, data: dict) -> None:
         )
         await emitter.done(job.id, FABRIC_WEAVER_WORKFLOW, phase="images", status="failed")
         await emitter.close()
+        refund_workflow_job(job.user_id, job.id)
         return
 
     await emitter.emit(
@@ -363,6 +364,7 @@ async def run_fabric_weaver_video(job: Job, data: dict) -> None:
         )
         await emitter.done(job.id, FABRIC_WEAVER_WORKFLOW, phase="video", status="failed")
         await emitter.close()
+        refund_workflow_job(job.user_id, job.id)
         return
 
     await emitter.emit(
@@ -552,6 +554,7 @@ async def run_library_video(job: Job, data: dict) -> None:
         )
         await emitter.done(job.id, "library_video", status="failed")
         await emitter.close()
+        refund_workflow_job(job.user_id, job.id)
         return
 
     await emitter.emit(

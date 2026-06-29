@@ -62,6 +62,8 @@ def record_workflow_complete(
     phase: str | None = None,
     is_video: bool = False,
 ) -> None:
+    from ai_fashion_house.services.billing import get_job_charge_amount, refund_job_charge
+
     metadata: dict[str, Any] = {"job_id": job_id, "status": status}
     if phase:
         metadata["phase"] = phase
@@ -76,7 +78,30 @@ def record_workflow_complete(
             metadata=metadata,
         )
     )
-    _record_workflow_usage(user_id, workflow, phase=phase, status=status, is_video=is_video, session_id=session_id)
+
+    if status != "success":
+        refund_job_charge(user_id, job_id)
+        return
+
+    credits_charged = get_job_charge_amount(user_id, job_id)
+    _record_workflow_usage(
+        user_id,
+        workflow,
+        phase=phase,
+        status=status,
+        is_video=is_video,
+        session_id=session_id,
+        credits_charged=credits_charged,
+    )
+
+
+def refund_workflow_job(user_id: str | None, job_id: str) -> None:
+    """Refund pre-charged credits when a workflow exits without record_workflow_complete."""
+    if not user_id:
+        return
+    from ai_fashion_house.services.billing import refund_job_charge
+
+    refund_job_charge(user_id, job_id)
 
 
 def record_library_event(
@@ -106,6 +131,7 @@ def _record_workflow_usage(
     status: str,
     is_video: bool,
     session_id: str | None,
+    credits_charged: int = 0,
 ) -> None:
     if status != "success":
         return
@@ -123,6 +149,7 @@ def _record_workflow_usage(
                 quantity=seconds,
                 estimated_cost_usd=seconds * COST_VEO_SECOND,
                 session_id=session_id,
+                credits_charged=credits_charged,
             )
         )
         if workflow == "fabric_weaver":
@@ -137,43 +164,29 @@ def _record_workflow_usage(
                 )
             )
     elif workflow == "start_design" or workflow == "marketing":
-        records.extend([
+        records.append(
             new_usage_record(
                 user_id=user_id,
                 workflow="marketing",
-                operation="flash_text",
-                quantity=3,
-                estimated_cost_usd=COST_FLASH_TEXT * 3,
-                session_id=session_id,
-            ),
-            new_usage_record(
-                user_id=user_id,
-                workflow="marketing",
-                operation="flash_image",
+                operation="workflow",
                 quantity=1,
-                estimated_cost_usd=COST_FLASH_IMAGE,
+                estimated_cost_usd=COST_FLASH_TEXT * 3 + COST_FLASH_IMAGE,
                 session_id=session_id,
-            ),
-        ])
+                credits_charged=credits_charged,
+            )
+        )
     elif workflow == "fabric_weaver" and phase != "video":
-        records.extend([
+        records.append(
             new_usage_record(
                 user_id=user_id,
                 workflow=workflow,
-                operation="flash_text",
+                operation="workflow",
                 quantity=1,
-                estimated_cost_usd=COST_FLASH_TEXT,
+                estimated_cost_usd=COST_FLASH_TEXT + COST_FLASH_IMAGE * 2,
                 session_id=session_id,
-            ),
-            new_usage_record(
-                user_id=user_id,
-                workflow=workflow,
-                operation="flash_image",
-                quantity=2,
-                estimated_cost_usd=COST_FLASH_IMAGE * 2,
-                session_id=session_id,
-            ),
-        ])
+                credits_charged=credits_charged,
+            )
+        )
     elif workflow == "garment_three_view":
         records.append(
             new_usage_record(
@@ -183,6 +196,7 @@ def _record_workflow_usage(
                 quantity=2,
                 estimated_cost_usd=COST_FLASH_IMAGE * 2,
                 session_id=session_id,
+                credits_charged=credits_charged,
             )
         )
 

@@ -4,6 +4,7 @@ import ReactMarkdown from 'react-markdown';
 import { CloudUpload, Film, ImageIcon, Loader2, Sparkles, X } from 'lucide-react';
 
 import AgentArtifactGallery from '@/components/AgentArtifactGallery/index.jsx';
+import VideoUpgradeDialog from '@/components/VideoUpgradeDialog/index.jsx';
 import WorkflowStreamPanel from '@/components/WorkflowStreamPanel/index.jsx';
 import { useAgentStreamContext } from '@/contexts/AgentStreamContext/index.jsx';
 import {
@@ -21,6 +22,7 @@ import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { compressImagesForUpload } from '@/lib/compressImage.js';
+import { useVideoEntitlement } from '@/hooks/useVideoEntitlement.js';
 import {
   isFabricWeaverWorkflow,
   WS_FABRIC_WEAVER_IMAGES_COMPLETE,
@@ -43,6 +45,16 @@ function normalizeStreamLog(event, data) {
 export default function PanoramaWeaverPage() {
   const { t } = useTranslation();
   const { isApiHealthy, runWorkflowJob } = useAgentStreamContext();
+  const {
+    billingEnabled,
+    videoAllowed,
+    currentPlan,
+    upgradePlan,
+    contactEmail,
+    upgradeOpen,
+    setUpgradeOpen,
+    requireVideo,
+  } = useVideoEntitlement();
   const fileInputRef = useRef(null);
 
   const [loadingImages, setLoadingImages] = useState(false);
@@ -225,20 +237,7 @@ export default function PanoramaWeaverPage() {
     t,
   ]);
 
-  const handleGenerateVideo = useCallback(async () => {
-    if (!sessionId) {
-      setVideoError(t('panoramaWeaver.needImagesFirst'));
-      return;
-    }
-    if (!sceneDescription.trim()) {
-      setVideoError(t('panoramaWeaver.needScene'));
-      return;
-    }
-    if (!isApiHealthy) {
-      setVideoError(t('panoramaWeaver.apiError'));
-      return;
-    }
-
+  const startVideoGeneration = useCallback(async () => {
     setVideoError('');
     setStreamPhase('video');
     setLoadingVideo(true);
@@ -259,11 +258,34 @@ export default function PanoramaWeaverPage() {
     }
   }, [
     handleFabricWeaverEvent,
-    isApiHealthy,
     runWorkflowJob,
     sceneDescription,
     selectedImage,
     sessionId,
+    t,
+  ]);
+
+  const handleGenerateVideo = useCallback(() => {
+    if (!sessionId) {
+      setVideoError(t('panoramaWeaver.needImagesFirst'));
+      return;
+    }
+    if (!sceneDescription.trim()) {
+      setVideoError(t('panoramaWeaver.needScene'));
+      return;
+    }
+    if (!isApiHealthy) {
+      setVideoError(t('panoramaWeaver.apiError'));
+      return;
+    }
+
+    requireVideo(startVideoGeneration);
+  }, [
+    isApiHealthy,
+    requireVideo,
+    sceneDescription,
+    sessionId,
+    startVideoGeneration,
     t,
   ]);
 
@@ -521,6 +543,10 @@ export default function PanoramaWeaverPage() {
                 />
               </div>
 
+              {billingEnabled && !videoAllowed && (
+                <p className="text-xs text-muted-foreground">{t('billing.videoUpgrade.lockedHint')}</p>
+              )}
+
               <Button
                 onClick={handleGenerateVideo}
                 disabled={loadingVideo || !isApiHealthy || !sceneDescription.trim()}
@@ -559,6 +585,14 @@ export default function PanoramaWeaverPage() {
         phase={streamPhase}
         title={streamPhase === 'video' ? t('panoramaWeaver.progressTitleVideo') : t('panoramaWeaver.progressTitle')}
         subtitle={streamPanelRunning ? t('panoramaWeaver.progressRunning') : t('panoramaWeaver.progressDone')}
+      />
+
+      <VideoUpgradeDialog
+        open={upgradeOpen}
+        onOpenChange={setUpgradeOpen}
+        currentPlan={currentPlan}
+        upgradePlan={upgradePlan}
+        contactEmail={contactEmail}
       />
     </div>
   );

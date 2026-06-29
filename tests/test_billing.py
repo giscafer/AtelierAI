@@ -167,3 +167,146 @@ def test_admin_billing_disabled_returns_404(monkeypatch):
         json={"delta": 10},
     )
     assert response.status_code == 404
+
+
+def test_video_workflow_rejected_on_free_plan():
+    response = client.post(
+        "/workflows/library/video",
+        json={"item_id": "library/test.jpg", "scene_description": "Runway walk"},
+    )
+    assert response.status_code == 403
+    assert "视频" in response.json()["detail"]
+
+    response = client.post(
+        "/workflows/fabric-weaver/video",
+        json={"session_id": "sess-1", "selected_image": 1, "scene_description": "Runway walk"},
+    )
+    assert response.status_code == 403
+
+
+def test_video_workflow_allowed_when_billing_disabled(monkeypatch):
+    monkeypatch.setenv("CREDITS_ENABLED", "0")
+    import ai_fashion_house.db.store as store_mod
+
+    store_mod._store = None
+    response = client.post(
+        "/workflows/fabric-weaver/video",
+        json={"session_id": "sess-1", "selected_image": 1, "scene_description": "Runway walk"},
+    )
+    assert response.status_code == 202
+
+
+def test_workflow_rejected_when_insufficient_credits():
+    from ai_fashion_house.db.models import CreditBalance
+    from ai_fashion_house.db.store import get_store
+    from ai_fashion_house.web.auth import DEV_USER_ID
+
+    store = get_store()
+    store.set_credit_balance(CreditBalance(user_id=DEV_USER_ID, balance=5))
+
+    response = client.post(
+        "/workflows/start-design",
+        json={"prompt": "test silk evening gown"},
+    )
+    assert response.status_code == 402
+    assert "积分不足" in response.json()["detail"]
+
+
+def test_workflow_charges_credits_on_start():
+    from ai_fashion_house.db.models import CreditBalance
+    from ai_fashion_house.db.store import get_store
+    from ai_fashion_house.web.auth import DEV_USER_ID
+
+    store = get_store()
+    store.set_credit_balance(CreditBalance(user_id=DEV_USER_ID, balance=100))
+
+    response = client.post(
+        "/workflows/start-design",
+        json={"prompt": "test silk evening gown"},
+    )
+    assert response.status_code == 202
+    after = client.get("/billing/me").json()["balance"]
+    assert after == 65
+
+
+def test_video_credit_estimates_are_consistent():
+    from ai_fashion_house.services.billing import estimate_workflow_credits, get_workflow_credit_estimates
+
+    video_credits = get_workflow_credit_estimates()["library_video"]
+    library = estimate_workflow_credits(workflow="library_video", phase="video")
+    weaver = estimate_workflow_credits(workflow="fabric_weaver", phase="video")
+    assert library == weaver == video_credits
+
+
+def test_workflow_credits_env_override(monkeypatch):
+    monkeypatch.setenv("BILLING_CREDITS_START_DESIGN", "40")
+    monkeypatch.setenv("BILLING_CREDITS_VIDEO", "500")
+    from ai_fashion_house.services.billing import estimate_workflow_credits, get_workflow_credit_estimates
+
+    estimates = get_workflow_credit_estimates()
+    assert estimates["start_design"] == 40
+    assert estimates["library_video"] == 500
+    assert estimate_workflow_credits(workflow="start_design") == 40
+    assert estimate_workflow_credits(workflow="library_video", phase="video") == 500
+
+
+def test_signup_credits_env(monkeypatch):
+    monkeypatch.setenv("BILLING_SIGNUP_CREDITS", "80")
+    import ai_fashion_house.db.store as store_mod
+
+    store_mod._store = None
+    from ai_fashion_house.db.models import UserProfile, utc_now
+    from ai_fashion_house.db.store import get_store
+
+    store = get_store()
+    store.upsert_user(
+        UserProfile(
+            uid="signup-credits-user",
+            email="signup@test.local",
+            display_name="Signup Test",
+            role="user",
+            created_at=utc_now(),
+        )
+    )
+    response = client.get("/billing/me")
+    # dev user gets initialized first in autouse - test signup via ensure on new user
+    from ai_fashion_house.services.billing import ensure_user_billing, get_credit_balance
+
+    ensure_user_billing("signup-credits-user")
+    assert get_credit_balance("signup-credits-user") == 80
+
+
+def test_billing_status_includes_contact_email():
+    response = client.get("/billing/status")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["enabled"] is True
+    assert "@" in body["contact_email"]
+
+
+def test_credit_activity_includes_workflow_key():
+    from ai_fashion_house.db.models import CreditBalance
+    from ai_fashion_house.db.store import get_store
+    from ai_fashion_house.services.billing import build_credit_activity, charge_workflow_credits
+    from ai_fashion_house.web.auth import DEV_USER_ID
+
+    store = get_store()
+    store.set_credit_balance(CreditBalance(user_id=DEV_USER_ID, balance=200))
+    charge_workflow_credits(
+        DEV_USER_ID,
+        workflow="start_design",
+        phase=None,
+        job_id="activity-test-job",
+    )
+
+    response = client.get("/billing/me")
+    activity = response.json()["credit_activity"]
+    assert len(activity) >= 1
+    charge = next(item for item in activity if item["reason"] == "usage_charge")
+    assert charge["delta"] == -35
+    assert charge["label_key"] == "start_design"
+    assert charge["created_at"]
+
+    txs = store.list_credit_transactions(user_id=DEV_USER_ID, limit=5)
+    built = build_credit_activity(txs)
+    assert any(item["workflow_key"] == "start_design" for item in built)

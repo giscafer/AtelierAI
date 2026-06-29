@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 
 import { useAgentStreamContext } from '@/contexts/AgentStreamContext/index.jsx';
+import VideoUpgradeDialog from '@/components/VideoUpgradeDialog/index.jsx';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -32,6 +33,7 @@ import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { apiJson } from '@/lib/apiClient.js';
+import { useVideoEntitlement } from '@/hooks/useVideoEntitlement.js';
 import { downloadLibraryItem, downloadLibraryItemSync, resolveLibraryDownloadUrl } from '@/lib/libraryMedia.js';
 import { LibraryImage, LibraryVideo } from '@/components/LibraryMedia/index.jsx';
 import {
@@ -211,6 +213,16 @@ export default function LibraryPage() {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const { isApiHealthy, runWorkflowJob } = useAgentStreamContext();
+  const {
+    billingEnabled,
+    videoAllowed,
+    currentPlan,
+    upgradePlan,
+    contactEmail,
+    upgradeOpen,
+    setUpgradeOpen,
+    requireVideo,
+  } = useVideoEntitlement();
 
   const [previewItem, setPreviewItem] = useState(null);
   const [previewGroup, setPreviewGroup] = useState([]);
@@ -425,7 +437,7 @@ export default function LibraryPage() {
     });
   };
 
-  const handleGenerateVideo = async () => {
+  const startVideoGeneration = async () => {
     if (!videoSourceItem || !isApiHealthy) {
       setVideoError(t('library.apiError'));
       return;
@@ -475,6 +487,10 @@ export default function LibraryPage() {
       setLoadingVideo(false);
       setVideoError(t('library.videoError'));
     }
+  };
+
+  const handleGenerateVideo = () => {
+    requireVideo(startVideoGeneration);
   };
 
   return (
@@ -812,6 +828,9 @@ export default function LibraryPage() {
                   />
                 </div>
                 {videoError && <p className="text-sm text-destructive">{videoError}</p>}
+                {billingEnabled && !videoAllowed && (
+                  <p className="text-xs text-muted-foreground">{t('billing.videoUpgrade.lockedHint')}</p>
+                )}
                 <Button onClick={handleGenerateVideo} disabled={loadingVideo || !isApiHealthy}>
                   {loadingVideo ? <Loader2 className="h-4 w-4 animate-spin" /> : <Film className="h-4 w-4" />}
                   {loadingVideo ? t('library.generatingVideo') : t('library.generateVideo')}
@@ -933,6 +952,14 @@ export default function LibraryPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <VideoUpgradeDialog
+        open={upgradeOpen}
+        onOpenChange={setUpgradeOpen}
+        currentPlan={currentPlan}
+        upgradePlan={upgradePlan}
+        contactEmail={contactEmail}
+      />
     </div>
   );
 }

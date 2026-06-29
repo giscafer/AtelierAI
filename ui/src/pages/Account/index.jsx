@@ -1,4 +1,5 @@
 import { Link } from 'react-router';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
@@ -12,11 +13,13 @@ import {
 } from 'lucide-react';
 
 import ApiStatusBadge from '@/components/ApiStatusBadge/index.jsx';
+import CreditRulesDialog, { CreditRulesTrigger } from '@/components/CreditRulesDialog/index.jsx';
 import { Badge } from '@/components/ui/badge.jsx';
 import { Button } from '@/components/ui/button.jsx';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card.jsx';
 import { Separator } from '@/components/ui/separator.jsx';
 import { useAuth } from '@/contexts/AuthContext/index.jsx';
+import { creditActivityLabel } from '@/lib/billingLabels.js';
 import { apiJson } from '@/lib/apiClient.js';
 
 function roleLabel(role, t) {
@@ -31,12 +34,20 @@ function planPriceLabel(plan, t) {
   return t('account.pricePerMonth', { price: plan.price_usd_monthly });
 }
 
-function txReasonLabel(reason, t) {
-  return t(`account.txReason.${reason}`, { defaultValue: reason });
+function formatActivityTime(iso, locale) {
+  if (!iso) return '—';
+  return new Intl.DateTimeFormat(locale, {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date(iso));
 }
 
 function BillingSection() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.resolvedLanguage?.startsWith('zh') ? 'zh-CN' : 'en-US';
+  const [rulesOpen, setRulesOpen] = useState(false);
 
   const { data: status } = useQuery({
     queryKey: ['billing', 'status'],
@@ -63,10 +74,10 @@ function BillingSection() {
   }
 
   const plan = billing?.plan;
-  const workflowCounts = billing?.workflow_counts_this_month ?? {};
-  const workflowEntries = Object.entries(workflowCounts);
-  const transactions = billing?.recent_transactions ?? [];
+  const creditActivity = billing?.credit_activity ?? [];
+  const creditCatalog = billing?.credit_estimate_catalog ?? [];
   const plans = plansData?.plans ?? [];
+  const contactEmail = billing?.contact_email ?? status?.contact_email ?? '';
 
   return (
     <section className="space-y-4">
@@ -116,43 +127,31 @@ function BillingSection() {
               </dl>
 
               <div>
-                <h3 className="text-sm font-medium">{t('account.monthlyUsage')}</h3>
-                {workflowEntries.length === 0 ? (
-                  <p className="mt-2 text-sm text-muted-foreground">{t('account.noUsageThisMonth')}</p>
+                <h3 className="text-sm font-medium">{t('account.creditActivityTitle')}</h3>
+                <p className="mt-1 text-xs text-muted-foreground">{t('account.creditActivityHint')}</p>
+                {creditActivity.length === 0 ? (
+                  <p className="mt-2 text-sm text-muted-foreground">{t('account.noCreditActivity')}</p>
                 ) : (
-                  <ul className="mt-2 space-y-1 text-sm">
-                    {workflowEntries.map(([wf, count]) => (
-                      <li key={wf} className="flex justify-between rounded-md bg-secondary/30 px-3 py-1.5">
-                        <span className="text-muted-foreground">{wf}</span>
-                        <span className="font-medium tabular-nums">{count}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-
-              <div>
-                <h3 className="text-sm font-medium">{t('account.recentTransactions')}</h3>
-                {transactions.length === 0 ? (
-                  <p className="mt-2 text-sm text-muted-foreground">{t('account.noTransactions')}</p>
-                ) : (
-                  <ul className="mt-2 space-y-1 text-sm">
-                    {transactions.slice(0, 8).map((tx) => (
+                  <ul className="mt-2 max-h-[300px] space-y-1.5 overflow-y-auto text-sm pr-1">
+                    {creditActivity.map((item) => (
                       <li
-                        key={tx.id}
-                        className="flex items-center justify-between gap-2 rounded-md bg-secondary/30 px-3 py-1.5"
+                        key={item.id}
+                        className="flex items-start justify-between gap-3 rounded-md bg-secondary/30 px-3 py-2"
                       >
-                        <span className="truncate text-muted-foreground">
-                          {txReasonLabel(tx.reason, t)}
-                        </span>
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="leading-snug text-foreground">{creditActivityLabel(item, t)}</p>
+                          <p className="text-xs tabular-nums text-muted-foreground">
+                            {formatActivityTime(item.created_at, locale)}
+                          </p>
+                        </div>
                         <span
                           className={
-                            tx.delta >= 0
-                              ? 'shrink-0 font-medium tabular-nums text-emerald-600 dark:text-emerald-400'
-                              : 'shrink-0 font-medium tabular-nums text-destructive'
+                            item.delta >= 0
+                              ? 'shrink-0 font-semibold tabular-nums text-emerald-600 dark:text-emerald-400'
+                              : 'shrink-0 font-semibold tabular-nums text-destructive'
                           }
                         >
-                          {tx.delta >= 0 ? `+${tx.delta}` : tx.delta}
+                          {item.delta >= 0 ? `+${item.delta}` : item.delta}
                         </span>
                       </li>
                     ))}
@@ -160,7 +159,9 @@ function BillingSection() {
                 )}
               </div>
 
-              <p className="text-xs text-muted-foreground">{t('account.upgradeHint')}</p>
+              <p className="text-xs text-muted-foreground">
+                {t('account.upgradeHint', { email: contactEmail })}
+              </p>
             </>
           )}
         </CardContent>
@@ -169,9 +170,12 @@ function BillingSection() {
       {plans.length > 0 && (
         <Card>
           <CardHeader className="pb-3">
-            <div className="flex items-center gap-2">
-              <Sparkles className="h-5 w-5 text-muted-foreground" />
-              <CardTitle className="text-base">{t('account.plansTitle')}</CardTitle>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-5 w-5 text-muted-foreground" />
+                <CardTitle className="text-base">{t('account.plansTitle')}</CardTitle>
+              </div>
+              <CreditRulesTrigger onClick={() => setRulesOpen(true)} />
             </div>
           </CardHeader>
           <CardContent>
@@ -199,6 +203,12 @@ function BillingSection() {
           </CardContent>
         </Card>
       )}
+
+      <CreditRulesDialog
+        open={rulesOpen}
+        onOpenChange={setRulesOpen}
+        creditCatalog={creditCatalog}
+      />
     </section>
   );
 }

@@ -57,6 +57,7 @@ Cursor Rule [`.cursor/rules/atelier-dev-loop.mdc`](../../rules/atelier-dev-loop.
 - [ ] 用 `runWorkflowJob(path, body, onEvent)`，勿用全局 `lastJsonMessage`
 - [ ] 按钮门禁用 `isApiHealthy`，文案用 `common.apiOffline` / `*.apiError`
 - [ ] 长任务支持 `abortJob()`（页面 unmount 或取消）
+- [ ] 管理类危险操作交互都需要二次弹窗确认
 
 **文档（按影响范围）**
 
