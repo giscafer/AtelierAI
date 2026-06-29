@@ -5,7 +5,7 @@ import { ArrowRight, Images, Layers, Sparkles, WandSparkles } from 'lucide-react
 
 import LanguageSwitcher from '@/components/LanguageSwitcher/index.jsx';
 import { Button } from '@/components/ui/button';
-import { LANDING_OG_IMAGE, SITE_NAME, SITE_URL } from '@/config/site.js';
+import { AUTH_EMAIL_REPLY_TO, LANDING_OG_IMAGE, SITE_NAME, SITE_URL } from '@/config/site.js';
 import { MET_LINK_TRANS_COMPONENTS } from '@/config/metMuseumLink.jsx';
 import { usePageMeta } from '@/hooks/usePageMeta.js';
 import AppIconSVG from '@/Assets/logo.svg';
@@ -313,6 +313,11 @@ export default function LandingPage() {
           <div className="flex flex-wrap gap-4">
             <Link to="/about" className="hover:text-foreground">{t('nav.about')}</Link>
             <Link to="/library" className="hover:text-foreground">{t('nav.library')}</Link>
+            {AUTH_EMAIL_REPLY_TO ? (
+              <a href={`mailto:${AUTH_EMAIL_REPLY_TO}`} className="hover:text-foreground">
+                {t('landing.footerContact')}
+              </a>
+            ) : null}
           </div>
         </div>
       </footer>
