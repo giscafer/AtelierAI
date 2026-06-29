@@ -37,3 +37,8 @@ export function creditActivityLabel(item, t) {
   }
   return t(`account.txReason.${reason}`, { defaultValue: reason });
 }
+
+export function planLabel(planId, t) {
+  if (!planId) return '—';
+  return t(`account.planNames.${planId}`, { defaultValue: planId });
+}

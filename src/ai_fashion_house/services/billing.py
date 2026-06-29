@@ -105,6 +105,9 @@ DEFAULT_PLANS: dict[str, PlanConfig] = {
     ),
 }
 
+# admin / super_admin 享有顶配套餐权益（不修改库内 subscription 记录）
+STAFF_TOP_PLAN_ID = "enterprise"
+
 
 def credits_enabled() -> bool:
     return os.getenv("CREDITS_ENABLED", "").lower() in ("1", "true", "yes")
@@ -223,10 +226,7 @@ def assert_video_workflow_allowed(user_id: str) -> None:
         return
 
     ensure_user_billing(user_id)
-    store = get_store()
-    sub = store.get_subscription(user_id)
-    plan_id = sub.plan_id if sub else "free"
-    plan = get_plan(plan_id) or DEFAULT_PLANS["free"]
+    plan = get_effective_plan(user_id)
     if not plan.video_allowed:
         raise VideoNotAllowedError("当前套餐不含视频生成功能，请升级套餐。")
 
@@ -237,6 +237,22 @@ def list_plans() -> list[PlanConfig]:
 
 def get_plan(plan_id: str) -> PlanConfig | None:
     return DEFAULT_PLANS.get(plan_id)
+
+
+def is_staff_user(user_id: str) -> bool:
+    """True for admin / super_admin — staff get top plan and no credit charges."""
+    user = get_store().get_user(user_id)
+    return user is not None and user.role in ("admin", "super_admin")
+
+
+def get_effective_plan(user_id: str) -> PlanConfig:
+    """Resolved plan for entitlements and UI (staff → enterprise)."""
+    if is_staff_user(user_id):
+        return get_plan(STAFF_TOP_PLAN_ID) or DEFAULT_PLANS["enterprise"]
+    store = get_store()
+    sub = store.get_subscription(user_id)
+    plan_id = sub.plan_id if sub else "free"
+    return get_plan(plan_id) or DEFAULT_PLANS["free"]
 
 
 def estimate_workflow_credits(*, workflow: str, phase: str | None = None) -> int:
@@ -263,6 +279,9 @@ def assert_sufficient_credits(user_id: str, *, workflow: str, phase: str | None 
     if not credits_enabled():
         return 0
 
+    if is_staff_user(user_id):
+        return 0
+
     required = estimate_workflow_credits(workflow=workflow, phase=phase)
     if required <= 0:
         return 0
@@ -284,6 +303,9 @@ def charge_workflow_credits(
 ) -> int:
     """Pre-charge credits when a workflow job starts. Returns amount charged."""
     if not credits_enabled():
+        return 0
+
+    if is_staff_user(user_id):
         return 0
 
     amount = estimate_workflow_credits(workflow=workflow, phase=phase)
@@ -481,8 +503,7 @@ def get_user_billing_summary(user_id: str) -> dict[str, Any]:
 
     sub = store.get_subscription(user_id)
     balance = store.get_credit_balance(user_id)
-    plan_id = sub.plan_id if sub else "free"
-    plan = get_plan(plan_id) or DEFAULT_PLANS["free"]
+    plan = get_effective_plan(user_id)
     transactions = store.list_credit_transactions(user_id=user_id, limit=50)
     usage = store.list_usage_records(user_id=user_id, limit=100)
 
@@ -498,6 +519,7 @@ def get_user_billing_summary(user_id: str) -> dict[str, Any]:
         "contact_email": billing_contact_email(),
         "subscription": sub.to_dict() if sub else None,
         "plan": plan.to_dict(),
+        "staff_plan_override": is_staff_user(user_id),
         "balance": balance.balance if balance else 0,
         "video_used_this_month": video_this_month,
         "video_limit_this_month": plan.max_video_per_month if plan.video_allowed else 0,
@@ -517,12 +539,12 @@ def get_user_billing_brief(user_id: str) -> dict[str, Any] | None:
     store = get_store()
     sub = store.get_subscription(user_id)
     balance = store.get_credit_balance(user_id)
-    plan_id = sub.plan_id if sub else "free"
-    plan = get_plan(plan_id) or DEFAULT_PLANS["free"]
+    plan = get_effective_plan(user_id)
     return {
-        "plan_id": plan_id,
+        "plan_id": plan.plan_id,
         "plan_name": plan.name,
         "balance": balance.balance if balance else 0,
+        "staff_plan_override": is_staff_user(user_id),
     }
 
 

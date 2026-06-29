@@ -74,6 +74,12 @@
     "noTransactions": "No credit transactions yet",
     "upgradeHint": "Paid upgrades are coming soon. Contact an admin to adjust your plan ({{email}}).",
     "plansTitle": "Available plans",
+    "planNames": {
+      "free": "Free",
+      "studio": "Studio",
+      "team": "Team",
+      "enterprise": "Enterprise"
+    },
     "priceFree": "Free",
     "pricePerMonth": "${{price}}/mo",
     "priceCustom": "Contact sales",
