@@ -4,6 +4,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { ArrowRight, Images, Layers, Sparkles, WandSparkles } from 'lucide-react';
 
 import LanguageSwitcher from '@/components/LanguageSwitcher/index.jsx';
+import PartnershipContactContent from '@/components/PartnershipContactContent/index.jsx';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -11,7 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { LANDING_OG_IMAGE, SALES_CONTACT_EMAIL, SITE_NAME, SITE_URL, TECH_CONTACT_EMAIL } from '@/config/site.js';
+import { LANDING_OG_IMAGE, SITE_NAME, SITE_URL } from '@/config/site.js';
 import { MET_LINK_TRANS_COMPONENTS } from '@/config/metMuseumLink.jsx';
 import { usePageMeta } from '@/hooks/usePageMeta.js';
 import AppIconSVG from '@/Assets/logo.svg';
@@ -336,20 +337,7 @@ export default function LandingPage() {
           <DialogHeader>
             <DialogTitle>{t('landing.contactDialogTitle')}</DialogTitle>
           </DialogHeader>
-          <div className="space-y-4 text-sm">
-            <div className="space-y-1">
-              <p className="font-medium text-foreground">{t('landing.contactSalesLabel')}</p>
-              <a href={`mailto:${SALES_CONTACT_EMAIL}`} className="text-primary hover:underline">
-                {SALES_CONTACT_EMAIL}
-              </a>
-            </div>
-            <div className="space-y-1">
-              <p className="font-medium text-foreground">{t('landing.contactTechLabel')}</p>
-              <a href={`mailto:${TECH_CONTACT_EMAIL}`} className="text-primary hover:underline">
-                {TECH_CONTACT_EMAIL}
-              </a>
-            </div>
-          </div>
+          <PartnershipContactContent />
         </DialogContent>
       </Dialog>
     </div>
