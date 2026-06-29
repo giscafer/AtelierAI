@@ -9,6 +9,8 @@ substitutions:
   _VITE_FIREBASE_MESSAGING_SENDER_ID: ''
   _VITE_FIREBASE_MEASUREMENT_ID: ''
   _VITE_AUTH_DISABLED: '0'
+  _VITE_AUTH_CLIENT_MODE: 'hybrid'
+  _VITE_AUTH_EMAIL_REPLY_TO: ''
 
 steps:
   - name: gcr.io/cloud-builders/docker
@@ -22,6 +24,8 @@ steps:
       - --build-arg=VITE_FIREBASE_MESSAGING_SENDER_ID=${_VITE_FIREBASE_MESSAGING_SENDER_ID}
       - --build-arg=VITE_FIREBASE_MEASUREMENT_ID=${_VITE_FIREBASE_MEASUREMENT_ID}
       - --build-arg=VITE_AUTH_DISABLED=${_VITE_AUTH_DISABLED}
+      - --build-arg=VITE_AUTH_CLIENT_MODE=${_VITE_AUTH_CLIENT_MODE}
+      - --build-arg=VITE_AUTH_EMAIL_REPLY_TO=${_VITE_AUTH_EMAIL_REPLY_TO}
       - -t
       - ${_IMAGE}
       - .

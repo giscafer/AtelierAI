@@ -313,7 +313,8 @@
     "trust3Body": "Agent logs, design state, and library archives let teams show clients the full exploration path behind every render.",
     "ctaTitle": "Ready to shorten your alignment cycle?",
     "ctaBody": "From design brief to review-ready visuals, traditional workflows take days. In Atelier AI, one session is often enough.",
-    "footer": "© {{year}} Atelier AI. All rights reserved."
+    "footer": "© {{year}} Atelier AI. All rights reserved.",
+    "footerContact": "Partnership"
   },
   "home": {
     "eyebrow": "Inspiration Canvas",
