@@ -19,15 +19,15 @@ const firebaseConfig = {
   measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID,
 };
 
-export const authDisabled =
-  import.meta.env.VITE_AUTH_DISABLED === '1' ||
-  !firebaseConfig.apiKey ||
-  !firebaseConfig.projectId;
+/** Explicit dev bypass only — never infer from missing Firebase config. */
+export const authDisabled = import.meta.env.VITE_AUTH_DISABLED === '1';
+
+export const firebaseConfigured = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
 
 let app = null;
 let auth = null;
 
-if (!authDisabled) {
+if (firebaseConfigured) {
   app = initializeApp(firebaseConfig);
   auth = getAuth(app);
 }

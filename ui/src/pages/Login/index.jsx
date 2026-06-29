@@ -10,7 +10,8 @@ import { useAuth } from '@/contexts/AuthContext/index.jsx';
 
 export default function LoginPage() {
   const { t } = useTranslation();
-  const { signInGoogle, signInEmailLink, authDisabled, isAuthenticated } = useAuth();
+  const { signInGoogle, signInEmailLink, authDisabled, firebaseConfigured, isAuthenticated } =
+    useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const from = location.state?.from || '/design-studio';
@@ -66,11 +67,17 @@ export default function LoginPage() {
           </p>
         )}
 
+        {!authDisabled && !firebaseConfigured && (
+          <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+            {t('auth.firebaseNotConfigured')}
+          </p>
+        )}
+
         {error && (
           <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>
         )}
 
-        {!authDisabled && (
+        {!authDisabled && firebaseConfigured && (
           <>
             <Button type="button" className="w-full" onClick={handleGoogle} disabled={busy}>
               {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}

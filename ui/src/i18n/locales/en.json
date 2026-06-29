@@ -55,6 +55,7 @@
     "signOut": "Sign out",
     "backHome": "Back to home",
     "devMode": "Auth disabled — using local dev account",
+    "firebaseNotConfigured": "Firebase is not configured. Contact your administrator.",
     "error": "Sign in failed"
   },
   "feedback": {
