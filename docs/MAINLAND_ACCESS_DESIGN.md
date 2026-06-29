@@ -11,8 +11,9 @@ Atelier AI 部署在 GCP Cloud Run，身份与用户在 **Firebase Auth + Firest
 
 1. **大陆版（`proxy`）**：浏览器只访问自有主站域名；注册/登录/刷新 Token 由 **Cloud Run 后端代调 Firebase Identity Toolkit REST**；会话用 **HttpOnly Cookie**。
 2. **海外版（`sdk`）**：保留现有 **Firebase Web SDK**（Google OAuth + Magic Link + Bearer Token）。
-3. **同一套代码**，通过环境变量切换，便于国内/海外分别构建或同镜像不同 env 部署。
-4. **系统性处理**大陆访问链路：入口、媒体、字体、SSE、鉴权。
+3. **混合版（`hybrid`，大陆推荐）**：邮箱密码走 proxy（Cookie），**同时**保留 Google 登录（Firebase SDK + Bearer）；有 VPN 的用户可选 Google，无 VPN 用户用邮箱密码。
+4. **同一套代码**，通过环境变量切换，便于国内/海外分别构建或同镜像不同 env 部署。
+5. **系统性处理**大陆访问链路：入口、媒体、字体、SSE、鉴权。
 
 ---
 
@@ -28,8 +29,8 @@ Atelier AI 部署在 GCP Cloud Run，身份与用户在 **Firebase Auth + Firest
 | 作品库媒体 | 默认 GCS 签名 URL | `storage.googleapis.com` 被墙 | **`LIBRARY_USE_API_PROXY=1`**（同域代理） |
 | 鉴权（SDK 模式） | Firebase Web SDK | Google API 被墙 | **`AUTH_CLIENT_MODE=proxy`** |
 | 字体 | Google Fonts CDN | `fonts.googleapis.com` 慢/失败 | **@fontsource 自托管**（构建进 bundle） |
-| Google 登录 | `signInWithPopup` | 不可用 | proxy 模式隐藏；仅 sdk 模式提供 |
-| Magic Link | 邮件内链 + SDK | 邮件可达但完成登录仍调 Google API | proxy 模式改用邮箱密码 |
+| Google 登录 | `signInWithPopup` | 不可用 | hybrid 模式保留（需 VPN）；proxy 隐藏 |
+| Magic Link | 邮件内链 + SDK | 邮件可达但完成登录仍调 Google API | proxy/hybrid 改用邮箱密码 |
 
 ### 2.2 仅服务端访问（用户无感）
 
@@ -46,34 +47,36 @@ Atelier AI 部署在 GCP Cloud Run，身份与用户在 **Firebase Auth + Firest
 
 ```env
 # 后端
-AUTH_CLIENT_MODE=proxy
+AUTH_CLIENT_MODE=hybrid
 FIREBASE_WEB_API_KEY=<Firebase Console Web API Key>
 LIBRARY_USE_API_PROXY=1
 AUTH_COOKIE_SECURE=1
 # AUTH_SESSION_SECRET=<随机长串，生产务必设置>
 
 # 前端构建（Docker ARG / ui/.env）
-VITE_AUTH_CLIENT_MODE=proxy
-# proxy 模式可不注入 VITE_FIREBASE_*（减小配置面；SDK 代码不初始化）
+VITE_AUTH_CLIENT_MODE=hybrid
+# hybrid 需配置 VITE_FIREBASE_*（Google 登录）；邮箱密码不依赖客户端 Firebase
 
 # 入口：用户访问 https://atelier.example.com，勿暴露 *.run.app
 ```
 
+纯 proxy（无 Google 登录）可设 `AUTH_CLIENT_MODE=proxy` / `VITE_AUTH_CLIENT_MODE=proxy`，无需 `VITE_FIREBASE_*`。
+
 ---
 
-## 3. 双模式鉴权架构
+## 3. 鉴权模式架构
 
 ### 3.1 模式对比
 
-| 项 | `sdk`（海外默认） | `proxy`（大陆推荐） |
-|----|-------------------|---------------------|
-| 前端 env | `VITE_AUTH_CLIENT_MODE=sdk` | `VITE_AUTH_CLIENT_MODE=proxy` |
-| 后端 env | `AUTH_CLIENT_MODE=sdk` | `AUTH_CLIENT_MODE=proxy` |
-| 登录 UI | Google + Magic Link | 邮箱 + 密码（注册/登录/重置） |
-| Token 载体 | `Authorization: Bearer <idToken>` | HttpOnly Cookie（`atelier_id_token` + `atelier_refresh`） |
-| Firebase 客户端 | 初始化 `firebase/auth` | **不初始化** |
-| 后端验权 | Admin SDK `verify_id_token` | 同上（Cookie 中取 idToken 或 refresh 换新） |
-| Firestore 用户同步 | `sync_user_from_token` | 相同 |
+| 项 | `sdk`（海外默认） | `proxy`（大陆纯邮箱） | `hybrid`（大陆推荐） |
+|----|-------------------|----------------------|----------------------|
+| 前端 env | `VITE_AUTH_CLIENT_MODE=sdk` | `VITE_AUTH_CLIENT_MODE=proxy` | `VITE_AUTH_CLIENT_MODE=hybrid` |
+| 后端 env | `AUTH_CLIENT_MODE=sdk` | `AUTH_CLIENT_MODE=proxy` | `AUTH_CLIENT_MODE=hybrid` |
+| 登录 UI | Google + Magic Link | 邮箱 + 密码 | **Google + 邮箱密码** |
+| Token 载体 | Bearer | HttpOnly Cookie | Cookie（邮箱）或 Bearer（Google） |
+| Firebase 客户端 | 初始化 | 不初始化 | 初始化（仅 OAuth） |
+| 后端验权 | Admin SDK `verify_id_token` | 同上（Cookie 中取 idToken 或 refresh 换新） | 同上，自动识别 Bearer / Cookie |
+| Firestore 用户同步 | `sync_user_from_token` | 相同 | 相同 |
 
 ### 3.2 proxy 模式请求流
 
@@ -156,14 +159,14 @@ VITE_AUTH_CLIENT_MODE=proxy
 |------|------|
 | `ui/src/lib/authConfig.js` | 读取 `VITE_AUTH_CLIENT_MODE` |
 | `ui/src/lib/authProxy.js` | register/login/logout/refresh/reset |
-| `ui/src/lib/firebase.js` | 仅 `sdk` 模式初始化 SDK |
-| `ui/src/lib/apiClient.js` | proxy 模式不发 Bearer，依赖 Cookie |
+| `ui/src/lib/firebase.js` | `sdk`/`hybrid` 初始化 SDK（OAuth） |
+| `ui/src/lib/apiClient.js` | hybrid：有 Bearer 则带 Token，否则 Cookie |
 | `ui/src/contexts/AuthContext` | 分支挂载与登出 |
-| `ui/src/pages/Login` | proxy：邮箱密码 + 注册/重置；sdk：Google + Magic Link |
+| `ui/src/pages/Login` | proxy：邮箱密码；sdk：Google + Magic Link；hybrid：Google + 邮箱密码 |
 | `ui/index.html` | 移除 Google Fonts 外链 |
 | `ui/src/index.css` | `@fontsource` 自托管字体 |
 
-构建时 `VITE_AUTH_CLIENT_MODE=proxy` 可不配置 `VITE_FIREBASE_*`。
+构建时 `VITE_AUTH_CLIENT_MODE=proxy` 可不配置 `VITE_FIREBASE_*`；`hybrid` 需配置 `VITE_FIREBASE_*`。
 
 ---
 
@@ -177,14 +180,16 @@ VITE_AUTH_CLIENT_MODE=proxy
 
 ## 7. 部署与构建矩阵
 
-### 7.1 大陆生产
+### 7.1 大陆生产（推荐 hybrid）
 
 ```bash
 # ui 构建
-VITE_AUTH_CLIENT_MODE=proxy yarn build
+VITE_AUTH_CLIENT_MODE=hybrid yarn build
+VITE_FIREBASE_API_KEY=...
+# ... 其他 VITE_FIREBASE_*
 
 # Cloud Run env（deploy-gcp.sh 从 .env 转发）
-AUTH_CLIENT_MODE=proxy
+AUTH_CLIENT_MODE=hybrid
 FIREBASE_WEB_API_KEY=...
 LIBRARY_USE_API_PROXY=1
 AUTH_COOKIE_SECURE=1
@@ -236,7 +241,7 @@ proxy 模式需在 Authentication → Sign-in method 启用 **Email/Password**�
 
 | 变量 | 默认 | 说明 |
 |------|------|------|
-| `AUTH_CLIENT_MODE` | `sdk` | 后端：`sdk` \| `proxy` |
+| `AUTH_CLIENT_MODE` | `sdk` | 后端：`sdk` \| `proxy` \| `hybrid` |
 | `VITE_AUTH_CLIENT_MODE` | `sdk` | 前端构建 |
 | `FIREBASE_WEB_API_KEY` | — | proxy 必填；Firebase Console Web API Key |
 | `AUTH_COOKIE_SECURE` | `0` | 生产 HTTPS 设 `1` |

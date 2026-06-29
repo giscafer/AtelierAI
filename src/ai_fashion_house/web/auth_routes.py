@@ -58,7 +58,7 @@ def _require_proxy_mode() -> None:
     if not auth_proxy_enabled():
         raise HTTPException(
             status.HTTP_404_NOT_FOUND,
-            detail="Auth proxy endpoints require AUTH_CLIENT_MODE=proxy",
+            detail="Auth proxy endpoints require AUTH_CLIENT_MODE=proxy or hybrid",
         )
 
 
@@ -69,9 +69,16 @@ def _auth_features() -> dict[str, bool]:
             "magic_link": False,
             "email_password": False,
         }
-    if auth_client_mode() == "proxy":
+    mode = auth_client_mode()
+    if mode == "proxy":
         return {
             "google_oauth": False,
+            "magic_link": False,
+            "email_password": True,
+        }
+    if mode == "hybrid":
+        return {
+            "google_oauth": True,
             "magic_link": False,
             "email_password": True,
         }

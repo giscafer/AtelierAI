@@ -18,7 +18,8 @@ export default function LoginPage() {
     registerEmailPassword,
     authDisabled,
     firebaseConfigured,
-    useProxyAuth,
+    useCookieAuth,
+    useHybridAuth,
     isAuthenticated,
   } = useAuth();
   const navigate = useNavigate();
@@ -39,6 +40,12 @@ export default function LoginPage() {
     navigate(from, { replace: true });
     return null;
   }
+
+  const showGoogle =
+    !authDisabled && firebaseConfigured && (useHybridAuth || !useCookieAuth);
+  const showEmailPassword = !authDisabled && useCookieAuth;
+  const showMagicLink = !authDisabled && !useCookieAuth && firebaseConfigured;
+  const authReady = authDisabled || showEmailPassword || firebaseConfigured;
 
   const handleGoogle = async () => {
     setError('');
@@ -103,8 +110,6 @@ export default function LoginPage() {
     }
   };
 
-  const authReady = authDisabled || useProxyAuth || firebaseConfigured;
-
   return (
     <div className="flex min-h-screen items-center justify-center bg-background p-6">
       <div className="w-full max-w-md space-y-6 rounded-xl border border-border bg-card p-8 shadow-sm">
@@ -129,7 +134,25 @@ export default function LoginPage() {
           <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>
         )}
 
-        {!authDisabled && authReady && useProxyAuth && (
+        {!authDisabled && authReady && showGoogle && (
+          <Button type="button" className="w-full" onClick={handleGoogle} disabled={busy}>
+            {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+            {t('auth.google')}
+          </Button>
+        )}
+
+        {!authDisabled && authReady && showGoogle && showEmailPassword && (
+          <div className="relative">
+            <div className="absolute inset-0 flex items-center">
+              <span className="w-full border-t border-border" />
+            </div>
+            <div className="relative flex justify-center text-xs uppercase">
+              <span className="bg-card px-2 text-muted-foreground">{t('auth.or')}</span>
+            </div>
+          </div>
+        )}
+
+        {!authDisabled && authReady && showEmailPassword && (
           <>
             {resetSent ? (
               <p className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -193,21 +216,18 @@ export default function LoginPage() {
           </>
         )}
 
-        {!authDisabled && authReady && !useProxyAuth && (
+        {!authDisabled && authReady && showMagicLink && (
           <>
-            <Button type="button" className="w-full" onClick={handleGoogle} disabled={busy}>
-              {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-              {t('auth.google')}
-            </Button>
-
-            <div className="relative">
-              <div className="absolute inset-0 flex items-center">
-                <span className="w-full border-t border-border" />
+            {showGoogle && (
+              <div className="relative">
+                <div className="absolute inset-0 flex items-center">
+                  <span className="w-full border-t border-border" />
+                </div>
+                <div className="relative flex justify-center text-xs uppercase">
+                  <span className="bg-card px-2 text-muted-foreground">{t('auth.or')}</span>
+                </div>
               </div>
-              <div className="relative flex justify-center text-xs uppercase">
-                <span className="bg-card px-2 text-muted-foreground">{t('auth.or')}</span>
-              </div>
-            </div>
+            )}
 
             {emailSent ? (
               <p className="flex items-center gap-2 text-sm text-muted-foreground">
