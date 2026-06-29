@@ -54,6 +54,7 @@ class AuthUser:
     display_name: str
     role: str
     status: str
+    email_verified: bool = True
 
     @property
     def is_admin(self) -> bool:
@@ -137,6 +138,7 @@ def sync_user_from_token(decoded: dict) -> AuthUser:
         display_name=profile.display_name,
         role=profile.role,
         status=profile.status,
+        email_verified=bool(decoded.get("email_verified")),
     )
 
 
@@ -160,6 +162,7 @@ def _dev_user() -> AuthUser:
         display_name=existing.display_name,
         role=existing.role,
         status=existing.status,
+        email_verified=True,
     )
 
 
@@ -252,6 +255,11 @@ async def get_current_user(
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
     if not user.is_active:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Account suspended")
+    if not user.email_verified:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            detail="请先验证邮箱后再登录。如未收到邮件，可在登录页重新发送验证邮件。",
+        )
     return user
 
 

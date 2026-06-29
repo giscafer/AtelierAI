@@ -10,6 +10,7 @@ import {
   confirmPasswordReset,
   verifyPasswordResetOob,
 } from '@/lib/authProxy.js';
+import { clearInputValidity, setPasswordInputValidity } from '@/lib/passwordInputValidation.js';
 
 export default function ResetPasswordPage() {
   const { t } = useTranslation();
@@ -116,7 +117,10 @@ export default function ResetPasswordPage() {
                 autoComplete="new-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                placeholder={t('auth.newPasswordPlaceholder')}
                 minLength={6}
+                onInvalid={(e) => setPasswordInputValidity(e, t)}
+                onInput={clearInputValidity}
                 required
               />
             </div>
@@ -128,7 +132,10 @@ export default function ResetPasswordPage() {
                 autoComplete="new-password"
                 value={confirm}
                 onChange={(e) => setConfirm(e.target.value)}
+                placeholder={t('auth.confirmPasswordPlaceholder')}
                 minLength={6}
+                onInvalid={(e) => setPasswordInputValidity(e, t)}
+                onInput={clearInputValidity}
                 required
               />
             </div>

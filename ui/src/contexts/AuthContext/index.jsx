@@ -144,10 +144,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   const registerEmailPassword = useCallback(async (email, password) => {
-    const me = await proxyRegister(email, password);
-    setProfile(me);
-    setUser(profileToUser(me));
-    return me;
+    return proxyRegister(email, password);
   }, []);
 
   const signOut = useCallback(async () => {

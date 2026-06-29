@@ -17,6 +17,7 @@ import LibraryPage from './pages/LibraryPage/index.jsx';
 import ProjectOverviewPage from './pages/ProjectOverviewPage/index.jsx';
 import LoginPage from './pages/Login/index.jsx';
 import ResetPasswordPage from './pages/ResetPassword/index.jsx';
+import VerifyEmailPage from './pages/VerifyEmail/index.jsx';
 import NotFoundPage from './pages/NotFound/index.jsx';
 import RouteError from '@/components/RouteError/index.jsx';
 import FeedbackPage from './pages/FeedbackPage/index.jsx';
@@ -35,6 +36,7 @@ const router = createBrowserRouter([
       { index: true, Component: LandingPage },
       { path: 'login', Component: LoginPage },
       { path: 'reset-password', Component: ResetPasswordPage },
+      { path: 'verify-email', Component: VerifyEmailPage },
       {
         Component: Layout,
         children: [

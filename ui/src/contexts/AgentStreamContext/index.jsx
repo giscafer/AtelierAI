@@ -23,7 +23,6 @@ const AgentStreamContext = createContext(null);
 export function AgentStreamProvider({ children }) {
   const [isApiHealthy, setIsApiHealthy] = useState(false);
   const [insufficientCreditsOpen, setInsufficientCreditsOpen] = useState(false);
-  const [insufficientCreditsMessage, setInsufficientCreditsMessage] = useState('');
   const abortRef = useRef(null);
 
   const { data: billingStatus } = useQuery({
@@ -67,7 +66,6 @@ export function AgentStreamProvider({ children }) {
       });
     } catch (err) {
       if (isInsufficientCreditsError(err)) {
-        setInsufficientCreditsMessage(err.detail || err.message);
         setInsufficientCreditsOpen(true);
       }
       throw err;
@@ -84,7 +82,6 @@ export function AgentStreamProvider({ children }) {
       <InsufficientCreditsDialog
         open={insufficientCreditsOpen}
         onOpenChange={setInsufficientCreditsOpen}
-        message={insufficientCreditsMessage}
         contactEmail={billingStatus?.contact_email}
       />
     </AgentStreamContext.Provider>

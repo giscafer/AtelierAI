@@ -68,6 +68,14 @@ export async function confirmPasswordReset(oobCode, password) {
   });
 }
 
+export async function resendEmailVerification(email) {
+  await authPost('/api/auth/email-verification/resend', { email });
+}
+
+export async function confirmEmailVerification(oobCode) {
+  return authPost('/api/auth/email-verification/confirm', { oob_code: oobCode });
+}
+
 export async function fetchAuthConfig() {
   const res = await fetch(`${API_BASE}/api/auth/config`, { credentials: 'include' });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);

@@ -11,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog.jsx';
+import { planDescription, planLabel } from '@/lib/billingLabels.js';
 
 function planPriceLabel(plan, t) {
   if (!plan) return '';
@@ -46,7 +47,9 @@ export default function VideoUpgradeDialog({
         <div className="space-y-3 text-sm">
           {currentPlan && (
             <p className="rounded-lg bg-secondary/40 px-3 py-2 text-muted-foreground">
-              {t('billing.videoUpgrade.currentPlan', { plan: currentPlan.name })}
+              {t('billing.videoUpgrade.currentPlan', {
+                plan: planLabel(currentPlan.plan_id, t),
+              })}
             </p>
           )}
 
@@ -56,8 +59,12 @@ export default function VideoUpgradeDialog({
                 <Sparkles className="h-4 w-4 text-primary" />
                 <span className="font-medium">{t('billing.videoUpgrade.recommendedPlan')}</span>
               </div>
-              <p className="mt-2 font-serif text-lg">{upgradePlan.name}</p>
-              <p className="mt-1 text-xs text-muted-foreground">{upgradePlan.description}</p>
+              <p className="mt-2 font-serif text-lg">{planLabel(upgradePlan.plan_id, t)}</p>
+              {planDescription(upgradePlan.plan_id, t) && (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {planDescription(upgradePlan.plan_id, t)}
+                </p>
+              )}
               <p className="mt-2 text-xs text-muted-foreground">
                 {t('billing.videoUpgrade.recommendedHint', {
                   videos: upgradePlan.max_video_per_month,

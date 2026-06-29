@@ -74,7 +74,7 @@ DEFAULT_PLANS: dict[str, PlanConfig] = {
         video_allowed=False,
         max_video_per_month=0,
         price_usd_monthly=0.0,
-        description="约 2 次设计工坊或 1 次全景织造师；不含视频",
+        description="Approx. 2 Design Studio runs or 1 Panorama Weaver; no video",
     ),
     "studio": PlanConfig(
         plan_id="studio",
@@ -83,7 +83,7 @@ DEFAULT_PLANS: dict[str, PlanConfig] = {
         video_allowed=True,
         max_video_per_month=1,
         price_usd_monthly=49.0,
-        description="全工作流；含 1 条视频/月",
+        description="Full workflow access; includes 1 video/month",
     ),
     "team": PlanConfig(
         plan_id="team",
@@ -92,7 +92,7 @@ DEFAULT_PLANS: dict[str, PlanConfig] = {
         video_allowed=True,
         max_video_per_month=5,
         price_usd_monthly=149.0,
-        description="3 席位；含 5 条视频/月",
+        description="3 seats; includes 5 videos/month",
     ),
     "enterprise": PlanConfig(
         plan_id="enterprise",
@@ -101,7 +101,7 @@ DEFAULT_PLANS: dict[str, PlanConfig] = {
         video_allowed=True,
         max_video_per_month=999,
         price_usd_monthly=None,
-        description="定制积分与 SSO；联系销售",
+        description="Custom credits & SSO; contact sales",
     ),
 }
 

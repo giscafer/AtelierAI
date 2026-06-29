@@ -21,6 +21,10 @@ from ai_fashion_house.web.auth import (
 )
 from ai_fashion_house.web.auth_session import clear_auth_cookies, set_auth_cookies
 from ai_fashion_house.web.auth_email import AuthEmailError, auth_email_configured
+from ai_fashion_house.web.email_verification import (
+    dispatch_email_verification_email,
+    email_verification_action_url,
+)
 from ai_fashion_house.web.password_reset import dispatch_password_reset_email, password_reset_action_url
 from ai_fashion_house.web.firebase_rest import (
     FirebaseRestError,
@@ -28,6 +32,7 @@ from ai_fashion_house.web.firebase_rest import (
     refresh_id_token,
     sign_in_with_password,
     sign_up_with_password,
+    verify_email_oob,
     verify_password_reset_oob,
 )
 
@@ -50,6 +55,14 @@ class PasswordResetBody(BaseModel):
 class PasswordResetConfirmBody(BaseModel):
     oob_code: str = Field(min_length=10, max_length=2048)
     password: str = Field(min_length=6, max_length=128)
+
+
+class EmailOnlyBody(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+
+
+class OobCodeBody(BaseModel):
+    oob_code: str = Field(min_length=10, max_length=2048)
 
 
 def _require_proxy_mode() -> None:
@@ -98,6 +111,8 @@ async def auth_config() -> dict:
         "features": _auth_features(),
         "password_reset_path": "/reset-password",
         "password_reset_action_url": password_reset_action_url(),
+        "email_verification_path": "/verify-email",
+        "email_verification_action_url": email_verification_action_url(),
         "custom_auth_email": auth_email_configured(),
     }
 
@@ -131,13 +146,17 @@ async def _complete_auth_response(
 
 
 @auth_router.post("/register", status_code=status.HTTP_201_CREATED)
-async def auth_register(body: EmailPasswordBody, response: Response) -> dict:
+async def auth_register(body: EmailPasswordBody) -> dict:
     _require_proxy_mode()
     try:
-        tokens = await sign_up_with_password(body.email, body.password)
+        await sign_up_with_password(body.email, body.password)
     except FirebaseRestError as exc:
         raise HTTPException(exc.status_code, detail=str(exc)) from exc
-    return await _complete_auth_response(response, tokens)
+    try:
+        await dispatch_email_verification_email(body.email)
+    except AuthEmailError as exc:
+        raise HTTPException(exc.status_code, detail=str(exc)) from exc
+    return {"email": body.email, "verification_sent": True}
 
 
 @auth_router.post("/login")
@@ -147,6 +166,12 @@ async def auth_login(body: EmailPasswordBody, response: Response) -> dict:
         tokens = await sign_in_with_password(body.email, body.password)
     except FirebaseRestError as exc:
         raise HTTPException(exc.status_code, detail=str(exc)) from exc
+    decoded = verify_id_token(tokens["idToken"])
+    if not decoded.get("email_verified"):
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            detail="请先验证邮箱后再登录。如未收到邮件，可在登录页重新发送验证邮件。",
+        )
     return await _complete_auth_response(response, tokens)
 
 
@@ -229,3 +254,24 @@ async def auth_password_reset_confirm(body: PasswordResetConfirmBody) -> dict:
     except FirebaseRestError as exc:
         raise HTTPException(exc.status_code, detail=str(exc)) from exc
     return {"email": result.get("email", ""), "success": True}
+
+
+@auth_router.post("/email-verification/resend", status_code=status.HTTP_204_NO_CONTENT)
+async def auth_email_verification_resend(body: EmailOnlyBody) -> None:
+    _require_proxy_mode()
+    try:
+        await dispatch_email_verification_email(body.email)
+    except AuthEmailError as exc:
+        raise HTTPException(exc.status_code, detail=str(exc)) from exc
+    # Always 204 — do not reveal whether email exists or is already verified
+
+
+@auth_router.post("/email-verification/confirm")
+async def auth_email_verification_confirm(body: OobCodeBody) -> dict:
+    _require_proxy_mode()
+    try:
+        result = await verify_email_oob(body.oob_code)
+    except FirebaseRestError as exc:
+        raise HTTPException(exc.status_code, detail=str(exc)) from exc
+    email = result.get("email", "")
+    return {"email": email, "email_verified": bool(result.get("emailVerified")), "success": True}
