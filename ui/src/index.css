@@ -89,6 +89,11 @@
     font-family: var(--font-serif);
     letter-spacing: -0.02em;
   }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
 }
 
 @layer utilities {

@@ -1,4 +1,6 @@
 import io
+import logging
+import os
 import typing
 from datetime import timedelta
 from urllib.parse import urlparse
@@ -8,6 +10,8 @@ from google.cloud import storage
 import mimetypes
 from PIL.Image import Image as PIlImage
 from PIL import Image
+
+logger = logging.getLogger(__name__)
 
 
 def parse_gcs_uri(gcs_uri: str) -> tuple[str, str]:
@@ -37,6 +41,53 @@ def resolve_gcs_output_uri(base_uri: str, relative_path: str) -> str:
     bucket_name, prefix = parse_gcs_uri(base_uri)
     blob_path = f"{prefix}/{relative_path}" if prefix else relative_path
     return f"gs://{bucket_name}/{blob_path}"
+
+
+def generate_blob_get_signed_url(
+    blob: storage.Blob,
+    *,
+    expiration_minutes: int = 60,
+) -> str:
+    """Generate a V4 signed GET URL; uses IAM signBlob when no local private key is available."""
+    import google.auth
+    from google.auth.transport.requests import Request as AuthRequest
+
+    expiration = timedelta(minutes=expiration_minutes)
+    cdn_host = os.getenv("LIBRARY_SIGNED_URL_HOST", "").strip()
+    host_kwargs: dict[str, str] = {}
+    if cdn_host:
+        host_kwargs["bucket_bound_hostname"] = cdn_host
+        host_kwargs["scheme"] = "https"
+
+    try:
+        return blob.generate_signed_url(
+            version="v4",
+            expiration=expiration,
+            method="GET",
+            **host_kwargs,
+        )
+    except AttributeError:
+        logger.debug("Direct GCS signing unavailable for %s; trying IAM signBlob", blob.name)
+
+    credentials, _ = google.auth.default()
+    if credentials.token is None:
+        credentials.refresh(AuthRequest())
+
+    sa_email = (
+        os.getenv("GCS_SIGNING_SERVICE_ACCOUNT", "").strip()
+        or getattr(credentials, "service_account_email", None)
+    )
+    if not sa_email:
+        raise AttributeError("No service account email available for IAM signed URL generation")
+
+    return blob.generate_signed_url(
+        version="v4",
+        expiration=expiration,
+        method="GET",
+        service_account_email=sa_email,
+        access_token=credentials.token,
+        **host_kwargs,
+    )
 
 def download_media_file_from_gcs(bucket_name: str, blob_path: str) -> tuple[bytes, str]:
     """

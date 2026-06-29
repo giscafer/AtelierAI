@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
@@ -33,6 +32,8 @@ import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { apiJson } from '@/lib/apiClient.js';
+import { downloadLibraryItem, downloadLibraryItemSync, resolveLibraryDownloadUrl } from '@/lib/libraryMedia.js';
+import { LibraryImage, LibraryVideo } from '@/components/LibraryMedia/index.jsx';
 import {
   isFabricWeaverWorkflow,
   normalizeFabricWeaverWorkflow,
@@ -318,6 +319,13 @@ export default function LibraryPage() {
     { id: 'marketing', labelKey: 'library.workflow.marketing' },
   ];
 
+  const handleDownloadItem = useCallback((item, e) => {
+    e?.preventDefault();
+    e?.stopPropagation();
+    if (downloadLibraryItemSync(item)) return;
+    void downloadLibraryItem(item);
+  }, []);
+
   const openLightbox = useCallback((item) => {
     lightboxOpenRef.current = true;
     setLightboxItem(item);
@@ -337,8 +345,8 @@ export default function LibraryPage() {
 
   const renderDetailImage = (item) => (
     <div className="group/image relative overflow-hidden rounded-lg border border-border bg-muted">
-      <img
-        src={item.url}
+      <LibraryImage
+        item={item}
         alt={getGallerySectionLabel(item, t)}
         className="mx-auto max-h-[40vh] w-full object-contain sm:max-h-[36vh]"
       />
@@ -566,9 +574,9 @@ export default function LibraryPage() {
                   {group.items.length > 1 ? (
                     <div className="grid h-full grid-cols-2 gap-px bg-border">
                       {group.items.map((item) => (
-                        <img
+                        <LibraryImage
                           key={item.id}
-                          src={item.url}
+                          item={item}
                           alt={getGallerySectionLabel(item, t)}
                           className="h-full w-full object-cover transition-transform group-hover:scale-[1.02]"
                           loading="lazy"
@@ -576,8 +584,8 @@ export default function LibraryPage() {
                       ))}
                     </div>
                   ) : (
-                    <img
-                      src={group.primary.url}
+                    <LibraryImage
+                      item={group.primary}
                       alt={group.primary.caption || group.primary.filename}
                       className="h-full w-full object-cover transition-transform group-hover:scale-[1.02]"
                       loading="lazy"
@@ -658,12 +666,6 @@ export default function LibraryPage() {
       >
         <DialogContent
           className="max-h-[90vh] max-w-3xl overflow-y-auto"
-          onInteractOutside={(e) => {
-            if (lightboxOpenRef.current) {
-              e.preventDefault();
-              closeLightbox();
-            }
-          }}
           onEscapeKeyDown={(e) => {
             if (lightboxOpenRef.current) {
               e.preventDefault();
@@ -703,7 +705,7 @@ export default function LibraryPage() {
                     {t('library.viewSavedVideo')}
                   </Button>
                   <Button type="button" size="sm" variant="outline" asChild>
-                    <a href={linkedVideo.url} target="_blank" rel="noreferrer">
+                    <a href={resolveLibraryDownloadUrl(linkedVideo)} target="_blank" rel="noreferrer">
                       {t('common.download')}
                     </a>
                   </Button>
@@ -785,7 +787,7 @@ export default function LibraryPage() {
                     <p className="text-xs text-muted-foreground">{linkedVideo.scene_description}</p>
                   )}
                   <div className="overflow-hidden rounded-lg border border-border bg-black">
-                    <video src={linkedVideo.url} controls className="mx-auto max-h-64 w-full" />
+                    <LibraryVideo item={linkedVideo} controls className="mx-auto max-h-64 w-full" />
                   </div>
                 </div>
               )}
@@ -842,75 +844,68 @@ export default function LibraryPage() {
                 <Button variant="outline" onClick={() => setPreviewItem(null)}>
                   {t('common.close')}
                 </Button>
-                <Button asChild>
-                  <a href={previewItem.url} download={previewItem.filename} target="_blank" rel="noreferrer">
-                    {t('common.download')}
-                  </a>
+                <Button
+                  type="button"
+                  onClick={(e) => handleDownloadItem(previewItem, e)}
+                >
+                  {t('common.download')}
                 </Button>
               </DialogFooter>
             </>
           )}
+
+          {lightboxItem && (
+            <div
+              className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4"
+              role="dialog"
+              aria-modal="true"
+              aria-label={getGallerySectionLabel(lightboxItem, t)}
+              onClick={(e) => {
+                if (e.target === e.currentTarget) closeLightbox();
+              }}
+            >
+              <div
+                className="relative grid max-h-[95vh] w-full max-w-5xl gap-4 overflow-y-auto rounded-lg border bg-background p-6 shadow-lg"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-start justify-between gap-4 pr-8">
+                  <h2 className="font-serif text-lg font-semibold leading-none">
+                    {getGallerySectionLabel(lightboxItem, t)}
+                  </h2>
+                </div>
+                <div className="overflow-hidden rounded-lg border border-border bg-muted">
+                  <LibraryImage
+                    item={lightboxItem}
+                    alt={getGallerySectionLabel(lightboxItem, t)}
+                    className="mx-auto max-h-[75vh] w-full object-contain"
+                  />
+                </div>
+                <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                  <Button type="button" variant="outline" onClick={closeLightbox}>
+                    {t('common.close')}
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={(e) => handleDownloadItem(lightboxItem, e)}
+                  >
+                    {t('common.download')}
+                  </Button>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="absolute right-4 top-4 h-8 w-8 opacity-70 hover:opacity-100"
+                  aria-label={t('common.close')}
+                  onClick={closeLightbox}
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
-
-      {lightboxItem && typeof document !== 'undefined' && createPortal(
-        <div
-          className="fixed inset-0 z-[200] flex items-center justify-center bg-black/70 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label={getGallerySectionLabel(lightboxItem, t)}
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            e.stopPropagation();
-            if (e.target === e.currentTarget) closeLightbox();
-          }}
-        >
-          <div
-            className="relative grid max-h-[95vh] w-full max-w-5xl gap-4 overflow-y-auto rounded-lg border bg-background p-6 shadow-lg"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-4 pr-8">
-              <h2 className="font-serif text-lg font-semibold leading-none">
-                {getGallerySectionLabel(lightboxItem, t)}
-              </h2>
-            </div>
-            <div className="overflow-hidden rounded-lg border border-border bg-muted">
-              <img
-                src={lightboxItem.url}
-                alt={getGallerySectionLabel(lightboxItem, t)}
-                className="mx-auto max-h-[75vh] w-full object-contain"
-              />
-            </div>
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Button variant="outline" onClick={closeLightbox}>
-                {t('common.close')}
-              </Button>
-              <Button asChild>
-                <a
-                  href={lightboxItem.url}
-                  download={lightboxItem.filename}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {t('common.download')}
-                </a>
-              </Button>
-            </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="absolute right-4 top-4 h-8 w-8 opacity-70 hover:opacity-100"
-              aria-label={t('common.close')}
-              onClick={closeLightbox}
-            >
-              <X className="h-4 w-4" />
-            </Button>
-          </div>
-        </div>,
-        document.body,
-      )}
 
       {/* Delete confirmation */}
       <Dialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
