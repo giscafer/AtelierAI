@@ -5,6 +5,8 @@ __pycache__/
 *$py.class
 outputs/
 *.mp4
+!ui/public/videos/
+!ui/public/videos/design-studio.mp4
 
 
 # C extensions
