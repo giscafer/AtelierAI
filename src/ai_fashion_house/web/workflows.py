@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import logging
 import traceback
@@ -289,7 +290,8 @@ async def run_fabric_weaver_images(job: Job, data: dict) -> None:
             )
 
         await emit_progress("save", "正在保存至作品库…")
-        persist_artifacts_to_library(
+        await asyncio.to_thread(
+            persist_artifacts_to_library,
             result["artifacts"],
             workflow=FABRIC_WEAVER_WORKFLOW,
             user_id=job.user_id,
@@ -403,7 +405,8 @@ async def run_fabric_weaver_video(job: Job, data: dict) -> None:
                 "artifact",
                 {"workflow": FABRIC_WEAVER_WORKFLOW, "phase": "video", **artifact},
             )
-            saved_video = persist_video_artifact_to_library(
+            saved_video = await asyncio.to_thread(
+                persist_video_artifact_to_library,
                 artifact,
                 workflow=FABRIC_WEAVER_WORKFLOW,
                 user_id=job.user_id,

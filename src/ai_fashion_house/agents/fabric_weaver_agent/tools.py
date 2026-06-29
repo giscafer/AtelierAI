@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import os
 from collections.abc import Awaitable, Callable
@@ -65,6 +66,54 @@ def analyze_fabric_reference(image_gcs_uris: list[str], mime_types: list[str]) -
     )
 
 
+def _generate_single_garment_image(
+    *,
+    fabric_analysis: str,
+    session_id: str,
+    index: int,
+    extra_constraints: str,
+    use_grid: bool,
+    bucket_uri: str,
+    output_folder: Path,
+    reference_gcs_uris: list[str] | None,
+    reference_mime_types: list[str] | None,
+) -> dict[str, str]:
+    if use_grid:
+        prompt = get_editorial_grid_prompt(fabric_analysis, extra_constraints)
+        aspect_ratio = "1:1"
+    else:
+        prompt = get_garment_image_prompt(fabric_analysis, index, extra_constraints)
+        aspect_ratio = "3:4"
+
+    generated = generate_image_from_prompt(
+        prompt=prompt,
+        aspect_ratio=aspect_ratio,
+        output_gcs_uri=bucket_uri,
+        gcs_blob_path=f"fabric_weaver/{session_id}/garment_image_{index}.png",
+        reference_image_uris=reference_gcs_uris,
+        reference_mime_types=reference_mime_types,
+    )
+    gcs_uri = generated["gcs_uri"]
+    if not gcs_uri:
+        raise ValueError(f"Missing GCS URI for garment image {index}.")
+
+    image_bytes = generated["bytes"]
+    image_mime = generated["mime_type"]
+
+    filename = f"garment_image_{index}.png"
+    local_path = output_folder / filename
+    Image.open(BytesIO(image_bytes)).save(local_path)
+    logger.info("Saved garment image %s to %s", index, local_path)
+
+    return {
+        "filename": filename,
+        "gcs_uri": gcs_uri,
+        "mime_type": image_mime,
+        "bytes": image_bytes,
+        "is_grid": use_grid,
+    }
+
+
 async def generate_garment_images(
     fabric_analysis: str,
     session_id: str,
@@ -93,40 +142,20 @@ async def generate_garment_images(
                 "generate",
                 f"正在生成{label}（{i}/{GARMENT_IMAGE_COUNT}）…",
             )
-        if use_grid:
-            prompt = get_editorial_grid_prompt(fabric_analysis, extra_constraints)
-            aspect_ratio = "1:1"
-        else:
-            prompt = get_garment_image_prompt(fabric_analysis, i, extra_constraints)
-            aspect_ratio = "3:4"
 
-        generated = generate_image_from_prompt(
-            prompt=prompt,
-            aspect_ratio=aspect_ratio,
-            output_gcs_uri=bucket_uri,
-            gcs_blob_path=f"fabric_weaver/{session_id}/garment_image_{i}.png",
-            reference_image_uris=reference_gcs_uris,
+        result = await asyncio.to_thread(
+            _generate_single_garment_image,
+            fabric_analysis=fabric_analysis,
+            session_id=session_id,
+            index=i,
+            extra_constraints=extra_constraints,
+            use_grid=use_grid,
+            bucket_uri=bucket_uri,
+            output_folder=output_folder,
+            reference_gcs_uris=reference_gcs_uris,
             reference_mime_types=reference_mime_types,
         )
-        gcs_uri = generated["gcs_uri"]
-        if not gcs_uri:
-            raise ValueError(f"Missing GCS URI for garment image {i}.")
-
-        image_bytes = generated["bytes"]
-        image_mime = generated["mime_type"]
-
-        filename = f"garment_image_{i}.png"
-        local_path = output_folder / filename
-        Image.open(BytesIO(image_bytes)).save(local_path)
-        logger.info("Saved garment image %s to %s", i, local_path)
-
-        results.append({
-            "filename": filename,
-            "gcs_uri": gcs_uri,
-            "mime_type": image_mime,
-            "bytes": image_bytes,
-            "is_grid": use_grid,
-        })
+        results.append(result)
 
     return results
 
@@ -139,8 +168,8 @@ def _try_generate_video(prompt: str, gcs_image_uri: Optional[str] = None):
     )
 
 
-async def generate_scene_video(image_gcs_uri: str, scene_description: str) -> dict:
-    """Generate a cinematic video from selected garment image and scene description."""
+def _generate_scene_video_sync(image_gcs_uri: str, scene_description: str) -> dict:
+    """Blocking video generation + GCS download (run in a thread)."""
     output_folder = Path(os.getenv("OUTPUT_FOLDER", "outputs"))
     output_folder.mkdir(parents=True, exist_ok=True)
 
@@ -172,3 +201,10 @@ async def generate_scene_video(image_gcs_uri: str, scene_description: str) -> di
         "mime_type": video_mime,
         "bytes": video_bytes,
     }
+
+
+async def generate_scene_video(image_gcs_uri: str, scene_description: str) -> dict:
+    """Generate a cinematic video from selected garment image and scene description."""
+    return await asyncio.to_thread(
+        _generate_scene_video_sync, image_gcs_uri, scene_description
+    )

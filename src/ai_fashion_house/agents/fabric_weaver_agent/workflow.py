@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import logging
 from collections.abc import Awaitable, Callable
@@ -62,11 +63,13 @@ async def run_garment_generation(
         mime_types.append(mime_type)
 
     await progress("upload", "正在上传面料参考图…")
-    reference_uris = upload_reference_images(decoded, session_id)
+    reference_uris = await asyncio.to_thread(upload_reference_images, decoded, session_id)
     logger.info("Uploaded %s reference image(s) for session %s", len(reference_uris), session_id)
 
     await progress("analyze", "正在解析面料比例与质感…")
-    fabric_analysis = analyze_fabric_reference(reference_uris, mime_types)
+    fabric_analysis = await asyncio.to_thread(
+        analyze_fabric_reference, reference_uris, mime_types
+    )
     logger.info("Fabric analysis complete for session %s", session_id)
 
     await progress("generate", "开始生成成衣效果图…")

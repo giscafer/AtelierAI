@@ -14,7 +14,9 @@ export default function LoginPage() {
     useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const from = location.state?.from || '/design-studio';
+  const fromParam = new URLSearchParams(location.search).get('from');
+  const safeFromParam = fromParam?.startsWith('/') && !fromParam.startsWith('//') ? fromParam : null;
+  const from = location.state?.from || safeFromParam || '/design-studio';
 
   const [email, setEmail] = useState('');
   const [emailSent, setEmailSent] = useState(false);
