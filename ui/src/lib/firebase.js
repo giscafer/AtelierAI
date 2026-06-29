@@ -45,6 +45,8 @@ export async function sendMagicLink(email) {
   const instance = await ensureFirebaseAuth();
   if (!instance) throw new Error('Firebase Auth not configured');
   const { sendSignInLinkToEmail } = await import('firebase/auth');
+  const { firebaseLocale } = await import('@/lib/firebaseLocale.js');
+  instance.languageCode = firebaseLocale();
   const actionCodeSettings = {
     url: `${window.location.origin}/login`,
     handleCodeInApp: true,

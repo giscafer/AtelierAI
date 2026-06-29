@@ -157,18 +157,197 @@ def test_me_with_id_token_cookie(proxy_mode):
     assert response.json()["email"] == "user@example.com"
 
 
-def test_password_reset_returns_204(proxy_mode):
-    with patch(
-        "ai_fashion_house.web.auth_routes.send_password_reset_email",
-        new_callable=AsyncMock,
-    ) as mock_send:
+def test_password_reset_returns_204(proxy_mode, monkeypatch):
+    monkeypatch.setenv("RESEND_API_KEY", "re_test")
+    monkeypatch.setenv("AUTH_EMAIL_PROVIDER", "resend")
+    monkeypatch.setenv("AUTH_EMAIL_FROM", "Atelier AI <noreply@atelier.leekhub.com>")
+    monkeypatch.setenv("APP_PUBLIC_URL", "https://atelier.leekhub.com")
+
+    with (
+        patch(
+            "ai_fashion_house.web.password_reset.create_password_reset_link",
+            new_callable=AsyncMock,
+            return_value=(
+                "https://proj.firebaseapp.com/__/auth/action"
+                "?mode=resetPassword&oobCode=ABC&apiKey=x"
+            ),
+        ),
+        patch(
+            "ai_fashion_house.web.auth_email._send_resend",
+            new_callable=AsyncMock,
+        ),
+    ):
         response = client.post(
             "/auth/password-reset",
-            json={"email": "user@example.com"},
+            json={
+                "email": "user@example.com",
+                "continue_url": "https://atelier.example.com/login",
+            },
         )
 
     assert response.status_code == 204
-    mock_send.assert_awaited_once_with("user@example.com")
+
+
+def test_password_reset_requires_custom_email_when_unconfigured(proxy_mode):
+    response = client.post(
+        "/auth/password-reset",
+        json={"email": "user@example.com"},
+    )
+    assert response.status_code == 503
+
+
+def test_password_reset_skips_unknown_email(proxy_mode, monkeypatch):
+    from ai_fashion_house.web.firebase_admin_links import PasswordResetSkipped
+
+    monkeypatch.setenv("RESEND_API_KEY", "re_test")
+    monkeypatch.setenv("AUTH_EMAIL_PROVIDER", "resend")
+    monkeypatch.setenv("AUTH_EMAIL_FROM", "noreply@atelier.leekhub.com")
+    monkeypatch.setenv("APP_PUBLIC_URL", "https://atelier.leekhub.com")
+
+    with patch(
+        "ai_fashion_house.web.password_reset.create_password_reset_link",
+        new_callable=AsyncMock,
+        side_effect=PasswordResetSkipped(),
+    ):
+        response = client.post(
+            "/auth/password-reset",
+            json={"email": "nobody@example.com"},
+        )
+    assert response.status_code == 204
+
+
+def test_generate_reset_link_admin_user_not_found():
+    from firebase_admin import auth as firebase_auth
+
+    from ai_fashion_house.web.firebase_admin_links import PasswordResetSkipped, _generate_reset_link_admin
+
+    with (
+        patch("ai_fashion_house.web.auth._init_firebase"),
+        patch.object(
+            firebase_auth,
+            "generate_password_reset_link",
+            side_effect=firebase_auth.UserNotFoundError("not found"),
+        ),
+    ):
+        try:
+            _generate_reset_link_admin("nobody@example.com", continue_url=None)
+            assert False, "expected PasswordResetSkipped"
+        except PasswordResetSkipped:
+            pass
+
+
+def test_rewrite_password_reset_link():
+    from ai_fashion_house.web.firebase_rest import rewrite_password_reset_link
+
+    oob = (
+        "https://ai-fashion-500709.firebaseapp.com/__/auth/action"
+        "?mode=resetPassword&oobCode=ABC123&apiKey=xyz&lang=en"
+    )
+    rewritten = rewrite_password_reset_link(oob, "https://atelier.leekhub.com/reset-password")
+    assert rewritten.startswith("https://atelier.leekhub.com/reset-password?")
+    assert "oobCode=ABC123" in rewritten
+    assert "mode=resetPassword" in rewritten
+
+
+def test_password_reset_email_zh_template():
+    from ai_fashion_house.web.auth_email import build_password_reset_email_zh
+
+    content = build_password_reset_email_zh(
+        reset_url="https://atelier.leekhub.com/reset-password?oobCode=x",
+        to_email="user@example.com",
+    )
+    assert "重置" in content["subject"]
+    assert "重置密码" in content["html"]
+    assert "user@example.com" == content["to"]
+
+
+def test_resend_send_password_reset(monkeypatch):
+    from ai_fashion_house.web.auth_email import send_password_reset_email_zh
+
+    monkeypatch.setenv("AUTH_EMAIL_PROVIDER", "resend")
+    monkeypatch.setenv("RESEND_API_KEY", "re_test_key")
+    monkeypatch.setenv("AUTH_EMAIL_FROM", "Atelier AI <noreply@atelier.leekhub.com>")
+
+    mock_response = AsyncMock()
+    mock_response.status_code = 200
+    mock_response.json.return_value = {"id": "email-id"}
+
+    with patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=mock_response) as mock_post:
+        import asyncio
+
+        asyncio.run(
+            send_password_reset_email_zh(
+                "user@example.com",
+                "https://atelier.leekhub.com/reset-password?oobCode=abc",
+            )
+        )
+
+    assert mock_post.await_count == 1
+    payload = mock_post.await_args.kwargs["json"]
+    assert payload["from"] == "Atelier AI <noreply@atelier.leekhub.com>"
+    assert payload["to"] == ["user@example.com"]
+    assert "重置" in payload["subject"]
+    assert mock_post.await_args.kwargs["headers"]["Authorization"] == "Bearer re_test_key"
+
+
+def test_normalize_firebase_locale():
+    from ai_fashion_house.web.firebase_rest import locale_from_accept_language, normalize_firebase_locale
+
+    assert normalize_firebase_locale("zh") == "zh-CN"
+    assert normalize_firebase_locale("zh-TW") == "zh-TW"
+    assert normalize_firebase_locale("en-US") == "en"
+    assert locale_from_accept_language("zh-CN,en;q=0.9") == "zh-CN"
+
+
+def test_send_password_reset_sends_locale_header(monkeypatch):
+    from ai_fashion_house.web.firebase_rest import send_password_reset_email
+
+    captured: dict = {}
+
+    async def fake_post_identity(path, payload, *, locale=None):
+        captured["path"] = path
+        captured["locale"] = locale
+        return {}
+
+    monkeypatch.setattr(
+        "ai_fashion_house.web.firebase_rest._post_identity",
+        fake_post_identity,
+    )
+    import asyncio
+
+    asyncio.run(send_password_reset_email("user@example.com", locale="zh-CN"))
+
+    assert captured["path"] == "accounts:sendOobCode"
+    assert captured["locale"] == "zh-CN"
+
+
+def test_password_reset_verify_and_confirm(proxy_mode):
+    with patch(
+        "ai_fashion_house.web.auth_routes.verify_password_reset_oob",
+        new_callable=AsyncMock,
+        return_value={"email": "user@example.com"},
+    ) as mock_verify:
+        response = client.get("/auth/password-reset/verify?oob_code=test-oob-code-1234567890")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["email"] == "user@example.com"
+    assert "@" in body["email_masked"]
+    mock_verify.assert_awaited_once_with("test-oob-code-1234567890")
+
+    with patch(
+        "ai_fashion_house.web.auth_routes.complete_password_reset_oob",
+        new_callable=AsyncMock,
+        return_value={"email": "user@example.com"},
+    ) as mock_confirm:
+        response = client.post(
+            "/auth/password-reset/confirm",
+            json={"oob_code": "test-oob-code-1234567890", "password": "newsecret1"},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["success"] is True
+    mock_confirm.assert_awaited_once_with("test-oob-code-1234567890", "newsecret1")
 
 
 def test_logout_returns_204(proxy_mode):

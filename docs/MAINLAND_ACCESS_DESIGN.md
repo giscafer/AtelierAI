@@ -244,6 +244,46 @@ proxy 模式需在 Authentication → Sign-in method 启用 **Email/Password**�
 | `AUTH_SESSION_SECRET` | 派生 | 可选会话签名密钥 |
 | `LIBRARY_USE_API_PROXY` | `0` | 作品库同域媒体代理 |
 | `AUTH_DISABLED` | `0` | 本地/测试跳过鉴权 |
+| `FIREBASE_AUTH_CONTINUE_URL` | — | 密码重置完成后跳转（须在 Firebase 授权域名内） |
+| `FIREBASE_AUTH_ACTION_URL` | — | 与 Firebase 模板「自定义操作 URL」一致，供运维核对 |
+
+### 密码重置：自有域名落地页 + 中文邮件（大陆必配）
+
+默认 Firebase 发信：`noreply@*.firebaseapp.com`、英文模板、链接指向 `firebaseapp.com`，大陆不可用且易进垃圾箱。
+
+**proxy 模式（`AUTH_CLIENT_MODE=proxy`）：**
+
+1. 配置 **Resend**（推荐）或 SMTP：
+
+   **Resend 步骤：**
+   1. [Resend Dashboard](https://resend.com/domains) → **Domains** → Add `leekhub.com`（或子域）
+   2. 按提示在 DNS 添加 **SPF / DKIM** 记录，等待 Verified
+   3. **API Keys** → Create API Key → 写入 `RESEND_API_KEY`
+   4. `AUTH_EMAIL_FROM` 必须使用已验证域名，例如 `noreply@atelier.leekhub.com`
+
+   ```env
+   AUTH_CLIENT_MODE=proxy
+   AUTH_EMAIL_PROVIDER=resend
+   RESEND_API_KEY=re_xxxxxxxx
+   APP_PUBLIC_URL=https://atelier.leekhub.com
+   FIREBASE_AUTH_ACTION_URL=https://atelier.leekhub.com/reset-password
+   AUTH_EMAIL_FROM=Atelier AI <noreply@atelier.leekhub.com>
+   AUTH_EMAIL_REPLY_TO=support@atelier.leekhub.com
+   ```
+
+   **SMTP**（备选）：企业邮箱 / 阿里云邮件推送等，见 `.env.example`
+
+2. 部署时确保 `deploy-gcp.sh` 转发的 env 含 `RESEND_API_KEY`（已加入 `RUNTIME_ENV_KEYS`）；敏感项也可用 Secret Manager。
+
+3. 流程：Firebase Admin SDK 生成 `oobCode`（**不用 Web API Key / returnOobLink**）→ Resend 发中文邮件 → 链接指向本站 `/reset-password`
+
+4. **本地开发**：需 `GOOGLE_APPLICATION_CREDENTIALS` 指向 Firebase Admin 服务账号 JSON，或执行：
+   ```bash
+   gcloud auth application-default login --project=ai-fashion-500709
+   ```
+   服务账号需 **Firebase Authentication Admin** 权限。若仍见 `INSUFFICIENT_PERMISSION`，说明误走了受限 Web API Key，现已改为 Admin SDK。
+
+**sdk 模式（海外）：** 仍由 Firebase 发英文/多语言邮件，`X-Firebase-Locale` 随浏览器语言。
 
 ---
 

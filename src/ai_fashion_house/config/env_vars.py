@@ -180,6 +180,42 @@ ENV_VAR_SPECS: tuple[EnvVarSpec, ...] = (
         module="web/auth_session.py",
     ),
     EnvVarSpec(
+        "FIREBASE_AUTH_ACTION_URL",
+        "密码重置邮件自定义操作 URL（与 Firebase Console 模板一致）",
+        module="web/auth_routes.py",
+    ),
+    EnvVarSpec(
+        "FIREBASE_AUTH_CONTINUE_URL",
+        "Firebase 密码重置完成后的 continueUrl（可选）",
+        module="web/auth_routes.py",
+    ),
+    EnvVarSpec(
+        "APP_PUBLIC_URL",
+        "站点公网 URL（用于邮件重置链接，如 https://atelier.leekhub.com）",
+        module="web/password_reset.py",
+    ),
+    EnvVarSpec(
+        "AUTH_EMAIL_FROM",
+        "发件人，如 Atelier AI <noreply@atelier.leekhub.com>（proxy 密码重置必填）",
+        module="web/auth_email.py",
+    ),
+    EnvVarSpec(
+        "AUTH_EMAIL_PROVIDER",
+        "发信方式：smtp | resend",
+        default="smtp",
+        module="web/auth_email.py",
+    ),
+    EnvVarSpec(
+        "AUTH_EMAIL_SMTP_HOST",
+        "SMTP 主机（AUTH_EMAIL_PROVIDER=smtp）",
+        module="web/auth_email.py",
+    ),
+    EnvVarSpec(
+        "RESEND_API_KEY",
+        "Resend API Key（AUTH_EMAIL_PROVIDER=resend）",
+        module="web/auth_email.py",
+    ),
+    EnvVarSpec(
         "DEV_USER_ROLE",
         "AUTH_DISABLED 时 dev 用户角色：user | admin",
         default="admin",
