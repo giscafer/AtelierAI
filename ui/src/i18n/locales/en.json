@@ -51,20 +51,71 @@
     "videoQuotaValue": "{{used}} / {{limit}}",
     "videoNotIncluded": "Video not included on this plan",
     "monthlyUsage": "Workflows this month",
+    "monthlyUsageHint": "Successful workflow runs this month (not credit usage)",
+    "monthlyUsageCount": "{{count}} runs",
     "noUsageThisMonth": "No usage recorded this month",
+    "creditActivityTitle": "Credit activity",
+    "creditActivityHint": "Workflow charges and balance changes, newest first",
+    "noCreditActivity": "No credit activity yet",
+    "creditRulesTitle": "Credit pricing rules",
+    "viewCreditRules": "Pricing rules",
+    "creditEstimatesCharge": "−{{credits}} credits/run",
+    "creditActivity": {
+      "refundWorkflow": "{{workflow}} (refunded)"
+    },
     "recentTransactions": "Recent credit activity",
+    "creditEstimatesTitle": "Credit cost reference",
+    "creditEstimatesHint": "Credits are pre-charged before each run, aligned with GCP inference cost",
+    "creditEstimatesCredits": "{{credits}} credits/run",
+    "creditEstimatesVideoNote": "Panorama Weaver and Library video use the same rate",
+    "billingDetailsTabUsage": "Workflow runs",
+    "billingDetailsTabEstimates": "Credit costs",
+    "billingDetailsTabTransactions": "Activity",
     "noTransactions": "No credit transactions yet",
-    "upgradeHint": "Paid upgrades and checkout are coming soon. Contact an admin to adjust your plan.",
+    "upgradeHint": "Paid upgrades are coming soon. Contact an admin to adjust your plan ({{email}}).",
     "plansTitle": "Available plans",
     "priceFree": "Free",
     "pricePerMonth": "${{price}}/mo",
     "priceCustom": "Contact sales",
+    "workflowLabels": {
+      "designStudio": "Design Studio",
+      "panoramaWeaver": "Panorama Weaver",
+      "garmentThreeView": "Garment Three Views",
+      "library": "Library",
+      "video": "Motion video"
+    },
+    "creditEstimateLabels": {
+      "start_design": "Design Studio (full session)",
+      "fabric_weaver_images": "Panorama Weaver (garment renders)",
+      "garment_three_view": "Garment Three Views",
+      "video": "Motion video (8 sec)"
+    },
     "txReason": {
       "signup_grant": "Signup bonus",
       "subscription_grant": "Monthly grant",
       "admin_adjust": "Admin adjustment",
       "pack_purchase": "Credit pack",
-      "usage_charge": "Usage charge"
+      "usage_charge": "Usage charge",
+      "usage_refund": "Failed run refund"
+    }
+  },
+  "billing": {
+    "videoUpgrade": {
+      "title": "Upgrade to unlock motion video",
+      "description": "Runway-style motion clips are a premium feature — turn garment renders into cinematic showcase videos.",
+      "currentPlan": "Current plan: {{plan}} (video not included)",
+      "recommendedPlan": "Recommended upgrade",
+      "recommendedHint": "{{videos}} videos/mo · {{credits}} monthly credits · {{price}}",
+      "viewPlans": "View plans & billing",
+      "later": "Maybe later",
+      "contactHint": "Paid checkout is coming soon. Contact {{email}} to upgrade now.",
+      "lockedHint": "Video is not included in your plan — upgrade to generate motion clips"
+    },
+    "insufficientCredits": {
+      "title": "Insufficient credits",
+      "description": "Your balance is too low for this workflow. Upgrade your plan or contact an admin.",
+      "contactHint": "For credit or plan changes, contact {{email}}",
+      "viewAccount": "View billing"
     }
   },
   "auth": {
@@ -178,7 +229,20 @@
       "planned": "Planned",
       "done": "Done",
       "closed": "Closed"
-    }
+    },
+    "plan": "Plan",
+    "creditsBalance": "Credits",
+    "adjustCredits": "Adjust credits",
+    "changePlan": "Change plan",
+    "adjustCreditsTitle": "Adjust user credits",
+    "adjustCreditsBody": "Add or deduct credits for {{email}}. Positive = grant, negative = deduct.",
+    "adjustCreditsDelta": "Credit delta",
+    "adjustCreditsNote": "Note (optional)",
+    "adjustCreditsConfirm": "Confirm adjustment",
+    "changePlanTitle": "Change user plan",
+    "changePlanBody": "Change the plan for {{email}}. This takes effect immediately.",
+    "changePlanSelect": "Target plan",
+    "changePlanConfirm": "Confirm change"
   },
   "landing": {
     "navLabel": "Main navigation",

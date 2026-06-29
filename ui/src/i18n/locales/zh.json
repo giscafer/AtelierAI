@@ -51,20 +51,71 @@
     "videoQuotaValue": "{{used}} / {{limit}} 条",
     "videoNotIncluded": "当前套餐不含视频",
     "monthlyUsage": "本月工作流",
+    "monthlyUsageHint": "以下为各工作流本月成功执行次数（非积分消耗）",
+    "monthlyUsageCount": "{{count}} 次",
     "noUsageThisMonth": "本月暂无使用记录",
+    "creditActivityTitle": "积分明细",
+    "creditActivityHint": "工作流扣减与积分变动记录，按时间倒序",
+    "noCreditActivity": "暂无积分记录",
+    "creditRulesTitle": "积分扣减规则",
+    "viewCreditRules": "扣积分规则",
+    "creditEstimatesCharge": "−{{credits}} 积分/次",
+    "creditActivity": {
+      "refundWorkflow": "{{workflow}}（失败退还）"
+    },
     "recentTransactions": "最近积分变动",
+    "creditEstimatesTitle": "积分消耗明细",
+    "creditEstimatesHint": "每次工作流执行前预扣积分，与 GCP 推理成本对齐",
+    "creditEstimatesCredits": "{{credits}} 积分/次",
+    "creditEstimatesVideoNote": "全景织造师与作品库视频扣费一致",
+    "billingDetailsTabUsage": "工作流次数",
+    "billingDetailsTabEstimates": "积分明细",
+    "billingDetailsTabTransactions": "积分变动",
     "noTransactions": "暂无积分记录",
-    "upgradeHint": "升级套餐与在线支付即将上线，如需调整请联系管理员。",
+    "upgradeHint": "升级套餐与在线支付即将上线，如需调整请联系管理员（{{email}}）。",
     "plansTitle": "可选套餐",
     "priceFree": "免费",
     "pricePerMonth": "${{price}}/月",
     "priceCustom": "联系销售",
+    "workflowLabels": {
+      "designStudio": "设计工坊",
+      "panoramaWeaver": "全景织造师",
+      "garmentThreeView": "服装三视图",
+      "library": "作品库",
+      "video": "秀场视频"
+    },
+    "creditEstimateLabels": {
+      "start_design": "设计工坊（完整会话）",
+      "fabric_weaver_images": "全景织造师（成图）",
+      "garment_three_view": "服装三视图",
+      "video": "秀场视频（8 秒）"
+    },
     "txReason": {
       "signup_grant": "注册赠送",
       "subscription_grant": "月度赠送",
       "admin_adjust": "管理员调整",
       "pack_purchase": "积分包购买",
-      "usage_charge": "使用扣减"
+      "usage_charge": "使用扣减",
+      "usage_refund": "失败退还"
+    }
+  },
+  "billing": {
+    "videoUpgrade": {
+      "title": "升级套餐解锁秀场视频",
+      "description": "动态秀场视频为进阶功能，可将成衣效果图转化为 Runway 级展示短片。",
+      "currentPlan": "当前套餐：{{plan}}（不含视频）",
+      "recommendedPlan": "推荐升级",
+      "recommendedHint": "含 {{videos}} 条视频/月 · {{credits}} 月赠积分 · {{price}}",
+      "viewPlans": "查看套餐与额度",
+      "later": "稍后再说",
+      "contactHint": "在线支付即将上线，如需立即升级请联系 {{email}}。",
+      "lockedHint": "当前套餐不含视频，升级后可生成秀场视频"
+    },
+    "insufficientCredits": {
+      "title": "积分不足",
+      "description": "当前积分余额不足以执行此工作流，请先升级套餐或联系管理员充值。",
+      "contactHint": "如需调整积分或套餐，请联系 {{email}}",
+      "viewAccount": "查看积分与套餐"
     }
   },
   "auth": {
@@ -178,7 +229,20 @@
       "planned": "已规划",
       "done": "已完成",
       "closed": "已关闭"
-    }
+    },
+    "plan": "套餐",
+    "creditsBalance": "积分余额",
+    "adjustCredits": "调整积分",
+    "changePlan": "变更套餐",
+    "adjustCreditsTitle": "调整用户积分",
+    "adjustCreditsBody": "为 {{email}} 增加或扣减积分，正数为赠送，负数为扣减。",
+    "adjustCreditsDelta": "变动积分",
+    "adjustCreditsNote": "备注（可选）",
+    "adjustCreditsConfirm": "确认调整",
+    "changePlanTitle": "变更用户套餐",
+    "changePlanBody": "将 {{email}} 的套餐变更为所选方案，此操作会立即生效。",
+    "changePlanSelect": "目标套餐",
+    "changePlanConfirm": "确认变更"
   },
   "landing": {
     "navLabel": "主导航",

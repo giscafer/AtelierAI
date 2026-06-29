@@ -1,10 +1,19 @@
 """API health and workflow route tests (no Vertex/GCS calls)."""
 
+import pytest
 from fastapi.testclient import TestClient
 
 from ai_fashion_house.web.api import api
 
 client = TestClient(api)
+
+
+@pytest.fixture(autouse=True)
+def disable_credits(monkeypatch):
+    monkeypatch.setenv("CREDITS_ENABLED", "0")
+    import ai_fashion_house.db.store as store_mod
+
+    store_mod._store = None
 
 
 def test_health_check():

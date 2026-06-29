@@ -686,6 +686,7 @@ def new_usage_record(
     quantity: int,
     estimated_cost_usd: float,
     session_id: str | None = None,
+    credits_charged: int = 0,
 ) -> UsageRecord:
     return UsageRecord(
         id=str(uuid.uuid4()),
@@ -695,6 +696,7 @@ def new_usage_record(
         quantity=quantity,
         estimated_cost_usd=estimated_cost_usd,
         session_id=session_id,
+        credits_charged=credits_charged,
     )
 
 

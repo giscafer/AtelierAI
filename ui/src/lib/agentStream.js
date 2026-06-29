@@ -2,6 +2,19 @@ import { fetchEventSource } from '@microsoft/fetch-event-source';
 
 import { authHeaders, API_BASE, handleUnauthorized, UnauthorizedError } from '@/lib/apiClient.js';
 
+export class InsufficientCreditsError extends Error {
+  constructor(detail) {
+    super(typeof detail === 'string' ? detail : 'Insufficient credits');
+    this.name = 'InsufficientCreditsError';
+    this.detail = typeof detail === 'string' ? detail : 'Insufficient credits';
+  }
+}
+
+export function isInsufficientCreditsError(err) {
+  return err instanceof InsufficientCreditsError
+    || err?.name === 'InsufficientCreditsError';
+}
+
 export class StreamDoneError extends Error {
   constructor() {
     super('STREAM_DONE');
@@ -54,7 +67,19 @@ export async function runWorkflow(workflowPath, body, { onEvent, signal } = {}) 
           throw new UnauthorizedError();
         }
         const text = await response.text().catch(() => '');
-        throw new Error(text || `HTTP ${response.status}`);
+        let detail = text || `HTTP ${response.status}`;
+        try {
+          const parsed = JSON.parse(text);
+          if (parsed?.detail) {
+            detail = typeof parsed.detail === 'string' ? parsed.detail : JSON.stringify(parsed.detail);
+          }
+        } catch {
+          // keep raw text
+        }
+        if (response.status === 402) {
+          throw new InsufficientCreditsError(detail);
+        }
+        throw new Error(detail);
       },
       onmessage(ev) {
         if (!ev.data) return;

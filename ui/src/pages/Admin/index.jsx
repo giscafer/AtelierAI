@@ -29,6 +29,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog.jsx';
 import { Input } from '@/components/ui/input.jsx';
+import { Label } from '@/components/ui/label.jsx';
+import { Textarea } from '@/components/ui/textarea.jsx';
 import {
   Table,
   TableBody,
@@ -202,6 +204,22 @@ export default function AdminPage() {
     queryFn: () => apiJson('/api/admin/feedback'),
     enabled: tab === 'feedback',
   });
+
+  const billingStatus = useQuery({
+    queryKey: ['billing', 'status'],
+    queryFn: () => apiJson('/api/billing/status'),
+    staleTime: 60_000,
+  });
+
+  const billingPlans = useQuery({
+    queryKey: ['billing', 'plans'],
+    queryFn: () => apiJson('/api/billing/plans'),
+    enabled: billingStatus.data?.enabled === true,
+    staleTime: 60_000,
+  });
+
+  const billingEnabled = billingStatus.data?.enabled === true;
+  const planOptions = billingPlans.data?.plans ?? [];
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -386,6 +404,12 @@ export default function AdminPage() {
                           <TableHead className="px-4">{t('admin.displayName')}</TableHead>
                           <TableHead className="px-4">{t('admin.role')}</TableHead>
                           <TableHead className="px-4">{t('admin.status')}</TableHead>
+                          {billingEnabled && (
+                            <>
+                              <TableHead className="px-4">{t('admin.plan')}</TableHead>
+                              <TableHead className="px-4">{t('admin.creditsBalance')}</TableHead>
+                            </>
+                          )}
                           <TableHead className="px-4">{t('admin.created')}</TableHead>
                           <TableHead className="px-4 text-right">{t('admin.actions')}</TableHead>
                         </TableRow>
@@ -400,6 +424,8 @@ export default function AdminPage() {
                             locale={locale}
                             currentUid={profile?.uid}
                             isSuperAdmin={isSuperAdmin}
+                            billingEnabled={billingEnabled}
+                            planOptions={planOptions}
                           />
                         ))}
                       </TableBody>
@@ -712,12 +738,17 @@ function CopyableUserId({ userId }) {
   );
 }
 
-function UserAdminRow({ user, locale, currentUid, isSuperAdmin }) {
+function UserAdminRow({ user, locale, currentUid, isSuperAdmin, billingEnabled, planOptions }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const isSelf = user.uid === currentUid;
   const [pendingRole, setPendingRole] = useState(null);
   const [pendingStatus, setPendingStatus] = useState(null);
+  const [pendingCredits, setPendingCredits] = useState(false);
+  const [pendingPlan, setPendingPlan] = useState(null);
+  const [creditDelta, setCreditDelta] = useState('');
+  const [creditNote, setCreditNote] = useState('');
+  const [selectedPlanId, setSelectedPlanId] = useState(user.billing?.plan_id ?? 'free');
 
   const update = useMutation({
     mutationFn: (body) =>
@@ -731,6 +762,36 @@ function UserAdminRow({ user, locale, currentUid, isSuperAdmin }) {
       queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
       setPendingRole(null);
       setPendingStatus(null);
+    },
+  });
+
+  const adjustCredits = useMutation({
+    mutationFn: (body) =>
+      apiJson(`/api/admin/users/${user.uid}/billing/credits`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
+      setPendingCredits(false);
+      setCreditDelta('');
+      setCreditNote('');
+    },
+  });
+
+  const changePlan = useMutation({
+    mutationFn: (body) =>
+      apiJson(`/api/admin/users/${user.uid}/billing/plan`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
+      setPendingPlan(null);
     },
   });
 
@@ -752,6 +813,33 @@ function UserAdminRow({ user, locale, currentUid, isSuperAdmin }) {
     if (!pendingRole) return;
     update.mutate({ role: pendingRole });
   };
+
+  const openCreditsDialog = () => {
+    setCreditDelta('');
+    setCreditNote('');
+    setPendingCredits(true);
+  };
+
+  const confirmCreditsChange = () => {
+    const delta = Number.parseInt(creditDelta, 10);
+    if (!Number.isFinite(delta) || delta === 0) return;
+    adjustCredits.mutate({ delta, note: creditNote.trim() || null });
+  };
+
+  const openPlanDialog = () => {
+    setSelectedPlanId(user.billing?.plan_id ?? 'free');
+    setPendingPlan(user.billing?.plan_id ?? 'free');
+  };
+
+  const confirmPlanChange = () => {
+    if (!selectedPlanId || selectedPlanId === user.billing?.plan_id) {
+      setPendingPlan(null);
+      return;
+    }
+    changePlan.mutate({ plan_id: selectedPlanId });
+  };
+
+  const billingBusy = adjustCredits.isPending || changePlan.isPending;
 
   return (
     <>
@@ -787,6 +875,18 @@ function UserAdminRow({ user, locale, currentUid, isSuperAdmin }) {
             </Badge>
           )}
         </TableCell>
+        {billingEnabled && (
+          <>
+            <TableCell className="px-4">
+              <Badge variant="outline" className="bg-background font-normal uppercase">
+                {user.billing?.plan_name ?? user.billing?.plan_id ?? '—'}
+              </Badge>
+            </TableCell>
+            <TableCell className="px-4 tabular-nums text-muted-foreground">
+              {user.billing?.balance ?? '—'}
+            </TableCell>
+          </>
+        )}
         <TableCell className="px-4 tabular-nums text-muted-foreground">
           {formatDate(user.created_at, locale)}
         </TableCell>
@@ -795,18 +895,44 @@ function UserAdminRow({ user, locale, currentUid, isSuperAdmin }) {
             {isSelf ? (
               <span className="text-xs text-muted-foreground">{t('admin.selfHint')}</span>
             ) : (
-              <Button
-                size="sm"
-                variant={user.status === 'suspended' ? 'outline' : 'destructive'}
-                className={user.status === 'suspended' ? 'bg-background' : undefined}
-                disabled={update.isPending}
-                onClick={openStatusConfirm}
-              >
+              <>
+                {billingEnabled && (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="bg-background"
+                      disabled={billingBusy || update.isPending}
+                      onClick={openCreditsDialog}
+                    >
+                      {t('admin.adjustCredits')}
+                    </Button>
+                    {isSuperAdmin && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="bg-background"
+                        disabled={billingBusy || update.isPending}
+                        onClick={openPlanDialog}
+                      >
+                        {t('admin.changePlan')}
+                      </Button>
+                    )}
+                  </>
+                )}
+                <Button
+                  size="sm"
+                  variant={user.status === 'suspended' ? 'outline' : 'destructive'}
+                  className={user.status === 'suspended' ? 'bg-background' : undefined}
+                  disabled={update.isPending || billingBusy}
+                  onClick={openStatusConfirm}
+                >
                 {update.isPending ? (
                   <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
                 ) : null}
                 {user.status === 'suspended' ? t('admin.unsuspend') : t('admin.suspend')}
               </Button>
+              </>
             )}
           </div>
         </TableCell>
@@ -877,6 +1003,88 @@ function UserAdminRow({ user, locale, currentUid, isSuperAdmin }) {
               {pendingStatus === 'suspended'
                 ? t('admin.suspendConfirm')
                 : t('admin.unsuspendConfirm')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={pendingCredits}
+        onOpenChange={(open) => !open && !adjustCredits.isPending && setPendingCredits(false)}
+      >
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t('admin.adjustCreditsTitle')}</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            {t('admin.adjustCreditsBody', { email: user.email || user.uid })}
+          </p>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor={`credit-delta-${user.uid}`}>{t('admin.adjustCreditsDelta')}</Label>
+              <Input
+                id={`credit-delta-${user.uid}`}
+                type="number"
+                value={creditDelta}
+                onChange={(e) => setCreditDelta(e.target.value)}
+                placeholder="100"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor={`credit-note-${user.uid}`}>{t('admin.adjustCreditsNote')}</Label>
+              <Textarea
+                id={`credit-note-${user.uid}`}
+                rows={2}
+                value={creditNote}
+                onChange={(e) => setCreditNote(e.target.value)}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" disabled={adjustCredits.isPending} onClick={() => setPendingCredits(false)}>
+              {t('common.close')}
+            </Button>
+            <Button disabled={adjustCredits.isPending} onClick={confirmCreditsChange}>
+              {adjustCredits.isPending ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : null}
+              {t('admin.adjustCreditsConfirm')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={pendingPlan !== null}
+        onOpenChange={(open) => !open && !changePlan.isPending && setPendingPlan(null)}
+      >
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t('admin.changePlanTitle')}</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            {t('admin.changePlanBody', { email: user.email || user.uid })}
+          </p>
+          <div className="space-y-1.5">
+            <Label htmlFor={`plan-select-${user.uid}`}>{t('admin.changePlanSelect')}</Label>
+            <select
+              id={`plan-select-${user.uid}`}
+              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              value={selectedPlanId}
+              onChange={(e) => setSelectedPlanId(e.target.value)}
+            >
+              {planOptions.map((plan) => (
+                <option key={plan.plan_id} value={plan.plan_id}>
+                  {plan.name} ({plan.plan_id})
+                </option>
+              ))}
+            </select>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" disabled={changePlan.isPending} onClick={() => setPendingPlan(null)}>
+              {t('common.close')}
+            </Button>
+            <Button disabled={changePlan.isPending} onClick={confirmPlanChange}>
+              {changePlan.isPending ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : null}
+              {t('admin.changePlanConfirm')}
             </Button>
           </DialogFooter>
         </DialogContent>

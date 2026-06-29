@@ -7,6 +7,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends
 
 from ai_fashion_house.services.billing import (
+    billing_contact_email,
     credits_enabled,
     get_user_billing_summary,
     list_plans,
@@ -19,7 +20,10 @@ billing_router = APIRouter(prefix="/billing", tags=["billing"])
 @billing_router.get("/status")
 async def billing_status() -> dict[str, Any]:
     """Public feature flag — lets the UI hide billing when disabled."""
-    return {"enabled": credits_enabled()}
+    return {
+        "enabled": credits_enabled(),
+        "contact_email": billing_contact_email(),
+    }
 
 
 @billing_router.get("/plans")

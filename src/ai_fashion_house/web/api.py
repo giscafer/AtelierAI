@@ -206,6 +206,27 @@ def _assert_job_owner(job, user: AuthUser) -> None:
         raise HTTPException(status_code=403, detail="Job access denied")
 
 
+def _assert_video_workflow_allowed(user: AuthUser, *, workflow: str, phase: str | None) -> None:
+    if phase != "video" and workflow != "library_video":
+        return
+    from ai_fashion_house.services.billing import VideoNotAllowedError, assert_video_workflow_allowed
+
+    try:
+        assert_video_workflow_allowed(user.uid)
+    except VideoNotAllowedError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+
+def _assert_workflow_billing(user: AuthUser, *, workflow: str, phase: str | None) -> None:
+    _assert_video_workflow_allowed(user, workflow=workflow, phase=phase)
+    from ai_fashion_house.services.billing import InsufficientCreditsError, assert_sufficient_credits
+
+    try:
+        assert_sufficient_credits(user.uid, workflow=workflow, phase=phase)
+    except InsufficientCreditsError as exc:
+        raise HTTPException(status_code=402, detail=str(exc)) from exc
+
+
 def _start_workflow_job(
     user: AuthUser,
     request: Request,
@@ -216,7 +237,17 @@ def _start_workflow_job(
     payload: dict[str, Any],
     coro_factory,
 ) -> JobStartResponse | StreamingResponse:
+    _assert_workflow_billing(user, workflow=workflow, phase=phase)
     job = job_registry.create_job(workflow, user_id=user.uid, phase=phase)
+
+    from ai_fashion_house.services.billing import InsufficientCreditsError, charge_workflow_credits
+
+    try:
+        charge_workflow_credits(user.uid, workflow=workflow, phase=phase, job_id=job.id)
+    except InsufficientCreditsError as exc:
+        job_registry.remove_job(job.id)
+        raise HTTPException(status_code=402, detail=str(exc)) from exc
+
     payload["user_id"] = user.uid
     _start_background_job(job, coro_factory(job, payload))
     record_workflow_start(

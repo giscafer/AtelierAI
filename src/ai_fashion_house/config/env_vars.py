@@ -168,6 +168,42 @@ ENV_VAR_SPECS: tuple[EnvVarSpec, ...] = (
         default="0",
         module="services/billing.py",
     ),
+    EnvVarSpec(
+        "BILLING_SIGNUP_CREDITS",
+        "新用户注册赠送积分",
+        default="50",
+        module="services/billing.py",
+    ),
+    EnvVarSpec(
+        "BILLING_CONTACT_EMAIL",
+        "套餐升级 / 积分调整联系邮箱",
+        default="support@example.com",
+        module="services/billing.py",
+    ),
+    EnvVarSpec(
+        "BILLING_CREDITS_START_DESIGN",
+        "设计工坊每次扣积分",
+        default="35",
+        module="services/billing.py",
+    ),
+    EnvVarSpec(
+        "BILLING_CREDITS_FABRIC_WEAVER_IMAGES",
+        "全景织造师（成图）每次扣积分",
+        default="20",
+        module="services/billing.py",
+    ),
+    EnvVarSpec(
+        "BILLING_CREDITS_GARMENT_THREE_VIEW",
+        "服装三视图每次扣积分",
+        default="15",
+        module="services/billing.py",
+    ),
+    EnvVarSpec(
+        "BILLING_CREDITS_VIDEO",
+        "秀场视频每次扣积分（全景织造师 / 作品库统一）",
+        default="450",
+        module="services/billing.py",
+    ),
     # ADK
     EnvVarSpec(
         "APP_NAME",

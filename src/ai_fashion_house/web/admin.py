@@ -75,8 +75,17 @@ async def admin_list_users(
         limit=limit,
     )
     pages = math.ceil(total / limit) if total else 0
+    from ai_fashion_house.services.billing import credits_enabled, get_user_billing_brief
+
+    user_items = []
+    for user in users:
+        item = user.to_dict()
+        if credits_enabled():
+            item["billing"] = get_user_billing_brief(user.uid)
+        user_items.append(item)
+
     return {
-        "users": [u.to_dict() for u in users],
+        "users": user_items,
         "total": total,
         "page": page,
         "limit": limit,
