@@ -16,6 +16,14 @@
     "english": "English",
     "chinese": "中文"
   },
+  "errors": {
+    "notFoundTitle": "Page not found",
+    "notFoundBody": "This link may be outdated, or the page has moved.",
+    "unexpectedTitle": "Something went wrong",
+    "unexpectedBody": "Please try again. If it keeps happening, contact support.",
+    "backHome": "Back to home",
+    "retry": "Reload"
+  },
   "nav": {
     "main": "Studio",
     "home": "Home",

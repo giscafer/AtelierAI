@@ -16,6 +16,14 @@
     "english": "English",
     "chinese": "中文"
   },
+  "errors": {
+    "notFoundTitle": "页面不存在",
+    "notFoundBody": "链接可能已失效，或页面地址已变更。",
+    "unexpectedTitle": "出了点问题",
+    "unexpectedBody": "请稍后重试；若问题持续，请联系支持。",
+    "backHome": "返回首页",
+    "retry": "重新加载"
+  },
   "nav": {
     "main": "工作室",
     "home": "首页",
