@@ -41,8 +41,31 @@ export async function proxyRefreshSession() {
   return authPost('/api/auth/session/refresh', {});
 }
 
-export async function proxyPasswordReset(email) {
-  await authPost('/api/auth/password-reset', { email });
+export async function proxyPasswordReset(email, options = {}) {
+  const continueUrl = options.continueUrl ?? `${window.location.origin}/login`;
+  await authPost('/api/auth/password-reset', {
+    email,
+    continue_url: continueUrl,
+  });
+}
+
+export async function verifyPasswordResetOob(oobCode) {
+  const res = await fetch(
+    `${API_BASE}/api/auth/password-reset/verify?oob_code=${encodeURIComponent(oobCode)}`,
+    { credentials: 'include' },
+  );
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(parseErrorDetail(text, res.status));
+  }
+  return res.json();
+}
+
+export async function confirmPasswordReset(oobCode, password) {
+  return authPost('/api/auth/password-reset/confirm', {
+    oob_code: oobCode,
+    password,
+  });
 }
 
 export async function fetchAuthConfig() {

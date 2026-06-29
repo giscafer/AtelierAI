@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 from typing import Any
+from urllib.parse import parse_qs, urlencode, urlparse
 
 import httpx
 
@@ -26,6 +27,12 @@ _ERROR_MESSAGES: dict[str, str] = {
     "USER_DISABLED": "账号已被禁用",
     "OPERATION_NOT_ALLOWED": "邮箱密码登录未启用，请在 Firebase Console 开启",
     "PASSWORD_LOGIN_DISABLED": "邮箱密码登录未启用",
+    "EXPIRED_OOB_CODE": "重置链接已过期，请重新申请",
+    "INVALID_OOB_CODE": "重置链接无效，请重新申请",
+    "INSUFFICIENT_PERMISSION": (
+        "Firebase Web API Key 权限不足（服务端勿用受限 Key）。"
+        "proxy 模式应使用 Admin SDK 生成链接，请配置 GOOGLE_APPLICATION_CREDENTIALS。"
+    ),
 }
 
 
@@ -103,19 +110,108 @@ async def refresh_id_token(refresh_token: str) -> dict[str, Any]:
     }
 
 
-async def send_password_reset_email(email: str) -> None:
-    payload = {
+def normalize_firebase_locale(lang: str | None) -> str | None:
+    """Map app / browser language to Firebase Auth locale (email + action pages)."""
+    if not lang:
+        return None
+    raw = lang.strip().replace("_", "-")
+    if not raw:
+        return None
+    lower = raw.lower()
+    primary = lower.split("-", 1)[0]
+    if primary == "zh":
+        if lower in ("zh-tw", "zh-hk", "zh-hant"):
+            return "zh-TW"
+        return "zh-CN"
+    if primary == "en":
+        return "en"
+    return raw
+
+
+def locale_from_accept_language(header: str | None) -> str | None:
+    if not header:
+        return None
+    first = header.split(",")[0].strip().split(";")[0].strip()
+    return normalize_firebase_locale(first)
+
+
+def proxy_auth_locale() -> str:
+    """Mainland proxy mode: auth emails and copy default to Simplified Chinese."""
+    return "zh-CN"
+
+
+def rewrite_password_reset_link(oob_link: str, action_url: str) -> str:
+    """Replace firebaseapp.com action host with our /reset-password URL, keep query params."""
+    params = parse_qs(urlparse(oob_link).query)
+    flat = {key: values[0] for key, values in params.items() if values}
+    base = action_url.split("?")[0].rstrip("/")
+    return f"{base}?{urlencode(flat)}"
+
+
+async def create_password_reset_oob_link(
+    email: str,
+    *,
+    locale: str | None = None,
+    continue_url: str | None = None,
+) -> str:
+    """Get reset link without Firebase sending email (returnOobLink=true)."""
+    payload: dict[str, Any] = {
+        "requestType": "PASSWORD_RESET",
+        "email": email,
+        "returnOobLink": True,
+    }
+    if continue_url:
+        payload["continueUrl"] = continue_url
+    result = await _post_identity("accounts:sendOobCode", payload, locale=locale)
+    oob_link = result.get("oobLink") or ""
+    if not oob_link:
+        raise FirebaseRestError("无法生成密码重置链接", status_code=503)
+    return oob_link
+
+
+async def send_password_reset_email(
+    email: str,
+    *,
+    locale: str | None = None,
+    continue_url: str | None = None,
+) -> None:
+    """Let Firebase send the email (sdk / fallback)."""
+    payload: dict[str, Any] = {
         "requestType": "PASSWORD_RESET",
         "email": email,
     }
-    await _post_identity("accounts:sendOobCode", payload)
+    if continue_url:
+        payload["continueUrl"] = continue_url
+    await _post_identity("accounts:sendOobCode", payload, locale=locale)
 
 
-async def _post_identity(path: str, payload: dict[str, Any]) -> dict[str, Any]:
+async def verify_password_reset_oob(oob_code: str) -> dict[str, Any]:
+    """Validate oobCode; returns email when code is valid."""
+    return await _post_identity("accounts:resetPassword", {"oobCode": oob_code})
+
+
+async def complete_password_reset_oob(oob_code: str, new_password: str) -> dict[str, Any]:
+    """Set new password from email reset link oobCode."""
+    return await _post_identity(
+        "accounts:resetPassword",
+        {"oobCode": oob_code, "newPassword": new_password},
+    )
+
+
+async def _post_identity(
+    path: str,
+    payload: dict[str, Any],
+    *,
+    locale: str | None = None,
+) -> dict[str, Any]:
     key = _web_api_key()
     url = f"{_IDENTITY_BASE}/{path}"
+    headers: dict[str, str] = {}
+    firebase_locale = normalize_firebase_locale(locale)
+    if firebase_locale:
+        headers["X-Firebase-Locale"] = firebase_locale
     async with httpx.AsyncClient(timeout=30.0) as client:
-        response = await client.post(url, params={"key": key}, json=payload)
+        response = await client.post(url, params={"key": key}, json=payload, headers=headers)
     body = response.json()
     if response.status_code >= 400:
         logger.debug("Firebase REST %s failed: %s", path, body)

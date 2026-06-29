@@ -16,6 +16,7 @@ import PanoramaWeaverPage from './pages/PanoramaWeaver/index.jsx';
 import LibraryPage from './pages/LibraryPage/index.jsx';
 import ProjectOverviewPage from './pages/ProjectOverviewPage/index.jsx';
 import LoginPage from './pages/Login/index.jsx';
+import ResetPasswordPage from './pages/ResetPassword/index.jsx';
 import FeedbackPage from './pages/FeedbackPage/index.jsx';
 import AdminPage from './pages/Admin/index.jsx';
 import AccountPage from './pages/Account/index.jsx';
@@ -30,6 +31,7 @@ const router = createBrowserRouter([
     children: [
       { index: true, Component: LandingPage },
       { path: 'login', Component: LoginPage },
+      { path: 'reset-password', Component: ResetPasswordPage },
       {
         Component: Layout,
         children: [
