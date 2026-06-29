@@ -65,7 +65,7 @@ class JobStartResponse(BaseModel):
 
 
 class StartDesignBody(BaseModel):
-    prompt: str
+    prompt: str = Field(..., min_length=1, max_length=1000)
     session_id: str | None = None
 
 

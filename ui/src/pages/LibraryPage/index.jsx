@@ -141,6 +141,18 @@ function getGroupSessionTitle(group, t) {
   return group.primary.caption || getGallerySectionLabel(group.primary, t);
 }
 
+function getGroupDesignBrief(group) {
+  const item = group.items.find((i) => i.design_brief) || group.primary;
+  return item?.design_brief?.trim() || '';
+}
+
+function getGroupCardSubtitle(group, t) {
+  const designBrief = getGroupDesignBrief(group);
+  if (designBrief) return designBrief;
+  if (group.items.length > 1) return getGroupSessionTitle(group, t);
+  return group.primary.caption || getGallerySectionLabel(group.primary, t);
+}
+
 function groupLibraryItems(items) {
   const used = new Set();
   const groups = [];
@@ -589,10 +601,8 @@ export default function LibraryPage() {
                       </Badge>
                     )}
                   </div>
-                  <p className="line-clamp-1 text-xs text-muted-foreground">
-                    {group.items.length > 1
-                      ? getGroupSessionTitle(group, t)
-                      : (group.primary.caption || getGallerySectionLabel(group.primary, t))}
+                  <p className="line-clamp-2 text-xs text-muted-foreground">
+                    {getGroupCardSubtitle(group, t)}
                   </p>
                   <p className="flex items-center gap-1 text-[10px] text-muted-foreground/80">
                     <Calendar className="h-3 w-3" />
@@ -706,6 +716,15 @@ export default function LibraryPage() {
                 </Badge>
                 <span>{formatDate(previewItem.created_at, locale)}</span>
               </div>
+
+              {getGroupDesignBrief({ items: previewGroup, primary: previewItem }) && (
+                <div className="space-y-1.5">
+                  <p className="text-sm font-medium">{t('library.designBriefLabel')}</p>
+                  <p className="whitespace-pre-wrap text-sm text-muted-foreground">
+                    {getGroupDesignBrief({ items: previewGroup, primary: previewItem })}
+                  </p>
+                </div>
+              )}
 
               <div className="space-y-3">
                 <div className="space-y-1.5">

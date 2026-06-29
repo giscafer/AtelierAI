@@ -14,6 +14,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 
+const DESIGN_BRIEF_MAX_LENGTH = 1000;
+
 export default function DesignStudioPage() {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
@@ -120,11 +122,15 @@ export default function DesignStudioPage() {
             id="design-prompt"
             aria-label={t('home.promptLabel')}
             rows={5}
+            maxLength={DESIGN_BRIEF_MAX_LENGTH}
             value={inputValue}
             placeholder={t('home.promptPlaceholder')}
             onChange={(e) => setInputValue(e.target.value)}
             className="resize-none bg-background/60"
           />
+          <p className="text-right text-xs text-muted-foreground">
+            {t('home.promptCharCount', { current: inputValue.length, max: DESIGN_BRIEF_MAX_LENGTH })}
+          </p>
 
           {!isApiHealthy && (
             <Alert variant="info">

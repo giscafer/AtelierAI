@@ -32,6 +32,7 @@ WORKFLOW_LABELS = {
 }
 
 MARKETING_LIBRARY_FILES = {"moodboard.png", "generated_image.png"}
+DESIGN_BRIEF_MAX_LENGTH = 1000
 
 
 def _require_bucket_name() -> str:
@@ -163,6 +164,7 @@ def _blob_to_item(blob: storage.Blob, bucket_name: str) -> dict | None:
         "gcs_uri": f"gs://{bucket_name}/{blob.name}",
         "favorite": metadata.get("favorite") == "true",
         "notes": metadata.get("notes", ""),
+        "design_brief": metadata.get("design_brief", ""),
         "linked_video": None,
         "media_type": "image",
     }
@@ -340,6 +342,7 @@ def save_image_to_library(
     caption: str = "",
     filename: str = "",
     session_id: str = "",
+    design_brief: str = "",
 ) -> dict:
     """Persist a generated image under the library prefix with metadata."""
     bucket_name = _require_bucket_name()
@@ -349,7 +352,7 @@ def save_image_to_library(
 
     client = storage.Client()
     blob = client.bucket(bucket_name).blob(blob_path)
-    blob.metadata = {
+    metadata = {
         "workflow": workflow,
         "section_name": section_name,
         "section_key": section_key,
@@ -358,6 +361,9 @@ def save_image_to_library(
         "session_id": session_id,
         "user_id": user_id or "",
     }
+    if design_brief:
+        metadata["design_brief"] = design_brief[:DESIGN_BRIEF_MAX_LENGTH]
+    blob.metadata = metadata
     blob.patch()
 
     item = _blob_to_item(blob, bucket_name)
@@ -571,6 +577,7 @@ def list_library_items(
                     item.get("section_name", ""),
                     item.get("filename", ""),
                     item.get("notes", ""),
+                    item.get("design_brief", ""),
                 ]).lower()
                 if search_lower not in haystack:
                     continue
@@ -588,6 +595,7 @@ def persist_artifacts_to_library(
     workflow: str,
     user_id: str | None = None,
     session_id: str = "",
+    design_brief: str = "",
 ) -> list[dict]:
     """Save image artifacts from a workflow run to the library (videos excluded)."""
     saved: list[dict] = []
@@ -616,6 +624,7 @@ def persist_artifacts_to_library(
                 caption=artifact.get("caption", filename),
                 filename=filename,
                 session_id=session_id,
+                design_brief=design_brief,
             )
             saved.append(item)
         except Exception as exc:

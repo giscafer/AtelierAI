@@ -27,6 +27,14 @@ def test_start_design_accepts_job():
     assert body["stream_url"].endswith("/events")
 
 
+def test_start_design_rejects_prompt_over_max_length():
+    response = client.post(
+        "/workflows/start-design",
+        json={"prompt": "x" * 1001},
+    )
+    assert response.status_code == 422
+
+
 def test_fabric_weaver_images_requires_images_field():
     response = client.post("/workflows/fabric-weaver/images", json={})
     assert response.status_code == 422

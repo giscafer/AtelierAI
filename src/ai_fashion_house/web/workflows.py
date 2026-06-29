@@ -86,6 +86,7 @@ async def emit_session_artifacts(
     emitter: EventEmitter,
     *,
     library_user_id: str | None = None,
+    design_brief: str = "",
 ) -> None:
     artifact_keys = await runner.artifact_service.list_artifact_keys(
         app_name=APP_NAME,
@@ -130,6 +131,7 @@ async def emit_session_artifacts(
             workflow="marketing",
             user_id=library_user_id,
             session_id=session_id,
+            design_brief=design_brief,
         )
 
 
@@ -187,7 +189,12 @@ async def run_start_design(job: Job, data: dict) -> None:
             await emit_adk_event(event, emitter)
             if event.is_final_response():
                 await emit_session_artifacts(
-                    runner, user_id, session_id, emitter, library_user_id=job.user_id
+                    runner,
+                    user_id,
+                    session_id,
+                    emitter,
+                    library_user_id=job.user_id,
+                    design_brief=prompt,
                 )
                 await emit_session_state(runner, user_id, session_id, emitter)
                 break
