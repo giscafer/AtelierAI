@@ -7,7 +7,8 @@ import { Button } from '@/components/ui/button.jsx';
 import { Input } from '@/components/ui/input.jsx';
 import { Label } from '@/components/ui/label.jsx';
 import { useAuth } from '@/contexts/AuthContext/index.jsx';
-import { proxyPasswordReset } from '@/lib/authProxy.js';
+import { proxyPasswordReset, resendEmailVerification } from '@/lib/authProxy.js';
+import { clearInputValidity, setPasswordInputValidity } from '@/lib/passwordInputValidation.js';
 
 export default function LoginPage() {
   const { t } = useTranslation();
@@ -32,6 +33,8 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [emailSent, setEmailSent] = useState(false);
   const [resetSent, setResetSent] = useState(false);
+  const [verificationSent, setVerificationSent] = useState(false);
+  const [needsVerification, setNeedsVerification] = useState(false);
   const [isRegister, setIsRegister] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -77,14 +80,40 @@ export default function LoginPage() {
   const handleEmailPassword = async (e) => {
     e.preventDefault();
     setError('');
+    setNeedsVerification(false);
     setBusy(true);
     try {
       if (isRegister) {
         await registerEmailPassword(email.trim(), password);
+        setVerificationSent(true);
+        setIsRegister(false);
       } else {
         await signInEmailPassword(email.trim(), password);
+        navigate(from, { replace: true });
       }
-      navigate(from, { replace: true });
+    } catch (err) {
+      const message = err.message || t('auth.error');
+      setError(message);
+      if (message.includes('验证邮箱')) {
+        setNeedsVerification(true);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    setError('');
+    const trimmed = email.trim();
+    if (!trimmed) {
+      setError(t('auth.resetNeedEmail'));
+      return;
+    }
+    setBusy(true);
+    try {
+      await resendEmailVerification(trimmed);
+      setVerificationSent(true);
+      setNeedsVerification(false);
     } catch (err) {
       setError(err.message || t('auth.error'));
     } finally {
@@ -134,6 +163,25 @@ export default function LoginPage() {
           <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>
         )}
 
+        {verificationSent && (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Mail className="h-4 w-4 shrink-0" />
+            {t('auth.verifySent', { email: email.trim() })}
+          </p>
+        )}
+
+        {needsVerification && !verificationSent && (
+          <Button
+            type="button"
+            variant="secondary"
+            className="w-full"
+            onClick={handleResendVerification}
+            disabled={busy}
+          >
+            {t('auth.resendVerification')}
+          </Button>
+        )}
+
         {!authDisabled && authReady && showGoogle && (
           <Button type="button" className="w-full" onClick={handleGoogle} disabled={busy}>
             {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
@@ -152,7 +200,7 @@ export default function LoginPage() {
           </div>
         )}
 
-        {!authDisabled && authReady && showEmailPassword && (
+        {!authDisabled && authReady && showEmailPassword && !verificationSent && (
           <>
             {resetSent ? (
               <p className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -169,7 +217,7 @@ export default function LoginPage() {
                     autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@company.com"
+                    placeholder={t('auth.emailPlaceholder')}
                     required
                   />
                 </div>
@@ -181,7 +229,12 @@ export default function LoginPage() {
                     autoComplete={isRegister ? 'new-password' : 'current-password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
+                    placeholder={
+                      isRegister ? t('auth.passwordPlaceholderRegister') : t('auth.passwordPlaceholder')
+                    }
                     minLength={6}
+                    onInvalid={(e) => setPasswordInputValidity(e, t)}
+                    onInput={clearInputValidity}
                     required
                   />
                 </div>
@@ -243,7 +296,7 @@ export default function LoginPage() {
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@company.com"
+                    placeholder={t('auth.emailPlaceholder')}
                     required
                   />
                 </div>

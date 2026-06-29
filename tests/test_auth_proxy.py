@@ -20,6 +20,7 @@ MOCK_DECODED = {
     "uid": "firebase-uid-1",
     "email": "user@example.com",
     "name": "Test User",
+    "email_verified": True,
 }
 
 
@@ -117,28 +118,83 @@ def test_proxy_register(proxy_mode):
             return_value=MOCK_TOKENS,
         ),
         patch(
-            "ai_fashion_house.web.auth_routes.verify_id_token",
-            return_value=MOCK_DECODED,
-        ),
-        patch(
-            "ai_fashion_house.web.auth_routes.sync_user_from_token",
-        ) as mock_sync,
+            "ai_fashion_house.web.auth_routes.dispatch_email_verification_email",
+            new_callable=AsyncMock,
+        ) as mock_send,
     ):
-        from ai_fashion_house.web.auth import AuthUser
-
-        mock_sync.return_value = AuthUser(
-            uid="firebase-uid-1",
-            email="new@example.com",
-            display_name="new",
-            role="user",
-            status="active",
-        )
         response = client.post(
             "/auth/register",
             json={"email": "new@example.com", "password": "secret12"},
         )
 
     assert response.status_code == 201
+    body = response.json()
+    assert body["verification_sent"] is True
+    assert body["email"] == "new@example.com"
+    assert "atelier_id_token" not in response.cookies
+    mock_send.assert_awaited_once_with("new@example.com")
+
+
+def test_proxy_login_blocks_unverified_email(proxy_mode):
+    with (
+        patch(
+            "ai_fashion_house.web.auth_routes.sign_in_with_password",
+            new_callable=AsyncMock,
+            return_value=MOCK_TOKENS,
+        ),
+        patch(
+            "ai_fashion_house.web.auth_routes.verify_id_token",
+            return_value={**MOCK_DECODED, "email_verified": False},
+        ),
+    ):
+        response = client.post(
+            "/auth/login",
+            json={"email": "user@example.com", "password": "secret12"},
+        )
+
+    assert response.status_code == 403
+    assert "验证邮箱" in response.json()["detail"]
+
+
+def test_email_verification_confirm(proxy_mode):
+    with patch(
+        "ai_fashion_house.web.auth_routes.verify_email_oob",
+        new_callable=AsyncMock,
+        return_value={"email": "user@example.com", "emailVerified": True},
+    ) as mock_verify:
+        response = client.post(
+            "/auth/email-verification/confirm",
+            json={"oob_code": "test-oob-code-1234567890"},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["success"] is True
+    mock_verify.assert_awaited_once_with("test-oob-code-1234567890")
+
+
+def test_email_verification_resend_returns_204(proxy_mode, monkeypatch):
+    monkeypatch.setenv("RESEND_API_KEY", "re_test")
+    monkeypatch.setenv("AUTH_EMAIL_PROVIDER", "resend")
+    monkeypatch.setenv("AUTH_EMAIL_FROM", "Atelier AI <noreply@atelier.leekhub.com>")
+    monkeypatch.setenv("APP_PUBLIC_URL", "https://atelier.leekhub.com")
+
+    with patch(
+        "ai_fashion_house.web.email_verification.create_email_verification_link",
+        new_callable=AsyncMock,
+        return_value=(
+            "https://proj.firebaseapp.com/__/auth/action"
+            "?mode=verifyEmail&oobCode=ABC&apiKey=x"
+        ),
+    ), patch(
+        "ai_fashion_house.web.auth_email._send_resend",
+        new_callable=AsyncMock,
+    ):
+        response = client.post(
+            "/auth/email-verification/resend",
+            json={"email": "user@example.com"},
+        )
+
+    assert response.status_code == 204
 
 
 def test_proxy_endpoints_404_in_sdk_mode(sdk_mode):

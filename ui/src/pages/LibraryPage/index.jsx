@@ -125,6 +125,9 @@ const SESSION_GROUP_CONFIG = {
 };
 
 function getGallerySectionLabel(item, t) {
+  if (item.mime_type?.startsWith('video/')) {
+    return t('library.savedVideoTitle');
+  }
   const key = item.section_key || item.section_name;
   if (key === 'designInspirations' || key === 'fashionImage') {
     return t(`home.gallery.${key}`);

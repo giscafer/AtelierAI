@@ -15,6 +15,24 @@ const CREDIT_ESTIMATE_LABEL_KEYS = {
   video: 'account.creditEstimateLabels.video',
 };
 
+const PLAN_NAME_KEYS = {
+  free: 'account.planNameFree',
+  studio: 'account.planNameStudio',
+  team: 'account.planNameTeam',
+  enterprise: 'account.planNameEnterprise',
+};
+
+const PLAN_DESCRIPTION_KEYS = {
+  free: 'account.planDescFree',
+  studio: 'account.planDescStudio',
+  team: 'account.planDescTeam',
+  enterprise: 'account.planDescEnterprise',
+};
+
+function normalizePlanId(planId) {
+  return String(planId || '').trim().toLowerCase();
+}
+
 export function workflowCountLabel(workflow, t) {
   const key = WORKFLOW_LABEL_KEYS[workflow];
   return key ? t(key) : workflow;
@@ -39,6 +57,14 @@ export function creditActivityLabel(item, t) {
 }
 
 export function planLabel(planId, t) {
-  if (!planId) return '—';
-  return t(`account.planNames.${planId}`, { defaultValue: planId });
+  const id = normalizePlanId(planId);
+  const key = PLAN_NAME_KEYS[id];
+  if (!key) return planId || '—';
+  return t(key);
+}
+
+export function planDescription(planId, t) {
+  const id = normalizePlanId(planId);
+  const key = PLAN_DESCRIPTION_KEYS[id];
+  return key ? t(key) : '';
 }

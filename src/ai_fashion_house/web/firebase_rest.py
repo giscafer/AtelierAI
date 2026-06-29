@@ -198,6 +198,11 @@ async def complete_password_reset_oob(oob_code: str, new_password: str) -> dict[
     )
 
 
+async def verify_email_oob(oob_code: str) -> dict[str, Any]:
+    """Confirm email verification from link oobCode."""
+    return await _post_identity("accounts:update", {"oobCode": oob_code})
+
+
 async def _post_identity(
     path: str,
     payload: dict[str, Any],

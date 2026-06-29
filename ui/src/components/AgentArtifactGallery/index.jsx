@@ -235,7 +235,7 @@ export default function AgentArtifactGallery({ artifacts, layout = 'grouped' }) 
         <Accordion type="single" collapsible defaultValue="garments" className="w-full">
           <AccordionItem value="garments">
             <AccordionTrigger className="font-serif text-lg">
-              {sortedArtifacts[0]?.section_name || t('panoramaWeaver.garmentSection', { defaultValue: 'Garment renders' })}
+              {t('panoramaWeaver.garmentSection')}
             </AccordionTrigger>
             <AccordionContent>
               <div className="grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2">

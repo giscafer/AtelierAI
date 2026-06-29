@@ -19,7 +19,7 @@ import { Button } from '@/components/ui/button.jsx';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card.jsx';
 import { Separator } from '@/components/ui/separator.jsx';
 import { useAuth } from '@/contexts/AuthContext/index.jsx';
-import { creditActivityLabel } from '@/lib/billingLabels.js';
+import { creditActivityLabel, planDescription, planLabel } from '@/lib/billingLabels.js';
 import { apiJson } from '@/lib/apiClient.js';
 
 function roleLabel(role, t) {
@@ -90,14 +90,18 @@ function BillingSection() {
         <CardHeader className="pb-3">
           <div className="flex items-center gap-2">
             <Coins className="h-5 w-5 text-primary" />
-            <CardTitle className="font-serif text-lg">{plan?.name ?? '—'}</CardTitle>
+            <CardTitle className="font-serif text-lg">
+              {plan?.plan_id ? planLabel(plan.plan_id, t) : '—'}
+            </CardTitle>
             {plan?.plan_id && (
               <Badge variant="secondary" className="ml-auto uppercase">
                 {plan.plan_id}
               </Badge>
             )}
           </div>
-          {plan?.description && <CardDescription>{plan.description}</CardDescription>}
+          {plan?.plan_id && planDescription(plan.plan_id, t) && (
+            <CardDescription>{planDescription(plan.plan_id, t)}</CardDescription>
+          )}
         </CardHeader>
         <CardContent className="space-y-4">
           {billingLoading ? (
@@ -190,10 +194,12 @@ function BillingSection() {
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium">{p.name}</span>
+                    <span className="font-medium">{planLabel(p.plan_id, t)}</span>
                     <span className="text-xs text-muted-foreground">{planPriceLabel(p, t)}</span>
                   </div>
-                  <p className="mt-1 text-xs text-muted-foreground">{p.description}</p>
+                  {planDescription(p.plan_id, t) && (
+                    <p className="mt-1 text-xs text-muted-foreground">{planDescription(p.plan_id, t)}</p>
+                  )}
                   <p className="mt-2 text-xs">
                     {t('account.monthlyCredits')}: {p.monthly_credits}
                   </p>

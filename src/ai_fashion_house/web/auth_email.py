@@ -91,6 +91,51 @@ async def send_password_reset_email_zh(to_email: str, reset_url: str) -> None:
             "请设置 AUTH_EMAIL_SMTP_* 或 RESEND_API_KEY。",
         )
     content = build_password_reset_email_zh(reset_url=reset_url, to_email=to_email)
+    await _dispatch_auth_email(content)
+
+
+def build_email_verification_email_zh(*, verify_url: str, to_email: str) -> dict[str, str]:
+    app_name = _app_display_name()
+    subject = f"【{app_name}】请验证您的邮箱"
+    text = (
+        f"您好，\n\n"
+        f"感谢注册 {app_name}。请点击以下链接验证您的邮箱地址：\n\n"
+        f"{verify_url}\n\n"
+        f"验证完成后即可登录使用。\n\n"
+        f"如果您没有注册 {app_name}，可忽略本邮件。\n\n"
+        f"— {app_name}\n"
+    )
+    html = f"""<!DOCTYPE html>
+<html lang="zh-CN">
+<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; line-height: 1.6; color: #222;">
+  <p>您好，</p>
+  <p>感谢注册 <strong>{app_name}</strong>。请点击下方按钮验证您的邮箱地址：</p>
+  <p style="margin: 28px 0;">
+    <a href="{verify_url}" style="background:#1a1a1a;color:#fff;padding:12px 24px;text-decoration:none;border-radius:6px;display:inline-block;">验证邮箱</a>
+  </p>
+  <p style="font-size:14px;color:#666;">若按钮无法点击，请复制以下链接到浏览器打开：<br><a href="{verify_url}">{verify_url}</a></p>
+  <p style="font-size:14px;color:#666;">验证完成后即可登录使用。如果您没有注册，可忽略本邮件。</p>
+  <p style="font-size:14px;color:#999;">— {app_name}</p>
+</body>
+</html>"""
+    return {
+        "to": to_email,
+        "subject": subject,
+        "text": text,
+        "html": html,
+    }
+
+
+async def send_email_verification_email_zh(to_email: str, verify_url: str) -> None:
+    if not auth_email_configured():
+        raise AuthEmailError(
+            "未配置 AUTH_EMAIL_FROM 与 SMTP/Resend，无法发自定义域名邮件。",
+        )
+    content = build_email_verification_email_zh(verify_url=verify_url, to_email=to_email)
+    await _dispatch_auth_email(content)
+
+
+async def _dispatch_auth_email(content: dict[str, str]) -> None:
     provider = _email_provider()
     if provider == "resend":
         await _send_resend(content)
