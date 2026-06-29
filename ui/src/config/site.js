@@ -6,5 +6,12 @@ export const SITE_NAME = 'Atelier AI';
 /** Default share image for the marketing landing page. */
 export const LANDING_OG_IMAGE = '/images/weaver_grid_image.png';
 
-/** Partnership / support contact shown in the landing footer (mailto). */
-export const AUTH_EMAIL_REPLY_TO = import.meta.env.VITE_AUTH_EMAIL_REPLY_TO?.trim() ?? '';
+/** Operations / sales contact (footer dialog & about page). */
+export const SALES_CONTACT_EMAIL =
+  import.meta.env.VITE_AUTH_EMAIL_REPLY_TO?.trim() || 'support@example.com';
+
+/** Technical support contact (footer dialog). */
+export const TECH_CONTACT_EMAIL = 'support@example.com';
+
+/** @deprecated Use SALES_CONTACT_EMAIL */
+export const AUTH_EMAIL_REPLY_TO = SALES_CONTACT_EMAIL;

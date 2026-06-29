@@ -331,7 +331,10 @@
     "ctaTitle": "准备好缩短款式对齐周期了吗？",
     "ctaBody": "从设计简报到可评审的成图方案，传统流程需要数天。在 Atelier AI 中，往往只需一次会话。",
     "footer": "© {{year}} Atelier AI. 保留所有权利。",
-    "footerContact": "合作联系"
+    "footerContact": "合作联系",
+    "contactDialogTitle": "合作联系",
+    "contactSalesLabel": "运营/销售服务",
+    "contactTechLabel": "技术联系"
   },
   "home": {
     "eyebrow": "灵感画布",

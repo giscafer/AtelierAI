@@ -1,11 +1,17 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { Trans, useTranslation } from 'react-i18next';
 import { ArrowRight, Images, Layers, Sparkles, WandSparkles } from 'lucide-react';
 
 import LanguageSwitcher from '@/components/LanguageSwitcher/index.jsx';
 import { Button } from '@/components/ui/button';
-import { AUTH_EMAIL_REPLY_TO, LANDING_OG_IMAGE, SITE_NAME, SITE_URL } from '@/config/site.js';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { LANDING_OG_IMAGE, SALES_CONTACT_EMAIL, SITE_NAME, SITE_URL, TECH_CONTACT_EMAIL } from '@/config/site.js';
 import { MET_LINK_TRANS_COMPONENTS } from '@/config/metMuseumLink.jsx';
 import { usePageMeta } from '@/hooks/usePageMeta.js';
 import AppIconSVG from '@/Assets/logo.svg';
@@ -57,6 +63,7 @@ const TRUST_ITEMS = [
 
 export default function LandingPage() {
   const { t, i18n } = useTranslation();
+  const [contactOpen, setContactOpen] = useState(false);
 
   useEffect(() => {
     document.documentElement.lang = i18n.resolvedLanguage?.startsWith('zh') ? 'zh-CN' : 'en';
@@ -313,14 +320,38 @@ export default function LandingPage() {
           <div className="flex flex-wrap gap-4">
             <Link to="/about" className="hover:text-foreground">{t('nav.about')}</Link>
             <Link to="/library" className="hover:text-foreground">{t('nav.library')}</Link>
-            {AUTH_EMAIL_REPLY_TO ? (
-              <a href={`mailto:${AUTH_EMAIL_REPLY_TO}`} className="hover:text-foreground">
-                {t('landing.footerContact')}
-              </a>
-            ) : null}
+            <button
+              type="button"
+              className="hover:text-foreground"
+              onClick={() => setContactOpen(true)}
+            >
+              {t('landing.footerContact')}
+            </button>
           </div>
         </div>
       </footer>
+
+      <Dialog open={contactOpen} onOpenChange={setContactOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t('landing.contactDialogTitle')}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 text-sm">
+            <div className="space-y-1">
+              <p className="font-medium text-foreground">{t('landing.contactSalesLabel')}</p>
+              <a href={`mailto:${SALES_CONTACT_EMAIL}`} className="text-primary hover:underline">
+                {SALES_CONTACT_EMAIL}
+              </a>
+            </div>
+            <div className="space-y-1">
+              <p className="font-medium text-foreground">{t('landing.contactTechLabel')}</p>
+              <a href={`mailto:${TECH_CONTACT_EMAIL}`} className="text-primary hover:underline">
+                {TECH_CONTACT_EMAIL}
+              </a>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
