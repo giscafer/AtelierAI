@@ -23,7 +23,6 @@ export default function SidebarUserMenu({ className }) {
   const { isAuthenticated, profile, isAdmin, signOut, authDisabled } = useAuth();
 
   if (!isAuthenticated) {
-    if (authDisabled) return null;
     return (
       <Link
         to="/login"
@@ -38,7 +37,7 @@ export default function SidebarUserMenu({ className }) {
     );
   }
 
-  const displayName = profile?.display_name || profile?.email || t('account.guest');
+  const displayName = profile?.display_name || profile?.email || t('auth.signIn');
 
   return (
     <DropdownMenu>

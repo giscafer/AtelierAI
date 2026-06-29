@@ -110,6 +110,65 @@ load_env_file() {
   done < "$file"
 }
 
+merge_env_file() {
+  local file="$1"
+  [[ -f "$file" ]] || return 0
+
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+    [[ -z "$line" || "$line" =~ ^[[:space:]]*# ]] && continue
+    if [[ "$line" =~ ^[[:space:]]*export[[:space:]]+ ]]; then
+      line="${line#export }"
+    fi
+    if [[ "$line" =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]]; then
+      key="${BASH_REMATCH[1]}"
+      value="${BASH_REMATCH[2]}"
+      value="${value#\"}"; value="${value%\"}"
+      value="${value#\'}"; value="${value%\'}"
+      export "$key=$value"
+    fi
+  done < "$file"
+}
+
+load_vite_env() {
+  merge_env_file "${ROOT_DIR}/ui/.env"
+
+  export VITE_FIREBASE_PROJECT_ID="${VITE_FIREBASE_PROJECT_ID:-${FIREBASE_PROJECT_ID:-${GOOGLE_CLOUD_PROJECT:-}}}"
+  if [[ -z "${VITE_FIREBASE_AUTH_DOMAIN:-}" && -n "${VITE_FIREBASE_PROJECT_ID:-}" ]]; then
+    export VITE_FIREBASE_AUTH_DOMAIN="${VITE_FIREBASE_PROJECT_ID}.firebaseapp.com"
+  fi
+  export VITE_AUTH_DISABLED="${VITE_AUTH_DISABLED:-0}"
+}
+
+validate_vite_config() {
+  if [[ "${AUTH_DISABLED:-}" == "1" || "${VITE_AUTH_DISABLED:-}" == "1" ]]; then
+    log "AUTH disabled — skipping Firebase Web SDK build validation"
+    return 0
+  fi
+
+  local missing=()
+  [[ -n "${VITE_FIREBASE_API_KEY:-}" ]] || missing+=("VITE_FIREBASE_API_KEY")
+  [[ -n "${VITE_FIREBASE_PROJECT_ID:-}" ]] || missing+=("VITE_FIREBASE_PROJECT_ID")
+  [[ -n "${VITE_FIREBASE_APP_ID:-}" ]] || missing+=("VITE_FIREBASE_APP_ID")
+
+  if [[ ${#missing[@]} -gt 0 ]]; then
+    die "Missing frontend Firebase vars for production build: ${missing[*]}. Set them in ui/.env (see ui/.env.example)."
+  fi
+}
+
+build_cloud_substitutions() {
+  printf '_IMAGE=%s,_VITE_FIREBASE_API_KEY=%s,_VITE_FIREBASE_AUTH_DOMAIN=%s,_VITE_FIREBASE_PROJECT_ID=%s,_VITE_FIREBASE_APP_ID=%s,_VITE_FIREBASE_STORAGE_BUCKET=%s,_VITE_FIREBASE_MESSAGING_SENDER_ID=%s,_VITE_FIREBASE_MEASUREMENT_ID=%s,_VITE_AUTH_DISABLED=%s' \
+    "$IMAGE" \
+    "${VITE_FIREBASE_API_KEY:-}" \
+    "${VITE_FIREBASE_AUTH_DOMAIN:-}" \
+    "${VITE_FIREBASE_PROJECT_ID:-}" \
+    "${VITE_FIREBASE_APP_ID:-}" \
+    "${VITE_FIREBASE_STORAGE_BUCKET:-}" \
+    "${VITE_FIREBASE_MESSAGING_SENDER_ID:-}" \
+    "${VITE_FIREBASE_MEASUREMENT_ID:-}" \
+    "${VITE_AUTH_DISABLED:-0}"
+}
+
 require_cmd() {
   command -v "$1" >/dev/null 2>&1 || die "Missing required command: $1"
 }
@@ -141,13 +200,18 @@ build_runtime_env_vars() {
 
 build_image() {
   log "Building image: $IMAGE"
+  log "Injecting Vite Firebase config (project: ${VITE_FIREBASE_PROJECT_ID:-unset})"
+
+  local substitutions
+  substitutions="$(build_cloud_substitutions)"
 
   if [[ "${GITHUB_ACTIONS:-}" == "true" || "${CI:-}" == "true" ]]; then
-    build_image_ci
+    build_image_ci "$substitutions"
   else
     gcloud builds submit "$ROOT_DIR" \
       --region="$REGION" \
-      --tag="$IMAGE" \
+      --config="${ROOT_DIR}/cloudbuild.yaml" \
+      --substitutions="$substitutions" \
       --project="$PROJECT_ID"
   fi
 
@@ -155,13 +219,13 @@ build_image() {
 }
 
 build_image_ci() {
+  local substitutions="$1"
   local build_id status
 
-  # CI/WIF often cannot stream logs from the default Cloud Build logs bucket
-  # (VPC-SC or missing logs-bucket Viewer). Submit async and poll build status.
   build_id="$(gcloud builds submit "$ROOT_DIR" \
     --region="$REGION" \
-    --tag="$IMAGE" \
+    --config="${ROOT_DIR}/cloudbuild.yaml" \
+    --substitutions="$substitutions" \
     --project="$PROJECT_ID" \
     --async \
     --suppress-logs \
@@ -249,10 +313,10 @@ verify_deployment() {
     -X POST "${service_url}/api/workflows/start-design" \
     -H 'Content-Type: application/json' \
     -d '{}' 2>/dev/null || echo "000")"
-  if [[ "$workflow_code" == "422" || "$workflow_code" == "400" ]]; then
+  if [[ "$workflow_code" == "422" || "$workflow_code" == "400" || "$workflow_code" == "401" ]]; then
     log "Workflow API OK: POST /api/workflows/start-design → HTTP $workflow_code"
   else
-    die "Workflow API check failed: POST /api/workflows/start-design → HTTP $workflow_code (expected 422)"
+    die "Workflow API check failed: POST /api/workflows/start-design → HTTP $workflow_code (expected 401/422)"
   fi
 }
 
@@ -295,7 +359,9 @@ main() {
 
   cd "$ROOT_DIR"
   load_env_file "$ENV_FILE"
+  load_vite_env
   validate_config
+  validate_vite_config
 
   log "Project: $PROJECT_ID | Region: $REGION | Service: $SERVICE_NAME"
 

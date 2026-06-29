@@ -14,6 +14,7 @@ import {
   auth,
   authDisabled,
   completeMagicLinkSignIn,
+  firebaseConfigured,
   firebaseSignOut,
   sendMagicLink,
   signInWithGoogle,
@@ -44,6 +45,13 @@ export function AuthProvider({ children }) {
       refreshProfile()
         .catch(() => setProfile(null))
         .finally(() => setLoading(false));
+      return undefined;
+    }
+
+    if (!firebaseConfigured || !auth) {
+      setUser(null);
+      setProfile(null);
+      setLoading(false);
       return undefined;
     }
 
@@ -91,10 +99,11 @@ export function AuthProvider({ children }) {
       user,
       profile,
       loading,
-      isAuthenticated: authDisabled || Boolean(user),
+      isAuthenticated: authDisabled ? Boolean(profile) : Boolean(user),
       isAdmin: profile?.role === 'admin' || profile?.role === 'super_admin',
       isSuperAdmin: profile?.role === 'super_admin',
       authDisabled,
+      firebaseConfigured,
       signInGoogle,
       signInEmailLink,
       signOut,

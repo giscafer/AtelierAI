@@ -192,6 +192,11 @@ gcloud projects add-iam-policy-binding $PROJECT_ID \
 
 # GCS 媒体桶读写
 gsutil iam ch serviceAccount:$SA:objectAdmin gs://$BUCKET_NAME
+
+# Firestore（用户资料 / 审计 / 反馈）
+gcloud projects add-iam-policy-binding $PROJECT_ID \
+  --member="serviceAccount:$SA" \
+  --role="roles/datastore.user"
 ```
 
 Cloud Run 通过 Workload Identity 自动注入 Service Account 凭证，容器内无需挂载 `credentials.json`。
