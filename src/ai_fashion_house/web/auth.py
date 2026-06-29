@@ -117,6 +117,9 @@ def sync_user_from_token(decoded: dict) -> AuthUser:
             last_login_at=utc_now(),
         )
     store.upsert_user(profile)
+    from ai_fashion_house.services.billing import ensure_user_billing
+
+    ensure_user_billing(uid)
     return AuthUser(
         uid=profile.uid,
         email=profile.email,

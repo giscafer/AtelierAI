@@ -151,6 +151,12 @@ ENV_VAR_SPECS: tuple[EnvVarSpec, ...] = (
         default="admin",
         module="web/auth.py",
     ),
+    EnvVarSpec(
+        "CREDITS_ENABLED",
+        "1/true=启用积分与套餐（A4）；0/未设=关闭，工作流不扣费",
+        default="0",
+        module="services/billing.py",
+    ),
     # ADK
     EnvVarSpec(
         "APP_NAME",

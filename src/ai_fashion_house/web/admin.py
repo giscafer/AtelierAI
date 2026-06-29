@@ -25,6 +25,15 @@ class FeedbackUpdateBody(BaseModel):
     admin_note: str | None = Field(default=None, max_length=2000)
 
 
+class BillingAdjustBody(BaseModel):
+    delta: int = Field(..., ge=-1_000_000, le=1_000_000)
+    note: str | None = Field(default=None, max_length=500)
+
+
+class BillingPlanBody(BaseModel):
+    plan_id: str = Field(..., min_length=1, max_length=32)
+
+
 def _audit_event_dict(event: AuditEvent, store: Any) -> dict[str, Any]:
     data = event.to_dict()
     if event.user_id:
@@ -89,6 +98,12 @@ async def admin_user_detail(
     usage = store.list_usage_records(user_id=uid, limit=100)
     total_cost = sum(r.estimated_cost_usd for r in usage)
 
+    billing_summary = None
+    from ai_fashion_house.services.billing import credits_enabled, get_user_billing_summary
+
+    if credits_enabled():
+        billing_summary = get_user_billing_summary(uid)
+
     return {
         "user": user.to_dict(),
         "recent_audit": [_audit_event_dict(e, store) for e in audit],
@@ -97,6 +112,7 @@ async def admin_user_detail(
             "record_count": len(usage),
         },
         "usage_records": [r.to_dict() for r in usage[:50]],
+        "billing": billing_summary,
     }
 
 
@@ -213,3 +229,60 @@ async def admin_update_feedback(
     if not updated:
         raise HTTPException(status_code=404, detail="Feedback not found")
     return updated.to_dict()
+
+
+@admin_router.patch("/users/{uid}/billing/credits")
+async def admin_adjust_user_credits(
+    uid: str,
+    body: BillingAdjustBody,
+    admin: Annotated[AuthUser, Depends(require_admin)],
+) -> dict[str, Any]:
+    from ai_fashion_house.services.billing import admin_adjust_credits, credits_enabled
+
+    if not credits_enabled():
+        raise HTTPException(status_code=404, detail="Credits system disabled")
+    if body.delta == 0:
+        raise HTTPException(status_code=422, detail="delta must be non-zero")
+
+    store = get_store()
+    if not store.get_user(uid):
+        raise HTTPException(status_code=404, detail="User not found")
+
+    try:
+        result = admin_adjust_credits(uid, delta=body.delta, note=body.note, admin_uid=admin.uid)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    _record_user_admin_action(
+        admin,
+        uid,
+        changes={"billing_credit_delta": body.delta, "note": body.note},
+    )
+    return result
+
+
+@admin_router.patch("/users/{uid}/billing/plan")
+async def admin_change_user_plan(
+    uid: str,
+    body: BillingPlanBody,
+    admin: Annotated[AuthUser, Depends(require_admin)],
+) -> dict[str, Any]:
+    from ai_fashion_house.services.billing import admin_change_plan, credits_enabled
+
+    if not credits_enabled():
+        raise HTTPException(status_code=404, detail="Credits system disabled")
+
+    store = get_store()
+    if not store.get_user(uid):
+        raise HTTPException(status_code=404, detail="User not found")
+
+    if not admin.is_super_admin:
+        raise HTTPException(status_code=403, detail="Super admin access required for plan changes")
+
+    try:
+        result = admin_change_plan(uid, plan_id=body.plan_id, admin_uid=admin.uid)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    _record_user_admin_action(admin, uid, changes={"plan_id": body.plan_id})
+    return result

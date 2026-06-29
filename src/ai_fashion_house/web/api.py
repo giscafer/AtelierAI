@@ -20,6 +20,7 @@ from ai_fashion_house.utils.library import (
 from ai_fashion_house.db.store import hash_ip
 from ai_fashion_house.web.admin import admin_router
 from ai_fashion_house.web.auth import AuthUser, get_current_user
+from ai_fashion_house.web.billing import billing_router
 from ai_fashion_house.web.feedback import feedback_router
 from ai_fashion_house.web.jobs import job_registry
 from ai_fashion_house.web.sse import sse_event_generator
@@ -47,6 +48,7 @@ api.add_middleware(
 
 api.include_router(admin_router)
 api.include_router(feedback_router)
+api.include_router(billing_router)
 
 
 async def lifespan(app: FastAPI):

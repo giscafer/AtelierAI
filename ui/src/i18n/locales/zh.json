@@ -41,7 +41,31 @@
     "refreshProfile": "刷新资料",
     "quickLinks": "快捷入口",
     "signOutHint": "退出当前设备上的登录",
-    "loading": "正在加载资料…"
+    "loading": "正在加载资料…",
+    "billingTitle": "积分与套餐",
+    "billingSubtitle": "当前套餐额度与本月使用情况",
+    "creditsBalance": "积分余额",
+    "currentPlan": "当前套餐",
+    "monthlyCredits": "月赠积分",
+    "videoQuota": "本月视频",
+    "videoQuotaValue": "{{used}} / {{limit}} 条",
+    "videoNotIncluded": "当前套餐不含视频",
+    "monthlyUsage": "本月工作流",
+    "noUsageThisMonth": "本月暂无使用记录",
+    "recentTransactions": "最近积分变动",
+    "noTransactions": "暂无积分记录",
+    "upgradeHint": "升级套餐与在线支付即将上线，如需调整请联系管理员。",
+    "plansTitle": "可选套餐",
+    "priceFree": "免费",
+    "pricePerMonth": "${{price}}/月",
+    "priceCustom": "联系销售",
+    "txReason": {
+      "signup_grant": "注册赠送",
+      "subscription_grant": "月度赠送",
+      "admin_adjust": "管理员调整",
+      "pack_purchase": "积分包购买",
+      "usage_charge": "使用扣减"
+    }
   },
   "auth": {
     "title": "登录 Atelier AI",
