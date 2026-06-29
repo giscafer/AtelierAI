@@ -1,6 +1,6 @@
 import { fetchEventSource } from '@microsoft/fetch-event-source';
 
-import { authHeaders, API_BASE } from '@/lib/apiClient.js';
+import { authHeaders, API_BASE, handleUnauthorized, UnauthorizedError } from '@/lib/apiClient.js';
 
 export class StreamDoneError extends Error {
   constructor() {
@@ -47,6 +47,15 @@ export async function runWorkflow(workflowPath, body, { onEvent, signal } = {}) 
       body: JSON.stringify(body),
       signal,
       credentials: 'include',
+      async onopen(response) {
+        if (response.ok) return;
+        if (response.status === 401) {
+          await handleUnauthorized();
+          throw new UnauthorizedError();
+        }
+        const text = await response.text().catch(() => '');
+        throw new Error(text || `HTTP ${response.status}`);
+      },
       onmessage(ev) {
         if (!ev.data) return;
         const data = JSON.parse(ev.data);
