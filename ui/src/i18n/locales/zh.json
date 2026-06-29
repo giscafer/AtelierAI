@@ -74,6 +74,12 @@
     "noTransactions": "暂无积分记录",
     "upgradeHint": "升级套餐与在线支付即将上线，如需调整请联系管理员（{{email}}）。",
     "plansTitle": "可选套餐",
+    "planNames": {
+      "free": "免费版",
+      "studio": "工作室版",
+      "team": "团队版",
+      "enterprise": "企业版"
+    },
     "priceFree": "免费",
     "pricePerMonth": "${{price}}/月",
     "priceCustom": "联系销售",

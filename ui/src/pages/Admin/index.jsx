@@ -3,11 +3,15 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Activity,
+  Ban,
   Check,
   ClipboardList,
+  Coins,
   Copy,
   Loader2,
   MessageSquare,
+  Sparkles,
+  UserCheck,
   Users,
 } from 'lucide-react';
 
@@ -43,6 +47,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs.j
 import { useAuth } from '@/contexts/AuthContext/index.jsx';
 import { cn } from '@/lib/utils';
 import { apiJson } from '@/lib/apiClient.js';
+import { planLabel } from '@/lib/billingLabels.js';
 
 const USER_ROLES = ['user', 'admin', 'super_admin'];
 
@@ -79,6 +84,39 @@ function formatDateTime(iso, locale) {
 function formatDate(iso, locale) {
   if (!iso) return '—';
   return new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(iso));
+}
+
+const USER_TABLE_STICKY_EMAIL_HEAD =
+  'sticky left-0 z-20 min-w-[220px] bg-muted/40 px-4 shadow-[8px_0_12px_-8px_hsl(var(--border))]';
+const USER_TABLE_STICKY_EMAIL_CELL =
+  'sticky left-0 z-10 min-w-[220px] max-w-[280px] bg-card px-4 font-medium shadow-[8px_0_12px_-8px_hsl(var(--border))] group-hover:bg-muted/50';
+const USER_TABLE_STICKY_ACTIONS_HEAD =
+  'sticky right-0 z-20 min-w-[7.5rem] bg-muted/40 px-2 text-right shadow-[-8px_0_12px_-8px_hsl(var(--border))]';
+const USER_TABLE_STICKY_ACTIONS_CELL =
+  'sticky right-0 z-10 min-w-[7.5rem] bg-card px-2 text-right shadow-[-8px_0_12px_-8px_hsl(var(--border))] group-hover:bg-muted/50';
+
+function AdminActionButton({ label, onClick, disabled, variant = 'outline', className, children }) {
+  return (
+    <span className="group/tip relative inline-flex">
+      <Button
+        type="button"
+        variant={variant}
+        size="icon"
+        className={cn('h-8 w-8 shrink-0', variant === 'outline' && 'bg-background', className)}
+        disabled={disabled}
+        aria-label={label}
+        onClick={onClick}
+      >
+        {children}
+      </Button>
+      <span
+        role="tooltip"
+        className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 -translate-x-1/2 whitespace-nowrap rounded-md border border-border bg-popover px-2 py-1 text-xs font-medium text-popover-foreground opacity-0 shadow-md transition-opacity duration-150 group-hover/tip:opacity-100 group-focus-within/tip:opacity-100"
+      >
+        {label}
+      </span>
+    </span>
+  );
 }
 
 function roleLabel(role, t) {
@@ -385,7 +423,7 @@ export default function AdminPage() {
               </CardContent>
             ) : (
               <>
-                <CardContent className="relative p-0">
+                <CardContent className="relative overflow-x-auto p-0">
                   {users.isFetching && (
                     <div
                       className="pointer-events-none absolute inset-0 z-10 bg-background/40"
@@ -397,21 +435,21 @@ export default function AdminPage() {
                       {t('admin.empty.users')}
                     </div>
                   ) : (
-                    <Table>
+                    <Table className="min-w-[1080px]">
                       <TableHeader>
                         <TableRow className="bg-muted/40 hover:bg-muted/40">
-                          <TableHead className="px-4">{t('admin.email')}</TableHead>
-                          <TableHead className="px-4">{t('admin.displayName')}</TableHead>
-                          <TableHead className="px-4">{t('admin.role')}</TableHead>
-                          <TableHead className="px-4">{t('admin.status')}</TableHead>
+                          <TableHead className={USER_TABLE_STICKY_EMAIL_HEAD}>{t('admin.email')}</TableHead>
+                          <TableHead className="min-w-[120px] px-4">{t('admin.displayName')}</TableHead>
+                          <TableHead className="min-w-[120px] px-4">{t('admin.role')}</TableHead>
+                          <TableHead className="min-w-[88px] px-4">{t('admin.status')}</TableHead>
                           {billingEnabled && (
                             <>
-                              <TableHead className="px-4">{t('admin.plan')}</TableHead>
-                              <TableHead className="px-4">{t('admin.creditsBalance')}</TableHead>
+                              <TableHead className="min-w-[96px] whitespace-nowrap px-4">{t('admin.plan')}</TableHead>
+                              <TableHead className="min-w-[104px] whitespace-nowrap px-4">{t('admin.creditsBalance')}</TableHead>
                             </>
                           )}
-                          <TableHead className="px-4">{t('admin.created')}</TableHead>
-                          <TableHead className="px-4 text-right">{t('admin.actions')}</TableHead>
+                          <TableHead className="min-w-[140px] whitespace-nowrap px-4">{t('admin.created')}</TableHead>
+                          <TableHead className={USER_TABLE_STICKY_ACTIONS_HEAD}>{t('admin.actions')}</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody
@@ -843,8 +881,16 @@ function UserAdminRow({ user, locale, currentUid, isSuperAdmin, billingEnabled, 
 
   return (
     <>
-      <TableRow className={cn('bg-card', user.status === 'suspended' && 'bg-destructive/5')}>
-        <TableCell className="px-4 font-medium">{user.email || '—'}</TableCell>
+      <TableRow className={cn('group bg-card', user.status === 'suspended' && 'bg-destructive/5')}>
+        <TableCell
+          className={cn(
+            USER_TABLE_STICKY_EMAIL_CELL,
+            user.status === 'suspended' && 'bg-destructive/5 group-hover:bg-destructive/10',
+          )}
+          title={user.email || undefined}
+        >
+          <span className="block truncate">{user.email || '—'}</span>
+        </TableCell>
         <TableCell className="px-4 text-muted-foreground">{user.display_name || '—'}</TableCell>
         <TableCell className="px-4">
           {isSuperAdmin && !isSelf ? (
@@ -878,60 +924,78 @@ function UserAdminRow({ user, locale, currentUid, isSuperAdmin, billingEnabled, 
         {billingEnabled && (
           <>
             <TableCell className="px-4">
-              <Badge variant="outline" className="bg-background font-normal uppercase">
-                {user.billing?.plan_name ?? user.billing?.plan_id ?? '—'}
+              <Badge variant="outline" className="bg-background font-normal whitespace-nowrap">
+                {planLabel(user.billing?.plan_id, t)}
               </Badge>
             </TableCell>
-            <TableCell className="px-4 tabular-nums text-muted-foreground">
+            <TableCell className="whitespace-nowrap px-4 tabular-nums text-muted-foreground">
               {user.billing?.balance ?? '—'}
             </TableCell>
           </>
         )}
-        <TableCell className="px-4 tabular-nums text-muted-foreground">
+        <TableCell className="whitespace-nowrap px-4 tabular-nums text-muted-foreground">
           {formatDate(user.created_at, locale)}
         </TableCell>
-        <TableCell className="px-4 text-right">
-          <div className="flex flex-wrap justify-end gap-2">
+        <TableCell
+          className={cn(
+            USER_TABLE_STICKY_ACTIONS_CELL,
+            user.status === 'suspended' && 'bg-destructive/5 group-hover:bg-destructive/5',
+          )}
+        >
+          <div className="flex justify-end gap-1">
             {isSelf ? (
-              <span className="text-xs text-muted-foreground">{t('admin.selfHint')}</span>
+              <span className="px-1 text-xs text-muted-foreground" title={t('admin.selfHint')}>
+                {t('admin.selfHint')}
+              </span>
             ) : (
               <>
                 {billingEnabled && (
                   <>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="bg-background"
+                    <AdminActionButton
+                      label={t('admin.adjustCredits')}
                       disabled={billingBusy || update.isPending}
                       onClick={openCreditsDialog}
                     >
-                      {t('admin.adjustCredits')}
-                    </Button>
+                      {adjustCredits.isPending ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Coins className="h-4 w-4" />
+                      )}
+                    </AdminActionButton>
                     {isSuperAdmin && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="bg-background"
+                      <AdminActionButton
+                        label={t('admin.changePlan')}
                         disabled={billingBusy || update.isPending}
                         onClick={openPlanDialog}
                       >
-                        {t('admin.changePlan')}
-                      </Button>
+                        {changePlan.isPending ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Sparkles className="h-4 w-4" />
+                        )}
+                      </AdminActionButton>
                     )}
                   </>
                 )}
-                <Button
-                  size="sm"
-                  variant={user.status === 'suspended' ? 'outline' : 'destructive'}
-                  className={user.status === 'suspended' ? 'bg-background' : undefined}
+                <AdminActionButton
+                  label={user.status === 'suspended' ? t('admin.unsuspend') : t('admin.suspend')}
+                  variant="outline"
+                  className={
+                    user.status === 'suspended'
+                      ? 'text-primary hover:bg-primary/10 hover:text-primary'
+                      : 'text-destructive hover:bg-destructive/10 hover:text-destructive'
+                  }
                   disabled={update.isPending || billingBusy}
                   onClick={openStatusConfirm}
                 >
-                {update.isPending ? (
-                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                ) : null}
-                {user.status === 'suspended' ? t('admin.unsuspend') : t('admin.suspend')}
-              </Button>
+                  {update.isPending ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : user.status === 'suspended' ? (
+                    <UserCheck className="h-4 w-4" />
+                  ) : (
+                    <Ban className="h-4 w-4" />
+                  )}
+                </AdminActionButton>
               </>
             )}
           </div>
@@ -1073,7 +1137,7 @@ function UserAdminRow({ user, locale, currentUid, isSuperAdmin, billingEnabled, 
             >
               {planOptions.map((plan) => (
                 <option key={plan.plan_id} value={plan.plan_id}>
-                  {plan.name} ({plan.plan_id})
+                  {planLabel(plan.plan_id, t)}
                 </option>
               ))}
             </select>

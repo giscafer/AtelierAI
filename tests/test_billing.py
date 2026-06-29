@@ -8,6 +8,24 @@ from ai_fashion_house.web.api import api
 client = TestClient(api)
 
 
+def _set_dev_user_role(role: str) -> None:
+    from ai_fashion_house.db.models import UserProfile, utc_now
+    from ai_fashion_house.db.store import get_store
+    from ai_fashion_house.web.auth import DEV_USER_ID
+
+    store = get_store()
+    existing = store.get_user(DEV_USER_ID)
+    store.upsert_user(
+        UserProfile(
+            uid=DEV_USER_ID,
+            email=existing.email if existing else "dev@local.atelier",
+            display_name=existing.display_name if existing else "Dev User",
+            role=role,
+            created_at=existing.created_at if existing else utc_now(),
+        )
+    )
+
+
 @pytest.fixture(autouse=True)
 def enable_credits(monkeypatch):
     monkeypatch.setenv("CREDITS_ENABLED", "1")
@@ -43,14 +61,28 @@ def test_billing_me_disabled(monkeypatch):
 
 
 def test_billing_me_initializes_free_plan():
+    _set_dev_user_role("user")
     response = client.get("/billing/me")
     assert response.status_code == 200
     body = response.json()
     assert body["enabled"] is True
     assert body["plan"]["plan_id"] == "free"
+    assert body.get("staff_plan_override") is False
     assert body["balance"] == 50
     assert len(body["recent_transactions"]) >= 1
     assert body["recent_transactions"][0]["reason"] == "signup_grant"
+
+
+def test_staff_user_gets_enterprise_plan():
+    _set_dev_user_role("admin")
+    response = client.get("/billing/me")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["plan"]["plan_id"] == "enterprise"
+    assert body["plan"]["video_allowed"] is True
+    assert body.get("staff_plan_override") is True
+    # 库内 subscription 仍为 free，仅展示/权益覆盖
+    assert body["subscription"]["plan_id"] == "free"
 
 
 def test_billing_plans_list():
@@ -170,6 +202,7 @@ def test_admin_billing_disabled_returns_404(monkeypatch):
 
 
 def test_video_workflow_rejected_on_free_plan():
+    _set_dev_user_role("user")
     response = client.post(
         "/workflows/library/video",
         json={"item_id": "library/test.jpg", "scene_description": "Runway walk"},
@@ -197,6 +230,7 @@ def test_video_workflow_allowed_when_billing_disabled(monkeypatch):
 
 
 def test_workflow_rejected_when_insufficient_credits():
+    _set_dev_user_role("user")
     from ai_fashion_house.db.models import CreditBalance
     from ai_fashion_house.db.store import get_store
     from ai_fashion_house.web.auth import DEV_USER_ID
@@ -213,6 +247,7 @@ def test_workflow_rejected_when_insufficient_credits():
 
 
 def test_workflow_charges_credits_on_start():
+    _set_dev_user_role("user")
     from ai_fashion_house.db.models import CreditBalance
     from ai_fashion_house.db.store import get_store
     from ai_fashion_house.web.auth import DEV_USER_ID
@@ -285,6 +320,7 @@ def test_billing_status_includes_contact_email():
 
 
 def test_credit_activity_includes_workflow_key():
+    _set_dev_user_role("user")
     from ai_fashion_house.db.models import CreditBalance
     from ai_fashion_house.db.store import get_store
     from ai_fashion_house.services.billing import build_credit_activity, charge_workflow_credits
@@ -310,3 +346,22 @@ def test_credit_activity_includes_workflow_key():
     txs = store.list_credit_transactions(user_id=DEV_USER_ID, limit=5)
     built = build_credit_activity(txs)
     assert any(item["workflow_key"] == "start_design" for item in built)
+
+
+def test_staff_user_workflow_skips_credit_charge():
+    _set_dev_user_role("super_admin")
+    from ai_fashion_house.db.models import CreditBalance
+    from ai_fashion_house.db.store import get_store
+    from ai_fashion_house.web.auth import DEV_USER_ID
+
+    store = get_store()
+    store.set_credit_balance(CreditBalance(user_id=DEV_USER_ID, balance=5))
+
+    before = client.get("/billing/me").json()["balance"]
+    response = client.post(
+        "/workflows/start-design",
+        json={"prompt": "test silk evening gown"},
+    )
+    assert response.status_code == 202
+    after = client.get("/billing/me").json()["balance"]
+    assert after == before
