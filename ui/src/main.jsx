@@ -17,6 +17,8 @@ import LibraryPage from './pages/LibraryPage/index.jsx';
 import ProjectOverviewPage from './pages/ProjectOverviewPage/index.jsx';
 import LoginPage from './pages/Login/index.jsx';
 import ResetPasswordPage from './pages/ResetPassword/index.jsx';
+import NotFoundPage from './pages/NotFound/index.jsx';
+import RouteError from '@/components/RouteError/index.jsx';
 import FeedbackPage from './pages/FeedbackPage/index.jsx';
 import AdminPage from './pages/Admin/index.jsx';
 import AccountPage from './pages/Account/index.jsx';
@@ -28,6 +30,7 @@ const queryClient = new QueryClient();
 const router = createBrowserRouter([
   {
     Component: App,
+    errorElement: <RouteError />,
     children: [
       { index: true, Component: LandingPage },
       { path: 'login', Component: LoginPage },
@@ -96,6 +99,7 @@ const router = createBrowserRouter([
           },
         ],
       },
+      { path: '*', Component: NotFoundPage },
     ],
   },
 ]);
