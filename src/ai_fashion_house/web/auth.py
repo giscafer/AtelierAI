@@ -36,6 +36,16 @@ def auth_required() -> bool:
     return bool(os.getenv("FIREBASE_PROJECT_ID") or os.getenv("GOOGLE_CLOUD_PROJECT"))
 
 
+def auth_client_mode() -> str:
+    """sdk = browser Firebase SDK + Bearer; proxy = backend REST + HttpOnly cookies."""
+    mode = os.getenv("AUTH_CLIENT_MODE", "sdk").strip().lower()
+    return mode if mode in ("sdk", "proxy") else "sdk"
+
+
+def auth_proxy_enabled() -> bool:
+    return auth_client_mode() == "proxy" and auth_required()
+
+
 @dataclass
 class AuthUser:
     uid: str
@@ -162,25 +172,16 @@ def _is_invalid_id_token_error(exc: BaseException) -> bool:
     }
 
 
-async def get_optional_user(
-    request: Request,
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
-) -> AuthUser | None:
-    if not auth_required():
-        return _dev_user()
 
-    if not credentials or credentials.scheme.lower() != "bearer":
-        return None
-
+def _user_from_id_token(token: str) -> AuthUser | None:
     try:
-        decoded = verify_id_token(credentials.credentials)
+        decoded = verify_id_token(token)
     except Exception as exc:
         if _is_invalid_id_token_error(exc):
             logger.debug("Firebase ID token rejected: %s", exc)
         else:
             logger.warning("Firebase ID token verification failed: %s", exc)
         return None
-
     try:
         return sync_user_from_token(decoded)
     except Exception as exc:
@@ -189,6 +190,56 @@ async def get_optional_user(
             status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=_STORE_UNAVAILABLE_DETAIL,
         ) from exc
+
+
+async def _user_from_refresh_cookie(refresh_token: str) -> AuthUser | None:
+    from ai_fashion_house.web.firebase_rest import FirebaseRestError, refresh_id_token
+
+    try:
+        tokens = await refresh_id_token(refresh_token)
+    except FirebaseRestError as exc:
+        logger.debug("Refresh token rejected: %s", exc)
+        return None
+    except Exception as exc:
+        logger.warning("Refresh token exchange failed: %s", exc)
+        return None
+    return _user_from_id_token(tokens["idToken"])
+
+
+async def resolve_request_user(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None,
+) -> AuthUser | None:
+    if not auth_required():
+        return _dev_user()
+
+    if credentials and credentials.scheme.lower() == "bearer":
+        return _user_from_id_token(credentials.credentials)
+
+    if not auth_proxy_enabled():
+        return None
+
+    from ai_fashion_house.web.auth_session import COOKIE_ID_TOKEN, COOKIE_REFRESH_TOKEN
+
+    id_cookie = request.cookies.get(COOKIE_ID_TOKEN)
+    if id_cookie:
+        user = _user_from_id_token(id_cookie)
+        if user is not None:
+            return user
+        # Expired id token — fall through to refresh cookie
+
+    refresh_cookie = request.cookies.get(COOKIE_REFRESH_TOKEN)
+    if refresh_cookie:
+        return await _user_from_refresh_cookie(refresh_cookie)
+
+    return None
+
+
+async def get_optional_user(
+    request: Request,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+) -> AuthUser | None:
+    return await resolve_request_user(request, credentials)
 
 
 async def get_current_user(

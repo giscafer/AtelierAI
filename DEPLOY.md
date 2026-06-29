@@ -118,6 +118,11 @@ LIBRARY_SIGNED_URL_MINUTES=60
 
 # User system — Firebase Auth + Firestore (A1–A3)
 FIREBASE_PROJECT_ID=<same-as-GOOGLE_CLOUD_PROJECT>
+# 大陆部署：后端 REST 代理 + Cookie（详见 docs/MAINLAND_ACCESS_DESIGN.md）
+# AUTH_CLIENT_MODE=proxy
+# FIREBASE_WEB_API_KEY=<same-as-VITE_FIREBASE_API_KEY>
+# LIBRARY_USE_API_PROXY=1
+# AUTH_COOKIE_SECURE=1
 # 本地开发可跳过鉴权（内存 Firestore + 默认 admin 账号）：
 # AUTH_DISABLED=1
 ```
@@ -125,6 +130,8 @@ FIREBASE_PROJECT_ID=<same-as-GOOGLE_CLOUD_PROJECT>
 **前端构建**（`ui/.env` 或 CI 注入 `VITE_*`）：
 
 ```env
+# 海外（默认）：Firebase Web SDK
+# VITE_AUTH_CLIENT_MODE=sdk
 VITE_FIREBASE_API_KEY=<firebase-web-api-key>
 VITE_FIREBASE_AUTH_DOMAIN=<project-id>.firebaseapp.com
 VITE_FIREBASE_PROJECT_ID=<project-id>
@@ -132,6 +139,10 @@ VITE_FIREBASE_APP_ID=<firebase-app-id>
 VITE_FIREBASE_STORAGE_BUCKET=<project-id>.firebasestorage.app
 VITE_FIREBASE_MESSAGING_SENDER_ID=<sender-id>
 VITE_FIREBASE_MEASUREMENT_ID=<ga-measurement-id>
+
+# 大陆：无需 VITE_FIREBASE_*，邮箱密码走同域 /api/auth/*
+# VITE_AUTH_CLIENT_MODE=proxy
+
 # 与后端 AUTH_DISABLED=1 对应时可跳过登录 UI：
 # VITE_AUTH_DISABLED=1
 ```
@@ -145,6 +156,7 @@ VITE_FIREBASE_MEASUREMENT_ID=<ga-measurement-id>
 - 首个管理员：登录后在 Firestore `users/{uid}` 将 `role` 设为 `admin`
 - 角色分配（升/降管理员）需 `super_admin`；封禁/解封 `admin` 与 `super_admin` 均可，在管理后台「用户」Tab 操作
 - 作品库按用户隔离：`library/users/{uid}/images|videos/...`；历史匿名 GCS 对象对普通用户不可见
+- **大陆网络**：完整清单见 [docs/MAINLAND_ACCESS_DESIGN.md](docs/MAINLAND_ACCESS_DESIGN.md)（`AUTH_CLIENT_MODE=proxy`、`LIBRARY_USE_API_PROXY=1`、自定义域名、字体已自托管）
 
 ---
 

@@ -7,11 +7,20 @@ import { Button } from '@/components/ui/button.jsx';
 import { Input } from '@/components/ui/input.jsx';
 import { Label } from '@/components/ui/label.jsx';
 import { useAuth } from '@/contexts/AuthContext/index.jsx';
+import { proxyPasswordReset } from '@/lib/authProxy.js';
 
 export default function LoginPage() {
   const { t } = useTranslation();
-  const { signInGoogle, signInEmailLink, authDisabled, firebaseConfigured, isAuthenticated } =
-    useAuth();
+  const {
+    signInGoogle,
+    signInEmailLink,
+    signInEmailPassword,
+    registerEmailPassword,
+    authDisabled,
+    firebaseConfigured,
+    useProxyAuth,
+    isAuthenticated,
+  } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const fromParam = new URLSearchParams(location.search).get('from');
@@ -19,7 +28,10 @@ export default function LoginPage() {
   const from = location.state?.from || safeFromParam || '/design-studio';
 
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [emailSent, setEmailSent] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
+  const [isRegister, setIsRegister] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -41,7 +53,7 @@ export default function LoginPage() {
     }
   };
 
-  const handleEmail = async (e) => {
+  const handleEmailLink = async (e) => {
     e.preventDefault();
     setError('');
     setBusy(true);
@@ -54,6 +66,44 @@ export default function LoginPage() {
       setBusy(false);
     }
   };
+
+  const handleEmailPassword = async (e) => {
+    e.preventDefault();
+    setError('');
+    setBusy(true);
+    try {
+      if (isRegister) {
+        await registerEmailPassword(email.trim(), password);
+      } else {
+        await signInEmailPassword(email.trim(), password);
+      }
+      navigate(from, { replace: true });
+    } catch (err) {
+      setError(err.message || t('auth.error'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handlePasswordReset = async () => {
+    setError('');
+    const trimmed = email.trim();
+    if (!trimmed) {
+      setError(t('auth.resetNeedEmail'));
+      return;
+    }
+    setBusy(true);
+    try {
+      await proxyPasswordReset(trimmed);
+      setResetSent(true);
+    } catch (err) {
+      setError(err.message || t('auth.error'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const authReady = authDisabled || useProxyAuth || firebaseConfigured;
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background p-6">
@@ -69,7 +119,7 @@ export default function LoginPage() {
           </p>
         )}
 
-        {!authDisabled && !firebaseConfigured && (
+        {!authDisabled && !authReady && (
           <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
             {t('auth.firebaseNotConfigured')}
           </p>
@@ -79,7 +129,71 @@ export default function LoginPage() {
           <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>
         )}
 
-        {!authDisabled && firebaseConfigured && (
+        {!authDisabled && authReady && useProxyAuth && (
+          <>
+            {resetSent ? (
+              <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Mail className="h-4 w-4 shrink-0" />
+                {t('auth.resetSent', { email: email.trim() })}
+              </p>
+            ) : (
+              <form onSubmit={handleEmailPassword} className="space-y-3">
+                <div className="space-y-2">
+                  <Label htmlFor="email">{t('auth.email')}</Label>
+                  <Input
+                    id="email"
+                    type="email"
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@company.com"
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="password">{t('auth.password')}</Label>
+                  <Input
+                    id="password"
+                    type="password"
+                    autoComplete={isRegister ? 'new-password' : 'current-password'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    minLength={6}
+                    required
+                  />
+                </div>
+                <Button type="submit" className="w-full" disabled={busy}>
+                  {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                  {isRegister ? t('auth.register') : t('auth.signIn')}
+                </Button>
+                <div className="flex flex-col gap-2 text-center text-sm">
+                  <button
+                    type="button"
+                    className="text-primary hover:underline"
+                    onClick={() => {
+                      setIsRegister((v) => !v);
+                      setError('');
+                    }}
+                  >
+                    {isRegister ? t('auth.hasAccount') : t('auth.noAccount')}
+                  </button>
+                  {!isRegister && (
+                    <button
+                      type="button"
+                      className="text-muted-foreground hover:underline"
+                      onClick={handlePasswordReset}
+                      disabled={busy}
+                    >
+                      {t('auth.forgotPassword')}
+                    </button>
+                  )}
+                </div>
+              </form>
+            )}
+          </>
+        )}
+
+        {!authDisabled && authReady && !useProxyAuth && (
           <>
             <Button type="button" className="w-full" onClick={handleGoogle} disabled={busy}>
               {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
@@ -101,11 +215,11 @@ export default function LoginPage() {
                 {t('auth.emailSent', { email })}
               </p>
             ) : (
-              <form onSubmit={handleEmail} className="space-y-3">
+              <form onSubmit={handleEmailLink} className="space-y-3">
                 <div className="space-y-2">
-                  <Label htmlFor="email">{t('auth.email')}</Label>
+                  <Label htmlFor="email-sdk">{t('auth.email')}</Label>
                   <Input
-                    id="email"
+                    id="email-sdk"
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}

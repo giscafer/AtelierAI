@@ -1,4 +1,6 @@
+import { useProxyAuth } from '@/lib/authConfig.js';
 import { authDisabled, firebaseSignOut, getIdToken } from '@/lib/firebase.js';
+import { proxyLogout } from '@/lib/authProxy.js';
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? '';
 
@@ -20,7 +22,11 @@ export async function handleUnauthorized() {
 
   if (!authDisabled) {
     try {
-      await firebaseSignOut();
+      if (useProxyAuth) {
+        await proxyLogout();
+      } else {
+        await firebaseSignOut();
+      }
     } catch {
       /* ignore sign-out errors */
     }
@@ -31,23 +37,28 @@ export async function handleUnauthorized() {
 }
 
 export async function authHeaders(extra = {}) {
-  const token = await getIdToken();
   const headers = { ...extra };
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
+  if (!useProxyAuth) {
+    const token = await getIdToken();
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
   }
   return headers;
 }
 
 export async function apiFetch(path, options = {}) {
-  const headers = await authHeaders(options.headers ?? {});
+  const { skipUnauthorizedRedirect = false, ...fetchOptions } = options;
+  const headers = await authHeaders(fetchOptions.headers ?? {});
   const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
+    ...fetchOptions,
     headers,
     credentials: 'include',
   });
   if (res.status === 401) {
-    await handleUnauthorized();
+    if (!skipUnauthorizedRedirect) {
+      await handleUnauthorized();
+    }
     throw new UnauthorizedError();
   }
   return res;

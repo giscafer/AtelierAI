@@ -157,6 +157,29 @@ ENV_VAR_SPECS: tuple[EnvVarSpec, ...] = (
         module="web/auth.py",
     ),
     EnvVarSpec(
+        "AUTH_CLIENT_MODE",
+        "鉴权客户端模式：sdk=浏览器 Firebase SDK；proxy=后端 REST + Cookie（大陆）",
+        default="sdk",
+        module="web/auth.py",
+    ),
+    EnvVarSpec(
+        "FIREBASE_WEB_API_KEY",
+        "Firebase Web API Key（proxy 模式后端调 Identity Toolkit REST）",
+        module="web/firebase_rest.py",
+    ),
+    EnvVarSpec(
+        "AUTH_COOKIE_SECURE",
+        "1/true=Cookie 仅 HTTPS（生产推荐）",
+        default="0",
+        module="web/auth_session.py",
+    ),
+    EnvVarSpec(
+        "AUTH_COOKIE_SAMESITE",
+        "Cookie SameSite 属性",
+        default="lax",
+        module="web/auth_session.py",
+    ),
+    EnvVarSpec(
         "DEV_USER_ROLE",
         "AUTH_DISABLED 时 dev 用户角色：user | admin",
         default="admin",

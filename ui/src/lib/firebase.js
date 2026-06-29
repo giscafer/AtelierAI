@@ -1,13 +1,4 @@
-import { initializeApp } from 'firebase/app';
-import {
-  getAuth,
-  GoogleAuthProvider,
-  isSignInWithEmailLink,
-  sendSignInLinkToEmail,
-  signInWithEmailLink,
-  signInWithPopup,
-  signOut,
-} from 'firebase/auth';
+import { useProxyAuth } from '@/lib/authConfig.js';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -22,52 +13,86 @@ const firebaseConfig = {
 /** Explicit dev bypass only — never infer from missing Firebase config. */
 export const authDisabled = import.meta.env.VITE_AUTH_DISABLED === '1';
 
-export const firebaseConfigured = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
+export const firebaseConfigured =
+  !useProxyAuth && Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
 
 let app = null;
 let auth = null;
 
-if (firebaseConfigured) {
+async function ensureFirebaseAuth() {
+  if (useProxyAuth || !firebaseConfigured) return null;
+  if (auth) return auth;
+  const { initializeApp } = await import('firebase/app');
+  const { getAuth } = await import('firebase/auth');
   app = initializeApp(firebaseConfig);
   auth = getAuth(app);
+  return auth;
 }
 
-export { auth };
+export async function getAuthInstance() {
+  return ensureFirebaseAuth();
+}
 
 export async function signInWithGoogle() {
-  if (!auth) throw new Error('Firebase Auth not configured');
+  const instance = await ensureFirebaseAuth();
+  if (!instance) throw new Error('Firebase Auth not configured');
+  const { GoogleAuthProvider, signInWithPopup } = await import('firebase/auth');
   const provider = new GoogleAuthProvider();
-  return signInWithPopup(auth, provider);
+  return signInWithPopup(instance, provider);
 }
 
 export async function sendMagicLink(email) {
-  if (!auth) throw new Error('Firebase Auth not configured');
+  const instance = await ensureFirebaseAuth();
+  if (!instance) throw new Error('Firebase Auth not configured');
+  const { sendSignInLinkToEmail } = await import('firebase/auth');
   const actionCodeSettings = {
     url: `${window.location.origin}/login`,
     handleCodeInApp: true,
   };
-  await sendSignInLinkToEmail(auth, email, actionCodeSettings);
+  await sendSignInLinkToEmail(instance, email, actionCodeSettings);
   window.localStorage.setItem('emailForSignIn', email);
 }
 
 export async function completeMagicLinkSignIn() {
-  if (!auth) return null;
-  if (!isSignInWithEmailLink(auth, window.location.href)) return null;
+  const instance = await ensureFirebaseAuth();
+  if (!instance) return null;
+  const { isSignInWithEmailLink, signInWithEmailLink } = await import('firebase/auth');
+  if (!isSignInWithEmailLink(instance, window.location.href)) return null;
   let email = window.localStorage.getItem('emailForSignIn');
   if (!email) {
     email = window.prompt('请输入登录邮箱');
   }
   if (!email) throw new Error('Email required');
-  const result = await signInWithEmailLink(auth, email, window.location.href);
+  const result = await signInWithEmailLink(instance, email, window.location.href);
   window.localStorage.removeItem('emailForSignIn');
   return result;
 }
 
 export async function firebaseSignOut() {
-  if (auth) await signOut(auth);
+  const instance = await ensureFirebaseAuth();
+  if (instance) {
+    const { signOut } = await import('firebase/auth');
+    await signOut(instance);
+  }
 }
 
 export async function getIdToken(forceRefresh = false) {
-  if (authDisabled || !auth?.currentUser) return null;
-  return auth.currentUser.getIdToken(forceRefresh);
+  if (authDisabled || useProxyAuth) return null;
+  const instance = await ensureFirebaseAuth();
+  if (!instance?.currentUser) return null;
+  return instance.currentUser.getIdToken(forceRefresh);
+}
+
+export async function subscribeAuthState(callback) {
+  if (useProxyAuth || !firebaseConfigured) {
+    callback(null);
+    return () => {};
+  }
+  const instance = await ensureFirebaseAuth();
+  if (!instance) {
+    callback(null);
+    return () => {};
+  }
+  const { onAuthStateChanged } = await import('firebase/auth');
+  return onAuthStateChanged(instance, callback);
 }

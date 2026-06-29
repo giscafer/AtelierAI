@@ -10,45 +10,86 @@ import React, {
 } from 'react';
 
 import { apiJson } from '@/lib/apiClient.js';
+import { authClientMode, useProxyAuth } from '@/lib/authConfig.js';
 import {
-  auth,
+  proxyLogin,
+  proxyLogout,
+  proxyRefreshSession,
+  proxyRegister,
+} from '@/lib/authProxy.js';
+import {
   authDisabled,
   completeMagicLinkSignIn,
   firebaseConfigured,
   firebaseSignOut,
   sendMagicLink,
   signInWithGoogle,
+  subscribeAuthState,
 } from '@/lib/firebase.js';
-import { onAuthStateChanged } from 'firebase/auth';
 
 const AuthContext = createContext(null);
+
+function profileToUser(profile) {
+  if (!profile) return null;
+  return {
+    uid: profile.uid,
+    email: profile.email,
+    displayName: profile.display_name,
+  };
+}
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  const refreshProfile = useCallback(async () => {
-    if (authDisabled) {
-      const me = await apiJson('/api/auth/me');
-      setProfile(me);
-      setUser({ uid: me.uid, email: me.email, displayName: me.display_name });
-      return me;
-    }
-    const me = await apiJson('/api/auth/me');
+  const refreshProfile = useCallback(async (options = {}) => {
+    const me = await apiJson('/api/auth/me', options);
     setProfile(me);
+    setUser(profileToUser(me));
     return me;
   }, []);
 
   useEffect(() => {
     if (authDisabled) {
       refreshProfile()
-        .catch(() => setProfile(null))
+        .catch(() => {
+          setProfile(null);
+          setUser(null);
+        })
         .finally(() => setLoading(false));
       return undefined;
     }
 
-    if (!firebaseConfigured || !auth) {
+    if (useProxyAuth) {
+      let cancelled = false;
+      const silent = { skipUnauthorizedRedirect: true };
+      (async () => {
+        try {
+          await refreshProfile(silent);
+        } catch {
+          try {
+            const me = await proxyRefreshSession();
+            if (!cancelled) {
+              setProfile(me);
+              setUser(profileToUser(me));
+            }
+          } catch {
+            if (!cancelled) {
+              setProfile(null);
+              setUser(null);
+            }
+          }
+        } finally {
+          if (!cancelled) setLoading(false);
+        }
+      })();
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    if (!firebaseConfigured) {
       setUser(null);
       setProfile(null);
       setLoading(false);
@@ -59,7 +100,9 @@ export function AuthProvider({ children }) {
 
     completeMagicLinkSignIn().catch(() => {});
 
-    const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
+    let unsub = () => {};
+
+    subscribeAuthState(async (firebaseUser) => {
       if (cancelled) return;
       setUser(firebaseUser);
       if (firebaseUser) {
@@ -72,6 +115,8 @@ export function AuthProvider({ children }) {
         setProfile(null);
       }
       setLoading(false);
+    }).then((fn) => {
+      unsub = fn;
     });
 
     return () => {
@@ -88,8 +133,26 @@ export function AuthProvider({ children }) {
     await sendMagicLink(email);
   }, []);
 
+  const signInEmailPassword = useCallback(async (email, password) => {
+    const me = await proxyLogin(email, password);
+    setProfile(me);
+    setUser(profileToUser(me));
+    return me;
+  }, []);
+
+  const registerEmailPassword = useCallback(async (email, password) => {
+    const me = await proxyRegister(email, password);
+    setProfile(me);
+    setUser(profileToUser(me));
+    return me;
+  }, []);
+
   const signOut = useCallback(async () => {
-    await firebaseSignOut();
+    if (useProxyAuth) {
+      await proxyLogout().catch(() => {});
+    } else {
+      await firebaseSignOut();
+    }
     setUser(null);
     setProfile(null);
   }, []);
@@ -103,13 +166,27 @@ export function AuthProvider({ children }) {
       isAdmin: profile?.role === 'admin' || profile?.role === 'super_admin',
       isSuperAdmin: profile?.role === 'super_admin',
       authDisabled,
+      authClientMode,
+      useProxyAuth,
       firebaseConfigured,
       signInGoogle,
       signInEmailLink,
+      signInEmailPassword,
+      registerEmailPassword,
       signOut,
       refreshProfile,
     }),
-    [user, profile, loading, signInGoogle, signInEmailLink, signOut, refreshProfile],
+    [
+      user,
+      profile,
+      loading,
+      signInGoogle,
+      signInEmailLink,
+      signInEmailPassword,
+      registerEmailPassword,
+      signOut,
+      refreshProfile,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
