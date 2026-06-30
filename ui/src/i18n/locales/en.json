@@ -331,7 +331,10 @@
     "ctaTitle": "Ready to shorten your alignment cycle?",
     "ctaBody": "From design brief to review-ready visuals, traditional workflows take days. In Atelier AI, one session is often enough.",
     "footer": "© {{year}} Atelier AI. All rights reserved.",
-    "footerContact": "Partnership"
+    "footerContact": "Partnership",
+    "contactDialogTitle": "Partnership",
+    "contactSalesLabel": "Operations & Sales",
+    "contactTechLabel": "Technical"
   },
   "home": {
     "eyebrow": "Inspiration Canvas",

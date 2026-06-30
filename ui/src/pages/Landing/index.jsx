@@ -1,11 +1,18 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { Trans, useTranslation } from 'react-i18next';
 import { ArrowRight, Images, Layers, Sparkles, WandSparkles } from 'lucide-react';
 
 import LanguageSwitcher from '@/components/LanguageSwitcher/index.jsx';
+import PartnershipContactContent from '@/components/PartnershipContactContent/index.jsx';
 import { Button } from '@/components/ui/button';
-import { AUTH_EMAIL_REPLY_TO, LANDING_OG_IMAGE, SITE_NAME, SITE_URL } from '@/config/site.js';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { LANDING_OG_IMAGE, SITE_NAME, SITE_URL } from '@/config/site.js';
 import { MET_LINK_TRANS_COMPONENTS } from '@/config/metMuseumLink.jsx';
 import { usePageMeta } from '@/hooks/usePageMeta.js';
 import AppIconSVG from '@/Assets/logo.svg';
@@ -57,6 +64,7 @@ const TRUST_ITEMS = [
 
 export default function LandingPage() {
   const { t, i18n } = useTranslation();
+  const [contactOpen, setContactOpen] = useState(false);
 
   useEffect(() => {
     document.documentElement.lang = i18n.resolvedLanguage?.startsWith('zh') ? 'zh-CN' : 'en';
@@ -313,14 +321,25 @@ export default function LandingPage() {
           <div className="flex flex-wrap gap-4">
             <Link to="/about" className="hover:text-foreground">{t('nav.about')}</Link>
             <Link to="/library" className="hover:text-foreground">{t('nav.library')}</Link>
-            {AUTH_EMAIL_REPLY_TO ? (
-              <a href={`mailto:${AUTH_EMAIL_REPLY_TO}`} className="hover:text-foreground">
-                {t('landing.footerContact')}
-              </a>
-            ) : null}
+            <button
+              type="button"
+              className="hover:text-foreground"
+              onClick={() => setContactOpen(true)}
+            >
+              {t('landing.footerContact')}
+            </button>
           </div>
         </div>
       </footer>
+
+      <Dialog open={contactOpen} onOpenChange={setContactOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t('landing.contactDialogTitle')}</DialogTitle>
+          </DialogHeader>
+          <PartnershipContactContent />
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

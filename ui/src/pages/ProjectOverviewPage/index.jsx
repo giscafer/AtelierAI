@@ -5,6 +5,7 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from '@/components/ui/accordion';
+import PartnershipContactContent from '@/components/PartnershipContactContent/index.jsx';
 import { Card, CardContent } from '@/components/ui/card';
 import { MET_LINK_TRANS_COMPONENTS } from '@/config/metMuseumLink.jsx';
 
@@ -24,7 +25,6 @@ function renderAboutText(t, i18nKey) {
 
 export default function ProjectOverviewPage() {
   const { t } = useTranslation();
-  const contactEmail = t('about.contactEmail');
 
   return (
     <article className="mx-auto max-w-3xl space-y-8">
@@ -106,14 +106,7 @@ export default function ProjectOverviewPage() {
 
         <Card>
           <CardContent className="pt-6">
-            <dl className="m-0 flex items-center gap-3 text-sm">
-              <dt className="shrink-0 font-medium text-foreground">{t('about.contactEmailLabel')}</dt>
-              <dd className="m-0">
-                <a href={`mailto:${contactEmail}`} className="text-primary hover:underline">
-                  {contactEmail}
-                </a>
-              </dd>
-            </dl>
+            <PartnershipContactContent />
           </CardContent>
         </Card>
       </section>
