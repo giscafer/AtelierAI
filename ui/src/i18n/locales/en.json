@@ -451,7 +451,7 @@
     "scopePublic": "Public gallery",
     "scopeAllUsers": "All users",
     "readOnlyHint": "Read-only",
-    "subtitlePublic": "Browse works published by admins. Read-only with download. Retained for {{days}} days.",
+    "subtitlePublic": "Browse works published by admins. Permanently retained, read-only with download.",
     "emptyPublic": "No public works yet. Admins can publish items from My works.",
     "publicBadge": "Public",
     "publish": "Publish",

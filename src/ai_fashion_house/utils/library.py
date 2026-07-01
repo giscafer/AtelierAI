@@ -28,6 +28,8 @@ LIBRARY_VIDEO_PREFIX = "library/videos"
 LIBRARY_USER_PREFIX = "library/users"
 LIBRARY_MEDIA_PREFIXES = (LIBRARY_PREFIX, LIBRARY_VIDEO_PREFIX)
 RETENTION_DAYS = int(os.getenv("LIBRARY_RETENTION_DAYS", "30"))
+# Public gallery items are retained permanently (no listing age cutoff).
+PUBLIC_RETENTION_DAYS = 0
 SIGNED_URL_MINUTES = int(os.getenv("LIBRARY_SIGNED_URL_MINUTES", "60"))
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 VIDEO_EXTENSIONS = {".mp4", ".webm", ".mov"}
@@ -64,6 +66,13 @@ def _user_library_image_prefix(user_id: str) -> str:
 
 def _user_library_video_prefix(user_id: str) -> str:
     return f"{LIBRARY_USER_PREFIX}/{user_id}/videos"
+
+
+def _listing_cutoff(retention_days: int) -> datetime | None:
+    """Return age cutoff for library listing, or None when retention is permanent."""
+    if retention_days <= 0:
+        return None
+    return datetime.now(timezone.utc) - timedelta(days=retention_days)
 
 
 def _owner_user_id_from_blob_name(blob_name: str) -> str | None:
@@ -567,7 +576,7 @@ def list_library_videos(
     """List library videos within the retention window."""
     bucket_name = _require_bucket_name()
     retention_days = days if days is not None else RETENTION_DAYS
-    cutoff = datetime.now(timezone.utc) - timedelta(days=retention_days)
+    cutoff = _listing_cutoff(retention_days)
 
     client = storage.Client()
     if all_users:
@@ -584,7 +593,7 @@ def list_library_videos(
             if all_users and "/videos/" not in blob.name:
                 continue
             created_at = blob.time_created
-            if created_at:
+            if created_at and cutoff:
                 if created_at.tzinfo is None:
                     created_at = created_at.replace(tzinfo=timezone.utc)
                 if created_at < cutoff:
@@ -605,8 +614,9 @@ def list_videos_for_source_image(source_image_id: str, *, user_id: str | None = 
         return []
     owner_id = _owner_user_id_from_blob_name(source_image_id)
     scoped_user_id = owner_id or user_id
+    video_days = PUBLIC_RETENTION_DAYS if _is_library_media_public(source_image_id) else RETENTION_DAYS
     return [
-        video for video in list_library_videos(user_id=scoped_user_id, days=RETENTION_DAYS, limit=500)
+        video for video in list_library_videos(user_id=scoped_user_id, days=video_days, limit=500)
         if video.get("source_image_id") == source_image_id
     ]
 
@@ -661,8 +671,11 @@ def list_library_items(
 ) -> list[dict]:
     """List library images created within the retention window."""
     bucket_name = _require_bucket_name()
-    retention_days = days if days is not None else RETENTION_DAYS
-    cutoff = datetime.now(timezone.utc) - timedelta(days=retention_days)
+    if public_only:
+        retention_days = PUBLIC_RETENTION_DAYS
+    else:
+        retention_days = days if days is not None else RETENTION_DAYS
+    cutoff = _listing_cutoff(retention_days)
     search_lower = search.strip().lower() if search else ""
 
     client = storage.Client()
@@ -680,11 +693,13 @@ def list_library_items(
             if (public_only or all_users) and "/images/" not in blob.name:
                 continue
             created_at = blob.time_created
-            if created_at:
+            if created_at and cutoff:
                 if created_at.tzinfo is None:
                     created_at = created_at.replace(tzinfo=timezone.utc)
                 if created_at < cutoff:
-                    continue
+                    blob.reload()
+                    if (blob.metadata or {}).get("public") != "true":
+                        continue
 
             blob.reload()
             item = _blob_to_item(blob, bucket_name)

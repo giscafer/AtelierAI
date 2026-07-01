@@ -42,9 +42,18 @@ def test_any_user_can_list_public_library(mock_list):
     assert response.status_code == 200
     body = response.json()
     assert body["scope"] == "public"
+    assert body["retention_days"] is None
     assert len(body["items"]) == 1
     mock_list.assert_called_once()
     assert mock_list.call_args.kwargs["public_only"] is True
+    assert "days" not in mock_list.call_args.kwargs or mock_list.call_args.kwargs.get("days") is None
+
+
+def test_listing_cutoff_permanent_for_public_retention():
+    from ai_fashion_house.utils.library import PUBLIC_RETENTION_DAYS, _listing_cutoff
+
+    assert PUBLIC_RETENTION_DAYS == 0
+    assert _listing_cutoff(PUBLIC_RETENTION_DAYS) is None
 
 
 def test_regular_user_cannot_publish_library_item():

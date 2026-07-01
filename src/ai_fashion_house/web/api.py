@@ -330,15 +330,14 @@ async def get_library(
         try:
             items = list_library_items(
                 public_only=True,
-                days=days,
                 workflow=workflow,
                 favorites_only=favorites_only,
                 search=search,
             )
             items = _enrich_library_owner_profiles(items)
         except ValueError as exc:
-            return {"items": [], "retention_days": days, "error": str(exc), "scope": "public"}
-        return {"items": items, "retention_days": days, "scope": "public"}
+            return {"items": [], "retention_days": None, "error": str(exc), "scope": "public"}
+        return {"items": items, "retention_days": None, "scope": "public"}
 
     list_all_users = False
     target_user_id = user.uid

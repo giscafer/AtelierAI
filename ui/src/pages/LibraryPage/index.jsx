@@ -558,7 +558,7 @@ export default function LibraryPage() {
           <h1 className="font-serif text-4xl font-semibold">{t('library.title')}</h1>
           <p className="max-w-2xl text-muted-foreground">
             {browsePublic
-              ? t('library.subtitlePublic', { days: retentionDays })
+              ? t('library.subtitlePublic')
               : readOnlyBrowse
                 ? t('library.subtitleAdmin', { days: retentionDays })
                 : t('library.subtitle', { days: retentionDays })}

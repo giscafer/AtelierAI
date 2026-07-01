@@ -451,7 +451,7 @@
     "scopePublic": "公开作品库",
     "scopeAllUsers": "全部用户",
     "readOnlyHint": "只读浏览",
-    "subtitlePublic": "浏览管理员公开的精选作品，只读可下载，保留 {{days}} 天。",
+    "subtitlePublic": "浏览管理员公开的精选作品，永久保留，只读可下载。",
     "emptyPublic": "暂无公开作品。管理员可在「我的作品」中将作品设为公开。",
     "publicBadge": "公开",
     "publish": "设为公开",
