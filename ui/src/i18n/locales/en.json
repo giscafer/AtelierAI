@@ -380,6 +380,13 @@
     "recolorFabricHint": "Dye the textile to your target color while preserving motif scale and openwork structure",
     "fabricColorLabel": "Target fabric color",
     "fabricColorHint": "Click the swatch or enter a hex value",
+    "displaySceneLabel": "Model display scene",
+    "displaySceneHint": "Choose the setting and mood for garment renders",
+    "displayScene": {
+      "runway": "Runway",
+      "casual": "Casual everyday",
+      "office": "Office / workplace"
+    },
     "generateGarments": "Weave garment renders",
     "generatingImages": "Analyzing fabric and weaving garment renders…",
     "analysisTitle": "Fabric analysis",

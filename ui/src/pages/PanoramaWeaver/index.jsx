@@ -25,6 +25,10 @@ import { cn } from '@/lib/utils';
 import { compressImagesForUpload } from '@/lib/compressImage.js';
 import { useVideoEntitlement } from '@/hooks/useVideoEntitlement.js';
 import {
+  DEFAULT_DISPLAY_SCENE,
+  DISPLAY_SCENE_OPTIONS,
+} from '@/constants/panoramaWeaver.js';
+import {
   isFabricWeaverWorkflow,
   WS_FABRIC_WEAVER_IMAGES_COMPLETE,
   WS_FABRIC_WEAVER_VIDEO_COMPLETE,
@@ -75,6 +79,7 @@ export default function PanoramaWeaverPage() {
   const [includeGrid, setIncludeGrid] = useState(true);
   const [recolorFabric, setRecolorFabric] = useState(false);
   const [fabricColor, setFabricColor] = useState(DEFAULT_FABRIC_COLOR);
+  const [displayScene, setDisplayScene] = useState(DEFAULT_DISPLAY_SCENE);
   const [analysis, setAnalysis] = useState('');
   const [imageArtifacts, setImageArtifacts] = useState([]);
   const [videoArtifacts, setVideoArtifacts] = useState([]);
@@ -232,6 +237,7 @@ export default function PanoramaWeaverPage() {
           include_grid: includeGrid,
           recolor_fabric: recolorFabric,
           fabric_color: fabricColor,
+          display_scene: displayScene,
         },
         (event, data) => handleFabricWeaverEvent(event, data, 'images'),
       );
@@ -247,6 +253,7 @@ export default function PanoramaWeaverPage() {
     includeGrid,
     recolorFabric,
     fabricColor,
+    displayScene,
     isApiHealthy,
     referenceImages,
     runWorkflowJob,
@@ -315,6 +322,7 @@ export default function PanoramaWeaverPage() {
     setIncludeGrid(true);
     setRecolorFabric(false);
     setFabricColor(DEFAULT_FABRIC_COLOR);
+    setDisplayScene(DEFAULT_DISPLAY_SCENE);
     setAnalysis('');
     setImageArtifacts([]);
     setVideoArtifacts([]);
@@ -458,19 +466,41 @@ export default function PanoramaWeaverPage() {
             </span>
           </label>
 
-          <label className="flex cursor-pointer items-start gap-3 rounded-lg border bg-muted/20 px-4 py-3">
-            <input
-              type="checkbox"
-              className="mt-1 h-4 w-4 rounded border-border accent-primary"
-              checked={recolorFabric}
-              onChange={(e) => setRecolorFabric(e.target.checked)}
-              disabled={loadingImages}
-            />
-            <span className="space-y-0.5">
-              <span className="block text-sm font-medium">{t('panoramaWeaver.recolorFabricLabel')}</span>
-              <span className="block text-xs text-muted-foreground">{t('panoramaWeaver.recolorFabricHint')}</span>
-            </span>
-          </label>
+          <div className="grid gap-3 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <label className="flex cursor-pointer items-start gap-3 rounded-lg border bg-muted/20 px-4 py-3">
+              <input
+                type="checkbox"
+                className="mt-1 h-4 w-4 rounded border-border accent-primary"
+                checked={recolorFabric}
+                onChange={(e) => setRecolorFabric(e.target.checked)}
+                disabled={loadingImages}
+              />
+              <span className="space-y-0.5">
+                <span className="block text-sm font-medium">{t('panoramaWeaver.recolorFabricLabel')}</span>
+                <span className="block text-xs text-muted-foreground">{t('panoramaWeaver.recolorFabricHint')}</span>
+              </span>
+            </label>
+
+            <div className="flex items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3">
+              <Label htmlFor="display-scene" className="shrink-0 text-sm">
+                {t('panoramaWeaver.displaySceneLabel')}
+              </Label>
+              <select
+                id="display-scene"
+                className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                value={displayScene}
+                onChange={(e) => setDisplayScene(e.target.value)}
+                disabled={loadingImages}
+                title={t('panoramaWeaver.displaySceneHint')}
+              >
+                {DISPLAY_SCENE_OPTIONS.map((scene) => (
+                  <option key={scene} value={scene}>
+                    {t(`panoramaWeaver.displayScene.${scene}`)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
 
           {recolorFabric && (
             <div className="space-y-2 rounded-lg border bg-muted/20 px-4 py-3">

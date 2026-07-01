@@ -1,3 +1,10 @@
+from ai_fashion_house.agents.fabric_weaver_agent.display_scenes import (
+    get_garment_scene_styling,
+    get_grid_visual_style,
+    get_scene_pose_hint,
+)
+
+
 def get_fabric_analysis_prompt() -> str:
     return (
         "你是一位顶级时装视觉导演与面料解析专家。"
@@ -41,12 +48,9 @@ def get_garment_image_prompt(
     *,
     recolor_fabric: bool = False,
     fabric_color: str = "",
+    display_scene: str = "runway",
 ) -> str:
-    variations = [
-        "front-facing editorial pose, full body, garment clearly visible from neckline to hem",
-        "three-quarter angle, walking pose, fabric pattern readable on bodice and skirt",
-    ]
-    pose = variations[(variation - 1) % len(variations)]
+    pose = get_scene_pose_hint(display_scene, variation)
     constraints_block = ""
     if extra_constraints.strip():
         constraints_block = (
@@ -73,10 +77,7 @@ def get_garment_image_prompt(
         "5. **Thread weight & texture**: Match line thickness hierarchy and material finish (matte/sheer/gloss).\n"
         f"{color_rule}"
         "7. The fabric must read as the SAME textile swatch applied to a garment — not a similar fabric, not an inspired-by variant.\n\n"
-        "## Scene & styling\n"
-        "- Minimalist aesthetic, luxury fashion magazine cover quality\n"
-        "- Clean solid-color or geometric light-and-shadow studio background\n"
-        "- Soft natural diffuse lighting\n"
+        f"{get_garment_scene_styling(display_scene)}"
         f"- Pose: {pose}\n\n"
         "## Fabric analysis (from reference)\n"
         f"{fabric_analysis}"
@@ -107,6 +108,7 @@ def get_editorial_grid_prompt(
     *,
     recolor_fabric: bool = False,
     fabric_color: str = "",
+    display_scene: str = "runway",
 ) -> str:
     """Four-panel fashion editorial grid layout (image variation 2)."""
     subject = _build_garment_subject_description(fabric_analysis, extra_constraints)
@@ -126,11 +128,7 @@ def get_editorial_grid_prompt(
         "Fashion Editorial Grid Layout Prompt\n\n"
         "[Universal Structure & Layout] A cohesive four-panel fashion editorial grid layout, "
         "arranged in a clean 2x2 matrix. No margins between images.\n\n"
-        "[Visual Style & Lighting] Minimalist and sophisticated aesthetic. High-fashion, muted "
-        "color palette (monochromatic, whites, greys). Cinematic studio lighting, featuring "
-        "distinct, sharp geometric shadows (e.g., window pane shadow or grid pattern) cast on "
-        "some backgrounds. The other backgrounds should be clean, contrasting grey and white "
-        "surfaces, including smooth concrete texture.\n\n"
+        f"{get_grid_visual_style(display_scene)}"
         f"[Common Subject Description] {subject}\n\n"
         "[Specific Panel Content (Composition & Mood)]\n"
         "Top-Left: Front full-length shot of the model wearing the fashion item, standing "

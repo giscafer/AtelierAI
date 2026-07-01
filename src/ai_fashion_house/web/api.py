@@ -8,6 +8,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
+from ai_fashion_house.agents.fabric_weaver_agent.display_scenes import (
+    DEFAULT_DISPLAY_SCENE,
+    DISPLAY_SCENES,
+    normalize_display_scene,
+)
 from ai_fashion_house.services.audit_usage import record_library_event, record_workflow_start
 from ai_fashion_house.utils.library import (
     RETENTION_DAYS,
@@ -84,6 +89,7 @@ class FabricWeaverImagesBody(BaseModel):
     include_grid: bool = True
     recolor_fabric: bool = False
     fabric_color: str = "#C4A77D"
+    display_scene: str = DEFAULT_DISPLAY_SCENE
 
     @field_validator("fabric_color")
     @classmethod
@@ -93,6 +99,16 @@ class FabricWeaverImagesBody(BaseModel):
             normalized = f"#{normalized}"
         if len(normalized) != 7 or not all(c in "0123456789ABCDEF" for c in normalized[1:]):
             raise ValueError("fabric_color must be a valid hex color (e.g. #C4A77D)")
+        return normalized
+
+    @field_validator("display_scene")
+    @classmethod
+    def validate_display_scene(cls, value: str) -> str:
+        normalized = normalize_display_scene(value)
+        if value.strip() and value.strip() not in DISPLAY_SCENES:
+            raise ValueError(
+                f"display_scene must be one of: {', '.join(DISPLAY_SCENES)}"
+            )
         return normalized
 
 
@@ -202,6 +218,7 @@ def _images_to_dict(body: FabricWeaverImagesBody | GarmentThreeViewBody) -> dict
                 "include_grid": body.include_grid,
                 "recolor_fabric": body.recolor_fabric,
                 "fabric_color": body.fabric_color,
+                "display_scene": body.display_scene,
             }
             if isinstance(body, FabricWeaverImagesBody)
             else {"aspect_ratio": body.aspect_ratio}

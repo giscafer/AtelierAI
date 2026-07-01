@@ -49,6 +49,17 @@ def test_fabric_weaver_images_requires_images_field():
     assert response.status_code == 422
 
 
+def test_fabric_weaver_images_rejects_invalid_display_scene():
+    response = client.post(
+        "/workflows/fabric-weaver/images",
+        json={
+            "images": [{"data": "aGVsbG8=", "mime_type": "image/png"}],
+            "display_scene": "beach",
+        },
+    )
+    assert response.status_code == 422
+
+
 def test_fabric_weaver_images_rejects_invalid_fabric_color():
     response = client.post(
         "/workflows/fabric-weaver/images",

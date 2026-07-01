@@ -22,6 +22,22 @@ def test_garment_prompt_with_recolor_includes_target_color():
     assert "Recolor the fabric textile" in prompt
 
 
+def test_garment_prompt_with_casual_scene():
+    prompt = get_garment_image_prompt("analysis", 1, display_scene="casual")
+    assert "Everyday lifestyle" in prompt
+    assert "NOT a runway" in prompt
+
+
+def test_garment_prompt_with_office_scene():
+    prompt = get_garment_image_prompt("analysis", 1, display_scene="office")
+    assert "workplace" in prompt.lower()
+
+
+def test_editorial_grid_prompt_with_casual_scene():
+    prompt = get_editorial_grid_prompt("analysis", display_scene="casual")
+    assert "lifestyle editorial" in prompt.lower()
+
+
 def test_editorial_grid_prompt_with_recolor_includes_target_color():
     prompt = get_editorial_grid_prompt(
         "analysis",
