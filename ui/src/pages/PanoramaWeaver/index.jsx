@@ -16,6 +16,7 @@ import {
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Separator } from '@/components/ui/separator';
@@ -30,6 +31,15 @@ import {
 } from '@/constants/workflows.js';
 
 const MAX_REFERENCE_IMAGES = 2;
+const DEFAULT_FABRIC_COLOR = '#C4A77D';
+
+function normalizeHexColor(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return DEFAULT_FABRIC_COLOR;
+  const withHash = raw.startsWith('#') ? raw : `#${raw}`;
+  if (/^#[0-9A-Fa-f]{6}$/.test(withHash)) return withHash.toUpperCase();
+  return DEFAULT_FABRIC_COLOR;
+}
 
 function normalizeStreamLog(event, data) {
   if (event === 'artifact' && data?.content) {
@@ -63,6 +73,8 @@ export default function PanoramaWeaverPage() {
   const [referenceImages, setReferenceImages] = useState([]);
   const [garmentConstraints, setGarmentConstraints] = useState('');
   const [includeGrid, setIncludeGrid] = useState(true);
+  const [recolorFabric, setRecolorFabric] = useState(false);
+  const [fabricColor, setFabricColor] = useState(DEFAULT_FABRIC_COLOR);
   const [analysis, setAnalysis] = useState('');
   const [imageArtifacts, setImageArtifacts] = useState([]);
   const [videoArtifacts, setVideoArtifacts] = useState([]);
@@ -218,6 +230,8 @@ export default function PanoramaWeaverPage() {
           images,
           extra_constraints: garmentConstraints.trim(),
           include_grid: includeGrid,
+          recolor_fabric: recolorFabric,
+          fabric_color: fabricColor,
         },
         (event, data) => handleFabricWeaverEvent(event, data, 'images'),
       );
@@ -231,6 +245,8 @@ export default function PanoramaWeaverPage() {
     garmentConstraints,
     handleFabricWeaverEvent,
     includeGrid,
+    recolorFabric,
+    fabricColor,
     isApiHealthy,
     referenceImages,
     runWorkflowJob,
@@ -297,6 +313,8 @@ export default function PanoramaWeaverPage() {
     setReferenceImages([]);
     setGarmentConstraints('');
     setIncludeGrid(true);
+    setRecolorFabric(false);
+    setFabricColor(DEFAULT_FABRIC_COLOR);
     setAnalysis('');
     setImageArtifacts([]);
     setVideoArtifacts([]);
@@ -439,6 +457,51 @@ export default function PanoramaWeaverPage() {
               <span className="block text-xs text-muted-foreground">{t('panoramaWeaver.includeGridHint')}</span>
             </span>
           </label>
+
+          <label className="flex cursor-pointer items-start gap-3 rounded-lg border bg-muted/20 px-4 py-3">
+            <input
+              type="checkbox"
+              className="mt-1 h-4 w-4 rounded border-border accent-primary"
+              checked={recolorFabric}
+              onChange={(e) => setRecolorFabric(e.target.checked)}
+              disabled={loadingImages}
+            />
+            <span className="space-y-0.5">
+              <span className="block text-sm font-medium">{t('panoramaWeaver.recolorFabricLabel')}</span>
+              <span className="block text-xs text-muted-foreground">{t('panoramaWeaver.recolorFabricHint')}</span>
+            </span>
+          </label>
+
+          {recolorFabric && (
+            <div className="space-y-2 rounded-lg border bg-muted/20 px-4 py-3">
+              <Label htmlFor="fabric-color">{t('panoramaWeaver.fabricColorLabel')}</Label>
+              <div className="flex flex-wrap items-center gap-3">
+                <label
+                  htmlFor="fabric-color"
+                  className="relative h-10 w-10 shrink-0 cursor-pointer overflow-hidden rounded-md border shadow-sm"
+                  style={{ backgroundColor: fabricColor }}
+                >
+                  <input
+                    id="fabric-color"
+                    type="color"
+                    className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                    value={fabricColor}
+                    onChange={(e) => setFabricColor(normalizeHexColor(e.target.value))}
+                    disabled={loadingImages}
+                  />
+                </label>
+                <Input
+                  className="w-28 font-mono uppercase"
+                  value={fabricColor}
+                  onChange={(e) => setFabricColor(normalizeHexColor(e.target.value))}
+                  onBlur={(e) => setFabricColor(normalizeHexColor(e.target.value))}
+                  disabled={loadingImages}
+                  aria-label={t('panoramaWeaver.fabricColorLabel')}
+                />
+                <span className="text-xs text-muted-foreground">{t('panoramaWeaver.fabricColorHint')}</span>
+              </div>
+            </div>
+          )}
 
           <Button
             className="w-full sm:w-auto"

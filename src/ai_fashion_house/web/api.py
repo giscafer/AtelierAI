@@ -6,7 +6,7 @@ from dotenv import load_dotenv, find_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from ai_fashion_house.services.audit_usage import record_library_event, record_workflow_start
 from ai_fashion_house.utils.library import (
@@ -82,6 +82,18 @@ class FabricWeaverImagesBody(BaseModel):
     session_id: str | None = None
     extra_constraints: str = ""
     include_grid: bool = True
+    recolor_fabric: bool = False
+    fabric_color: str = "#C4A77D"
+
+    @field_validator("fabric_color")
+    @classmethod
+    def validate_fabric_color(cls, value: str) -> str:
+        normalized = value.strip().upper()
+        if not normalized.startswith("#"):
+            normalized = f"#{normalized}"
+        if len(normalized) != 7 or not all(c in "0123456789ABCDEF" for c in normalized[1:]):
+            raise ValueError("fabric_color must be a valid hex color (e.g. #C4A77D)")
+        return normalized
 
 
 class FabricWeaverVideoBody(BaseModel):
@@ -105,6 +117,7 @@ class LibraryItemUpdate(BaseModel):
     caption: str | None = None
     notes: str | None = Field(default=None, max_length=500)
     favorite: bool | None = None
+    public: bool | None = None
 
 
 def _job_response(job, *, phase: str | None = None) -> JobStartResponse:
@@ -187,6 +200,8 @@ def _images_to_dict(body: FabricWeaverImagesBody | GarmentThreeViewBody) -> dict
             {
                 "extra_constraints": body.extra_constraints,
                 "include_grid": body.include_grid,
+                "recolor_fabric": body.recolor_fabric,
+                "fabric_color": body.fabric_color,
             }
             if isinstance(body, FabricWeaverImagesBody)
             else {"aspect_ratio": body.aspect_ratio}
@@ -309,7 +324,22 @@ async def get_library(
     search: str | None = None,
     user_id: str | None = None,
     all_users: bool = False,
+    scope: str | None = None,
 ) -> dict:
+    if scope == "public":
+        try:
+            items = list_library_items(
+                public_only=True,
+                days=days,
+                workflow=workflow,
+                favorites_only=favorites_only,
+                search=search,
+            )
+            items = _enrich_library_owner_profiles(items)
+        except ValueError as exc:
+            return {"items": [], "retention_days": days, "error": str(exc), "scope": "public"}
+        return {"items": items, "retention_days": days, "scope": "public"}
+
     list_all_users = False
     target_user_id = user.uid
 
@@ -336,8 +366,8 @@ async def get_library(
     except ValueError as exc:
         return {"items": [], "retention_days": days, "error": str(exc)}
 
-    scope = "all_users" if list_all_users else ("user" if target_user_id != user.uid else "mine")
-    return {"items": items, "retention_days": days, "scope": scope}
+    result_scope = "all_users" if list_all_users else ("user" if target_user_id != user.uid else "mine")
+    return {"items": items, "retention_days": days, "scope": result_scope}
 
 
 @api.get("/library/items/{item_id:path}/content")
@@ -396,6 +426,8 @@ async def patch_library_item(
     user: Annotated[AuthUser, Depends(get_current_user)],
     request: Request,
 ) -> dict:
+    if body.public is not None and not user.is_admin:
+        raise HTTPException(status_code=403, detail="Admin access required to publish library items")
     try:
         item = update_library_item(
             item_id,
@@ -403,6 +435,7 @@ async def patch_library_item(
             caption=body.caption,
             notes=body.notes,
             favorite=body.favorite,
+            public=body.public,
         )
         record_library_event(
             user, "library.meta_update", item_id=item_id, ip_hash=hash_ip(_client_ip(request))

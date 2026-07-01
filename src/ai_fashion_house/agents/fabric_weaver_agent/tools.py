@@ -73,16 +73,29 @@ def _generate_single_garment_image(
     index: int,
     extra_constraints: str,
     use_grid: bool,
+    recolor_fabric: bool,
+    fabric_color: str,
     bucket_uri: str,
     output_folder: Path,
     reference_gcs_uris: list[str] | None,
     reference_mime_types: list[str] | None,
 ) -> dict[str, str]:
     if use_grid:
-        prompt = get_editorial_grid_prompt(fabric_analysis, extra_constraints)
+        prompt = get_editorial_grid_prompt(
+            fabric_analysis,
+            extra_constraints,
+            recolor_fabric=recolor_fabric,
+            fabric_color=fabric_color,
+        )
         aspect_ratio = "1:1"
     else:
-        prompt = get_garment_image_prompt(fabric_analysis, index, extra_constraints)
+        prompt = get_garment_image_prompt(
+            fabric_analysis,
+            index,
+            extra_constraints,
+            recolor_fabric=recolor_fabric,
+            fabric_color=fabric_color,
+        )
         aspect_ratio = "3:4"
 
     generated = generate_image_from_prompt(
@@ -121,6 +134,8 @@ async def generate_garment_images(
     reference_gcs_uris: list[str] | None = None,
     reference_mime_types: list[str] | None = None,
     include_grid: bool = True,
+    recolor_fabric: bool = False,
+    fabric_color: str = "#C4A77D",
     *,
     emit_log: Callable[[str, str], Awaitable[None]] | None = None,
 ) -> list[dict[str, str]]:
@@ -150,6 +165,8 @@ async def generate_garment_images(
             index=i,
             extra_constraints=extra_constraints,
             use_grid=use_grid,
+            recolor_fabric=recolor_fabric,
+            fabric_color=fabric_color,
             bucket_uri=bucket_uri,
             output_folder=output_folder,
             reference_gcs_uris=reference_gcs_uris,

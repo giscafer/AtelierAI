@@ -223,6 +223,8 @@ async def run_fabric_weaver_images(job: Job, data: dict) -> None:
     session_id = data.get("session_id", str(uuid.uuid4()))
     extra_constraints = data.get("extra_constraints", "")
     include_grid = data.get("include_grid", True)
+    recolor_fabric = data.get("recolor_fabric", False)
+    fabric_color = data.get("fabric_color", "#C4A77D")
     images_payload = _normalize_images_payload(data)
 
     if not images_payload:
@@ -266,6 +268,8 @@ async def run_fabric_weaver_images(job: Job, data: dict) -> None:
             session_id,
             extra_constraints,
             include_grid=include_grid,
+            recolor_fabric=recolor_fabric,
+            fabric_color=fabric_color,
             emit_log=emit_progress,
         )
 

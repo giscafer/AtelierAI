@@ -38,6 +38,8 @@ async def run_garment_generation(
     session_id: str,
     extra_constraints: str = "",
     include_grid: bool = True,
+    recolor_fabric: bool = False,
+    fabric_color: str = "#C4A77D",
     *,
     emit_log: ProgressCallback | None = None,
 ) -> dict:
@@ -80,6 +82,8 @@ async def run_garment_generation(
         reference_gcs_uris=reference_uris,
         reference_mime_types=mime_types,
         include_grid=include_grid,
+        recolor_fabric=recolor_fabric,
+        fabric_color=fabric_color,
         emit_log=emit_log,
     )
 

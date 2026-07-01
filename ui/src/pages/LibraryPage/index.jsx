@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import {
   Calendar,
   Film,
+  Globe,
   ImageIcon,
   Loader2,
   RefreshCw,
@@ -49,7 +50,8 @@ async function fetchLibrary(params) {
   const qs = new URLSearchParams();
   if (params.favoritesOnly) qs.set('favorites_only', 'true');
   if (params.search) qs.set('search', params.search);
-  if (params.allUsers) qs.set('all_users', 'true');
+  if (params.scope === 'public') qs.set('scope', 'public');
+  else if (params.allUsers) qs.set('all_users', 'true');
   else if (params.userId) qs.set('user_id', params.userId);
   return apiJson(`/api/library?${qs.toString()}`);
 }
@@ -223,7 +225,7 @@ async function deleteLibraryItems(itemIds) {
 export default function LibraryPage() {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
-  const { profile, isSuperAdmin } = useAuth();
+  const { profile, isAdmin, isSuperAdmin } = useAuth();
   const { isApiHealthy, runWorkflowJob } = useAgentStreamContext();
   const {
     billingEnabled,
@@ -257,9 +259,12 @@ export default function LibraryPage() {
   const [saveFeedback, setSaveFeedback] = useState(null);
   const [libraryScope, setLibraryScope] = useState('mine');
 
+  const browsePublic = libraryScope === 'public';
   const browseAllUsers = libraryScope === 'all';
-  const browseUserId = libraryScope !== 'mine' && libraryScope !== 'all' ? libraryScope : null;
-  const readOnlyBrowse = isSuperAdmin && libraryScope !== 'mine';
+  const browseUserId = libraryScope !== 'mine' && libraryScope !== 'all' && libraryScope !== 'public'
+    ? libraryScope
+    : null;
+  const readOnlyBrowse = libraryScope !== 'mine';
 
   const locale = i18n.resolvedLanguage?.startsWith('zh') ? 'zh-CN' : 'en-US';
 
@@ -275,8 +280,9 @@ export default function LibraryPage() {
   const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ['library', favoritesOnly, searchQuery, libraryScope],
     queryFn: () => fetchLibrary({
-      favoritesOnly,
+      favoritesOnly: browsePublic ? false : favoritesOnly,
       search: searchQuery,
+      scope: browsePublic ? 'public' : undefined,
       allUsers: browseAllUsers,
       userId: browseUserId,
     }),
@@ -290,6 +296,11 @@ export default function LibraryPage() {
       setPreviewItem((prev) => (
         prev?.id === updated.id ? { ...updated, linked_video: prev.linked_video ?? updated.linked_video } : prev
       ));
+      if (variables.body.public !== undefined) {
+        setPreviewGroup((prev) => prev.map((item) => (
+          item.id === updated.id ? { ...item, public: updated.public } : item
+        )));
+      }
       if (variables.body.caption !== undefined || variables.body.notes !== undefined) {
         setSaveFeedback('success');
       }
@@ -456,6 +467,20 @@ export default function LibraryPage() {
     [updateMutation],
   );
 
+  const togglePublic = useCallback(
+    (group, e) => {
+      e?.stopPropagation();
+      const nextPublic = !group.primary.public;
+      group.items.forEach((item) => {
+        updateMutation.mutate({
+          itemId: item.id,
+          body: { public: nextPublic },
+        });
+      });
+    },
+    [updateMutation],
+  );
+
   const handleDeleteGroup = (group) => {
     setDeleteTarget({ ids: group.items.map((item) => item.id), label: group.primary });
   };
@@ -532,7 +557,11 @@ export default function LibraryPage() {
           <p className="text-xs font-medium uppercase tracking-[0.2em] text-primary">{t('library.eyebrow')}</p>
           <h1 className="font-serif text-4xl font-semibold">{t('library.title')}</h1>
           <p className="max-w-2xl text-muted-foreground">
-            {readOnlyBrowse ? t('library.subtitleAdmin', { days: retentionDays }) : t('library.subtitle', { days: retentionDays })}
+            {browsePublic
+              ? t('library.subtitlePublic', { days: retentionDays })
+              : readOnlyBrowse
+                ? t('library.subtitleAdmin', { days: retentionDays })
+                : t('library.subtitle', { days: retentionDays })}
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
@@ -541,34 +570,33 @@ export default function LibraryPage() {
         </Button>
       </header>
 
-      {isSuperAdmin && (
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <Label htmlFor="library-scope" className="shrink-0 text-sm text-muted-foreground">
-            {t('library.scopeLabel')}
-          </Label>
-          <select
-            id="library-scope"
-            className="h-9 w-full max-w-md rounded-md border border-input bg-background px-3 text-sm sm:w-auto"
-            value={libraryScope}
-            onChange={(e) => setLibraryScope(e.target.value)}
-          >
-            <option value="mine">{t('library.scopeMine')}</option>
-            <option value="all">{t('library.scopeAllUsers')}</option>
-            {adminUsers
-              .filter((u) => u.uid !== profile?.uid)
-              .map((u) => (
-                <option key={u.uid} value={u.uid}>
-                  {u.email || u.display_name || u.uid}
-                </option>
-              ))}
-          </select>
-          {readOnlyBrowse && (
-            <Badge variant="outline" className="w-fit text-xs font-normal">
-              {t('library.readOnlyHint')}
-            </Badge>
-          )}
-        </div>
-      )}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <Label htmlFor="library-scope" className="shrink-0 text-sm text-muted-foreground">
+          {t('library.scopeLabel')}
+        </Label>
+        <select
+          id="library-scope"
+          className="h-9 w-full max-w-md rounded-md border border-input bg-background px-3 text-sm sm:w-auto"
+          value={libraryScope}
+          onChange={(e) => setLibraryScope(e.target.value)}
+        >
+          <option value="mine">{t('library.scopeMine')}</option>
+          <option value="public">{t('library.scopePublic')}</option>
+          {isSuperAdmin && <option value="all">{t('library.scopeAllUsers')}</option>}
+          {isSuperAdmin && adminUsers
+            .filter((u) => u.uid !== profile?.uid)
+            .map((u) => (
+              <option key={u.uid} value={u.uid}>
+                {u.email || u.display_name || u.uid}
+              </option>
+            ))}
+        </select>
+        {readOnlyBrowse && (
+          <Badge variant="outline" className="w-fit text-xs font-normal">
+            {t('library.readOnlyHint')}
+          </Badge>
+        )}
+      </div>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative flex-1">
@@ -584,14 +612,16 @@ export default function LibraryPage() {
         <Button variant="secondary" onClick={() => setSearchQuery(searchInput.trim())}>
           {t('library.search')}
         </Button>
-        <Button
-          variant={favoritesOnly ? 'default' : 'outline'}
-          size="sm"
-          onClick={() => setFavoritesOnly((v) => !v)}
-        >
-          <Star className={cn('h-4 w-4', favoritesOnly && 'fill-current')} />
-          {t('library.favoritesOnly')}
-        </Button>
+        {!browsePublic && (
+          <Button
+            variant={favoritesOnly ? 'default' : 'outline'}
+            size="sm"
+            onClick={() => setFavoritesOnly((v) => !v)}
+          >
+            <Star className={cn('h-4 w-4', favoritesOnly && 'fill-current')} />
+            {t('library.favoritesOnly')}
+          </Button>
+        )}
       </div>
 
       <div className="flex flex-wrap gap-2">
@@ -629,7 +659,7 @@ export default function LibraryPage() {
         <Card>
           <CardContent className="flex flex-col items-center gap-3 py-16 text-center text-muted-foreground">
             <ImageIcon className="h-10 w-10 opacity-40" />
-            <p>{t('library.empty')}</p>
+            <p>{browsePublic ? t('library.emptyPublic') : t('library.empty')}</p>
           </CardContent>
         </Card>
       )}
@@ -692,6 +722,12 @@ export default function LibraryPage() {
                         {group.primary.owner_email}
                       </Badge>
                     )}
+                    {!readOnlyBrowse && group.primary.public && (
+                      <Badge variant="outline" className="gap-0.5 text-[10px] font-normal">
+                        <Globe className="h-3 w-3" />
+                        {t('library.publicBadge')}
+                      </Badge>
+                    )}
                   </div>
                   <p className="line-clamp-2 text-xs text-muted-foreground">
                     {getGroupCardSubtitle(group, t)}
@@ -705,6 +741,19 @@ export default function LibraryPage() {
               <div className="absolute right-2 top-2 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
                 {!readOnlyBrowse && (
                   <>
+                    {isAdmin && (
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="secondary"
+                        className="h-8 w-8 shadow-sm"
+                        aria-label={group.primary.public ? t('library.unpublish') : t('library.publish')}
+                        onClick={(e) => togglePublic(group, e)}
+                        disabled={updateMutation.isPending}
+                      >
+                        <Globe className={cn('h-4 w-4', group.primary.public && 'text-primary')} />
+                      </Button>
+                    )}
                     <Button
                       type="button"
                       size="icon"
@@ -732,6 +781,9 @@ export default function LibraryPage() {
               </div>
               {group.primary.favorite && (
                 <Star className="absolute left-2 top-2 h-4 w-4 fill-amber-400 text-amber-500 drop-shadow" />
+              )}
+              {!readOnlyBrowse && group.primary.public && !group.primary.favorite && (
+                <Globe className="absolute left-2 top-2 h-4 w-4 text-primary drop-shadow" />
               )}
             </div>
           ))}
@@ -820,7 +872,27 @@ export default function LibraryPage() {
                 {readOnlyBrowse && previewItem.owner_email && (
                   <Badge variant="secondary">{previewItem.owner_email}</Badge>
                 )}
+                {!readOnlyBrowse && previewItem.public && (
+                  <Badge variant="outline" className="gap-1">
+                    <Globe className="h-3 w-3" />
+                    {t('library.publicBadge')}
+                  </Badge>
+                )}
               </div>
+
+              {isAdmin && !readOnlyBrowse && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="w-fit"
+                  disabled={updateMutation.isPending}
+                  onClick={() => togglePublic({ items: previewGroup, primary: previewItem })}
+                >
+                  <Globe className={cn('h-4 w-4', previewItem.public && 'text-primary')} />
+                  {previewItem.public ? t('library.unpublish') : t('library.publish')}
+                </Button>
+              )}
 
               {getGroupDesignBrief({ items: previewGroup, primary: previewItem }) && (
                 <div className="space-y-1.5">

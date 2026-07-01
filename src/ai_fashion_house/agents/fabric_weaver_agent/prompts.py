@@ -21,10 +21,26 @@ def get_fabric_analysis_prompt() -> str:
     )
 
 
+def _build_fabric_recolor_block(recolor_fabric: bool, fabric_color: str) -> str:
+    if not recolor_fabric:
+        return ""
+    color = fabric_color.strip()
+    return (
+        "\n\n## FABRIC RECOLOR (DIRECTOR OVERRIDE)\n"
+        f"- Target textile color: **{color}** (hex)\n"
+        "- Recolor ONLY the fabric textile — preserve pattern geometry, repeat unit, "
+        "scale, openwork density, and edge morphology exactly.\n"
+        "- Do NOT change the background, skin tones, or unrelated styling colors.\n"
+    )
+
+
 def get_garment_image_prompt(
     fabric_analysis: str,
     variation: int,
     extra_constraints: str = "",
+    *,
+    recolor_fabric: bool = False,
+    fabric_color: str = "",
 ) -> str:
     variations = [
         "front-facing editorial pose, full body, garment clearly visible from neckline to hem",
@@ -36,6 +52,13 @@ def get_garment_image_prompt(
         constraints_block = (
             f"\n\n## Director's additional constraints\n{extra_constraints.strip()}"
         )
+    recolor_block = _build_fabric_recolor_block(recolor_fabric, fabric_color)
+    color_rule = (
+        "6. **Color**: Recolor the fabric textile to the target color in FABRIC RECOLOR below; "
+        "preserve transparency layers and tonal relationships within the textile.\n"
+        if recolor_fabric
+        else "6. **Color**: Match hue, value, and transparency; no arbitrary recoloring unless specified below.\n"
+    )
     return (
         "TASK: Generate a high-fashion editorial photograph. The garment MUST use the EXACT fabric "
         "shown in the attached reference image(s) — this is a fabric fidelity task, NOT a creative re-interpretation.\n\n"
@@ -48,7 +71,7 @@ def get_garment_image_prompt(
         "do NOT make the textile sparser or denser.\n"
         "4. **Edge morphology**: Preserve scalloped/straight/vine edges exactly as in the reference.\n"
         "5. **Thread weight & texture**: Match line thickness hierarchy and material finish (matte/sheer/gloss).\n"
-        "6. **Color**: Match hue, value, and transparency; no arbitrary recoloring unless specified below.\n"
+        f"{color_rule}"
         "7. The fabric must read as the SAME textile swatch applied to a garment — not a similar fabric, not an inspired-by variant.\n\n"
         "## Scene & styling\n"
         "- Minimalist aesthetic, luxury fashion magazine cover quality\n"
@@ -57,7 +80,8 @@ def get_garment_image_prompt(
         f"- Pose: {pose}\n\n"
         "## Fabric analysis (from reference)\n"
         f"{fabric_analysis}"
-        f"{constraints_block}\n\n"
+        f"{constraints_block}"
+        f"{recolor_block}\n\n"
         "FINAL CHECK: If the output fabric would be mistaken for a different swatch, the image is incorrect. "
         "Prioritize textile fidelity over pose drama."
     )
@@ -80,6 +104,9 @@ def _build_garment_subject_description(
 def get_editorial_grid_prompt(
     fabric_analysis: str,
     extra_constraints: str = "",
+    *,
+    recolor_fabric: bool = False,
+    fabric_color: str = "",
 ) -> str:
     """Four-panel fashion editorial grid layout (image variation 2)."""
     subject = _build_garment_subject_description(fabric_analysis, extra_constraints)
@@ -88,6 +115,13 @@ def get_editorial_grid_prompt(
         constraints_block = (
             f"\n\n## Director's additional constraints\n{extra_constraints.strip()}"
         )
+    recolor_block = _build_fabric_recolor_block(recolor_fabric, fabric_color)
+    color_rule = (
+        "3. Recolor the fabric textile to the target color in FABRIC RECOLOR below; "
+        "preserve transparency layers within the textile.\n"
+        if recolor_fabric
+        else "3. Match openwork density (if any), edge morphology, thread weight, and color exactly.\n"
+    )
     return (
         "Fashion Editorial Grid Layout Prompt\n\n"
         "[Universal Structure & Layout] A cohesive four-panel fashion editorial grid layout, "
@@ -116,11 +150,12 @@ def get_editorial_grid_prompt(
         "1. The fabric motif, repeat unit, and geometry must match the reference — "
         "do NOT invent a new pattern.\n"
         "2. Reproduce the SAME physical pattern scale as the reference on every panel.\n"
-        "3. Match openwork density (if any), edge morphology, thread weight, and color exactly.\n"
+        f"{color_rule}"
         "4. Each panel shows the SAME textile applied to the garment — not a similar substitute.\n\n"
         "## Fabric analysis (from reference)\n"
         f"{fabric_analysis}"
-        f"{constraints_block}\n\n"
+        f"{constraints_block}"
+        f"{recolor_block}\n\n"
         "FINAL CHECK: All four panels must depict the identical fabric swatch from the reference. "
         "Prioritize textile fidelity over dramatic variation between panels."
     )

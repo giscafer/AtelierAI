@@ -225,6 +225,7 @@ def _blob_to_item(blob: storage.Blob, bucket_name: str) -> dict | None:
         "session_id": metadata.get("session_id", ""),
         "gcs_uri": f"gs://{bucket_name}/{blob.name}",
         "favorite": metadata.get("favorite") == "true",
+        "public": metadata.get("public") == "true",
         "notes": metadata.get("notes", ""),
         "design_brief": metadata.get("design_brief", ""),
         "linked_video": None,
@@ -255,8 +256,37 @@ def _blob_belongs_to_user(blob_name: str, user_id: str | None) -> bool:
     return False
 
 
-def _validate_library_item_id(item_id: str, user_id: str | None = None) -> str:
-    """Ensure the blob path is under an image library prefix and owned by user."""
+def _is_library_media_public(blob_path: str, *, blob: storage.Blob | None = None) -> bool:
+    """True when blob metadata marks public, or video is linked to a public source image."""
+    if blob is None:
+        bucket_name = _require_bucket_name()
+        client = storage.Client()
+        blob = client.bucket(bucket_name).blob(blob_path)
+        if not blob.exists():
+            return False
+        blob.reload()
+
+    metadata = blob.metadata or {}
+    if metadata.get("public") == "true":
+        return True
+
+    source_id = metadata.get("source_image_id", "")
+    if source_id and "/videos/" in blob_path:
+        return _is_library_media_public(source_id)
+    return False
+
+
+def _assert_library_read_access(blob_path: str, user_id: str | None, *, blob: storage.Blob | None = None) -> None:
+    if not user_id:
+        return
+    if _blob_belongs_to_user(blob_path, user_id):
+        return
+    if _is_library_media_public(blob_path, blob=blob):
+        return
+    raise PermissionError("Library item access denied.")
+
+
+def _normalize_library_image_id(item_id: str) -> str:
     normalized = item_id.strip().lstrip("/")
     is_legacy = normalized.startswith(f"{LIBRARY_PREFIX}/")
     is_user = normalized.startswith(f"{LIBRARY_USER_PREFIX}/") and "/images/" in normalized
@@ -264,6 +294,19 @@ def _validate_library_item_id(item_id: str, user_id: str | None = None) -> str:
         raise ValueError("Invalid library item id.")
     if ".." in normalized.split("/"):
         raise ValueError("Invalid library item id.")
+    return normalized
+
+
+def _validate_library_item_read(item_id: str, user_id: str | None = None) -> str:
+    """Ensure blob path is a library image and the caller may read it."""
+    normalized = _normalize_library_image_id(item_id)
+    _assert_library_read_access(normalized, user_id)
+    return normalized
+
+
+def _validate_library_item_id(item_id: str, user_id: str | None = None) -> str:
+    """Ensure the blob path is under an image library prefix and owned by user."""
+    normalized = _normalize_library_image_id(item_id)
     if user_id and not _blob_belongs_to_user(normalized, user_id):
         raise PermissionError("Library item access denied.")
     return normalized
@@ -285,7 +328,7 @@ def _validate_library_video_id(item_id: str, user_id: str | None = None) -> str:
 
 def get_library_item(item_id: str, *, user_id: str | None = None) -> dict:
     """Fetch a single library item by blob path."""
-    blob_path = _validate_library_item_id(item_id, user_id)
+    blob_path = _validate_library_item_read(item_id, user_id)
     bucket_name = _require_bucket_name()
     client = storage.Client()
     blob = client.bucket(bucket_name).blob(blob_path)
@@ -302,14 +345,13 @@ def get_library_item(item_id: str, *, user_id: str | None = None) -> dict:
 def read_library_item_content(item_id: str, *, user_id: str | None = None) -> tuple[bytes, str]:
     """Download library media bytes for the API content proxy."""
     blob_path = _validate_library_media_id(item_id)
-    if user_id and not _blob_belongs_to_user(blob_path, user_id):
-        raise PermissionError("Library item access denied.")
     bucket_name = _require_bucket_name()
     client = storage.Client()
     blob = client.bucket(bucket_name).blob(blob_path)
     if not blob.exists():
         raise FileNotFoundError(f"Library item not found: {blob_path}")
     blob.reload()
+    _assert_library_read_access(blob_path, user_id, blob=blob)
 
     ext = os.path.splitext(blob.name)[1].lower()
     is_image = ext in IMAGE_EXTENSIONS
@@ -364,6 +406,7 @@ def update_library_item(
     caption: str | None = None,
     notes: str | None = None,
     favorite: bool | None = None,
+    public: bool | None = None,
 ) -> dict:
     """Update editable metadata on a library item."""
     blob_path = _validate_library_item_id(item_id, user_id)
@@ -381,6 +424,8 @@ def update_library_item(
         metadata["notes"] = notes
     if favorite is not None:
         metadata["favorite"] = "true" if favorite else "false"
+    if public is not None:
+        metadata["public"] = "true" if public else "false"
 
     blob.metadata = metadata
     blob.patch()
@@ -558,16 +603,17 @@ def list_videos_for_source_image(source_image_id: str, *, user_id: str | None = 
     """Return videos linked to a specific library image (newest first)."""
     if not source_image_id:
         return []
+    owner_id = _owner_user_id_from_blob_name(source_image_id)
+    scoped_user_id = owner_id or user_id
     return [
-        video for video in list_library_videos(user_id=user_id, days=RETENTION_DAYS, limit=500)
+        video for video in list_library_videos(user_id=scoped_user_id, days=RETENTION_DAYS, limit=500)
         if video.get("source_image_id") == source_image_id
     ]
 
 
 def get_latest_video_for_source_image(source_image_id: str, *, user_id: str | None = None) -> dict | None:
     """Return the newest library video for a source image, if any."""
-    effective_user_id = user_id or _owner_user_id_from_blob_name(source_image_id)
-    videos = list_videos_for_source_image(source_image_id, user_id=effective_user_id)
+    videos = list_videos_for_source_image(source_image_id, user_id=user_id)
     return videos[0] if videos else None
 
 
@@ -606,6 +652,7 @@ def list_library_items(
     *,
     user_id: str | None = None,
     all_users: bool = False,
+    public_only: bool = False,
     days: int | None = None,
     workflow: str | None = None,
     favorites_only: bool = False,
@@ -619,7 +666,7 @@ def list_library_items(
     search_lower = search.strip().lower() if search else ""
 
     client = storage.Client()
-    if all_users:
+    if public_only or all_users:
         prefixes = [f"{LIBRARY_USER_PREFIX}/"]
     elif user_id:
         prefixes = [f"{_user_library_image_prefix(user_id)}/"]
@@ -630,7 +677,7 @@ def list_library_items(
     for prefix in prefixes:
         blobs = client.list_blobs(bucket_name, prefix=prefix)
         for blob in blobs:
-            if all_users and "/images/" not in blob.name:
+            if (public_only or all_users) and "/images/" not in blob.name:
                 continue
             created_at = blob.time_created
             if created_at:
@@ -642,6 +689,8 @@ def list_library_items(
             blob.reload()
             item = _blob_to_item(blob, bucket_name)
             if not item:
+                continue
+            if public_only and not item.get("public"):
                 continue
             if workflow and item["workflow"] != workflow:
                 continue
@@ -655,6 +704,7 @@ def list_library_items(
                     item.get("notes", ""),
                     item.get("design_brief", ""),
                     item.get("owner_user_id", ""),
+                    item.get("owner_email", ""),
                 ]).lower()
                 if search_lower not in haystack:
                     continue
@@ -663,11 +713,14 @@ def list_library_items(
     items.sort(key=lambda x: x.get("created_at") or "", reverse=True)
     items = items[:limit]
     videos = list_library_videos(
-        user_id=user_id,
-        all_users=all_users,
+        user_id=user_id if not (public_only or all_users) else None,
+        all_users=public_only or all_users,
         days=retention_days,
         limit=limit,
     )
+    if public_only:
+        public_ids = {item["id"] for item in items}
+        videos = [video for video in videos if video.get("source_image_id") in public_ids]
     return enrich_items_with_linked_videos(items, videos)
 
 
