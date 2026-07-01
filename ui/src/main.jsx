@@ -25,6 +25,7 @@ import AdminPage from './pages/Admin/index.jsx';
 import AccountPage from './pages/Account/index.jsx';
 import { AgentStreamProvider } from './contexts/AgentStreamContext/index.jsx';
 import { AuthProvider } from './contexts/AuthContext/index.jsx';
+import AuthQueryReset from '@/components/AuthQueryReset/index.jsx';
 
 const queryClient = new QueryClient();
 
@@ -110,6 +111,7 @@ createRoot(document.getElementById('root')).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
+        <AuthQueryReset />
         <AgentStreamProvider>
           <Suspense fallback={null}>
             <RouterProvider router={router} />

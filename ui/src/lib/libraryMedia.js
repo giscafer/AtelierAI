@@ -3,6 +3,16 @@
 const objectUrlCache = new Map();
 const inflight = new Map();
 
+export function clearLibraryMediaCache() {
+  for (const url of objectUrlCache.values()) {
+    if (typeof url === 'string' && url.startsWith('blob:')) {
+      URL.revokeObjectURL(url);
+    }
+  }
+  objectUrlCache.clear();
+  inflight.clear();
+}
+
 export function isDirectMediaUrl(url) {
   return Boolean(url) && !url.startsWith('/api/library/');
 }

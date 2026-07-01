@@ -225,7 +225,7 @@ async function deleteLibraryItems(itemIds) {
 export default function LibraryPage() {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
-  const { profile, isAdmin, isSuperAdmin } = useAuth();
+  const { profile, isAdmin, isSuperAdmin, loading: authLoading } = useAuth();
   const { isApiHealthy, runWorkflowJob } = useAgentStreamContext();
   const {
     billingEnabled,
@@ -268,17 +268,19 @@ export default function LibraryPage() {
 
   const locale = i18n.resolvedLanguage?.startsWith('zh') ? 'zh-CN' : 'en-US';
 
+  const userId = profile?.uid;
+
   const { data: adminUsersData } = useQuery({
-    queryKey: ['admin', 'users', 'library-scope'],
+    queryKey: ['admin', 'users', 'library-scope', userId],
     queryFn: fetchAdminUsers,
-    enabled: isSuperAdmin,
+    enabled: isSuperAdmin && Boolean(userId) && !authLoading,
     staleTime: 120_000,
   });
 
   const adminUsers = adminUsersData?.users ?? [];
 
   const { data, isLoading, isError, refetch, isFetching } = useQuery({
-    queryKey: ['library', favoritesOnly, searchQuery, libraryScope],
+    queryKey: ['library', userId, favoritesOnly, searchQuery, libraryScope],
     queryFn: () => fetchLibrary({
       favoritesOnly: browsePublic ? false : favoritesOnly,
       search: searchQuery,
@@ -286,8 +288,22 @@ export default function LibraryPage() {
       allUsers: browseAllUsers,
       userId: browseUserId,
     }),
+    enabled: Boolean(userId) && !authLoading,
     staleTime: 60_000,
   });
+
+  useEffect(() => {
+    if (!userId) return;
+    setLibraryScope('mine');
+    setPreviewItem(null);
+    setPreviewGroup([]);
+    setLightboxOpen(false);
+    setLightboxItems([]);
+    setFavoritesOnly(false);
+    setSearchInput('');
+    setSearchQuery('');
+    setDeleteTarget(null);
+  }, [userId]);
 
   const updateMutation = useMutation({
     mutationFn: ({ itemId, body }) => patchLibraryItem(itemId, body),
@@ -334,6 +350,11 @@ export default function LibraryPage() {
   }, [items, workflowFilter]);
 
   const displayGroups = useMemo(() => groupLibraryItems(filteredItems), [filteredItems]);
+
+  const showLibraryLoading = authLoading || (Boolean(userId) && isLoading);
+  const showLibraryError = !authLoading && Boolean(userId) && isError;
+  const showLibraryEmpty = !showLibraryLoading && !showLibraryError && displayGroups.length === 0;
+  const showLibraryGrid = !showLibraryLoading && !showLibraryError && displayGroups.length > 0;
 
   const videoSourceItem = useMemo(() => {
     if (!previewGroup.length) return previewItem;
@@ -642,20 +663,20 @@ export default function LibraryPage() {
         ))}
       </div>
 
-      {isLoading && (
+      {showLibraryLoading && (
         <div className="flex items-center justify-center gap-2 py-24 text-muted-foreground">
           <Loader2 className="h-5 w-5 animate-spin" />
           {t('common.loading')}
         </div>
       )}
 
-      {isError && (
+      {showLibraryError && (
         <Card>
           <CardContent className="py-10 text-center text-muted-foreground">{t('library.loadError')}</CardContent>
         </Card>
       )}
 
-      {!isLoading && !isError && displayGroups.length === 0 && (
+      {showLibraryEmpty && (
         <Card>
           <CardContent className="flex flex-col items-center gap-3 py-16 text-center text-muted-foreground">
             <ImageIcon className="h-10 w-10 opacity-40" />
@@ -664,7 +685,7 @@ export default function LibraryPage() {
         </Card>
       )}
 
-      {!isLoading && !isError && displayGroups.length > 0 && (
+      {showLibraryGrid && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {displayGroups.map((group) => (
             <div
