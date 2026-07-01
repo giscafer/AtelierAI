@@ -66,6 +66,14 @@ def _user_library_video_prefix(user_id: str) -> str:
     return f"{LIBRARY_USER_PREFIX}/{user_id}/videos"
 
 
+def _owner_user_id_from_blob_name(blob_name: str) -> str | None:
+    """Extract user id from library/users/{uid}/images|videos/... paths."""
+    parts = blob_name.split("/")
+    if len(parts) >= 3 and parts[0] == "library" and parts[1] == "users":
+        return parts[2]
+    return None
+
+
 def _library_blob_path(mime_type: str, user_id: str | None = None) -> str:
     now = datetime.now(timezone.utc)
     ext = _extension_for_mime(mime_type)
@@ -164,6 +172,8 @@ def _blob_to_video_item(blob: storage.Blob, bucket_name: str) -> dict | None:
     if created_at and created_at.tzinfo is None:
         created_at = created_at.replace(tzinfo=timezone.utc)
 
+    owner_user_id = _owner_user_id_from_blob_name(blob.name) or metadata.get("user_id") or None
+
     return {
         "id": blob.name,
         "url": _item_access_url(blob),
@@ -178,6 +188,7 @@ def _blob_to_video_item(blob: storage.Blob, bucket_name: str) -> dict | None:
         "scene_description": metadata.get("scene_description", ""),
         "gcs_uri": f"gs://{bucket_name}/{blob.name}",
         "media_type": "video",
+        "owner_user_id": owner_user_id,
     }
 
 
@@ -199,6 +210,7 @@ def _blob_to_item(blob: storage.Blob, bucket_name: str) -> dict | None:
         created_at = created_at.replace(tzinfo=timezone.utc)
 
     url = _item_access_url(blob)
+    owner_user_id = _owner_user_id_from_blob_name(blob.name) or metadata.get("user_id") or None
 
     return {
         "id": blob.name,
@@ -217,6 +229,7 @@ def _blob_to_item(blob: storage.Blob, bucket_name: str) -> dict | None:
         "design_brief": metadata.get("design_brief", ""),
         "linked_video": None,
         "media_type": "image",
+        "owner_user_id": owner_user_id,
     }
 
 
@@ -502,6 +515,7 @@ def persist_video_artifact_to_library(
 def list_library_videos(
     *,
     user_id: str | None = None,
+    all_users: bool = False,
     days: int | None = None,
     limit: int = 200,
 ) -> list[dict]:
@@ -511,14 +525,19 @@ def list_library_videos(
     cutoff = datetime.now(timezone.utc) - timedelta(days=retention_days)
 
     client = storage.Client()
-    prefixes = [f"{LIBRARY_VIDEO_PREFIX}/"]
-    if user_id:
+    if all_users:
+        prefixes = [f"{LIBRARY_USER_PREFIX}/"]
+    elif user_id:
         prefixes = [f"{_user_library_video_prefix(user_id)}/"]
+    else:
+        prefixes = [f"{LIBRARY_VIDEO_PREFIX}/"]
 
     videos: list[dict] = []
     for prefix in prefixes:
         blobs = client.list_blobs(bucket_name, prefix=prefix)
         for blob in blobs:
+            if all_users and "/videos/" not in blob.name:
+                continue
             created_at = blob.time_created
             if created_at:
                 if created_at.tzinfo is None:
@@ -547,7 +566,8 @@ def list_videos_for_source_image(source_image_id: str, *, user_id: str | None = 
 
 def get_latest_video_for_source_image(source_image_id: str, *, user_id: str | None = None) -> dict | None:
     """Return the newest library video for a source image, if any."""
-    videos = list_videos_for_source_image(source_image_id, user_id=user_id)
+    effective_user_id = user_id or _owner_user_id_from_blob_name(source_image_id)
+    videos = list_videos_for_source_image(source_image_id, user_id=effective_user_id)
     return videos[0] if videos else None
 
 
@@ -585,6 +605,7 @@ def enrich_items_with_linked_videos(items: list[dict], videos: list[dict]) -> li
 def list_library_items(
     *,
     user_id: str | None = None,
+    all_users: bool = False,
     days: int | None = None,
     workflow: str | None = None,
     favorites_only: bool = False,
@@ -598,14 +619,19 @@ def list_library_items(
     search_lower = search.strip().lower() if search else ""
 
     client = storage.Client()
-    prefixes = [f"{LIBRARY_PREFIX}/"]
-    if user_id:
+    if all_users:
+        prefixes = [f"{LIBRARY_USER_PREFIX}/"]
+    elif user_id:
         prefixes = [f"{_user_library_image_prefix(user_id)}/"]
+    else:
+        prefixes = [f"{LIBRARY_PREFIX}/"]
 
     items: list[dict] = []
     for prefix in prefixes:
         blobs = client.list_blobs(bucket_name, prefix=prefix)
         for blob in blobs:
+            if all_users and "/images/" not in blob.name:
+                continue
             created_at = blob.time_created
             if created_at:
                 if created_at.tzinfo is None:
@@ -628,6 +654,7 @@ def list_library_items(
                     item.get("filename", ""),
                     item.get("notes", ""),
                     item.get("design_brief", ""),
+                    item.get("owner_user_id", ""),
                 ]).lower()
                 if search_lower not in haystack:
                     continue
@@ -635,7 +662,12 @@ def list_library_items(
 
     items.sort(key=lambda x: x.get("created_at") or "", reverse=True)
     items = items[:limit]
-    videos = list_library_videos(user_id=user_id, days=retention_days, limit=limit)
+    videos = list_library_videos(
+        user_id=user_id,
+        all_users=all_users,
+        days=retention_days,
+        limit=limit,
+    )
     return enrich_items_with_linked_videos(items, videos)
 
 

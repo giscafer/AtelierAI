@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 
 import { useAgentStreamContext } from '@/contexts/AgentStreamContext/index.jsx';
+import { useAuth } from '@/contexts/AuthContext/index.jsx';
 import VideoUpgradeDialog from '@/components/VideoUpgradeDialog/index.jsx';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -47,7 +48,13 @@ async function fetchLibrary(params) {
   const qs = new URLSearchParams();
   if (params.favoritesOnly) qs.set('favorites_only', 'true');
   if (params.search) qs.set('search', params.search);
+  if (params.allUsers) qs.set('all_users', 'true');
+  else if (params.userId) qs.set('user_id', params.userId);
   return apiJson(`/api/library?${qs.toString()}`);
+}
+
+async function fetchAdminUsers() {
+  return apiJson('/api/admin/users?limit=100&page=1');
 }
 
 async function patchLibraryItem(itemId, body) {
@@ -215,6 +222,7 @@ async function deleteLibraryItems(itemIds) {
 export default function LibraryPage() {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
+  const { profile, isSuperAdmin } = useAuth();
   const { isApiHealthy, runWorkflowJob } = useAgentStreamContext();
   const {
     billingEnabled,
@@ -245,12 +253,31 @@ export default function LibraryPage() {
   const savedVideoSectionRef = useRef(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [saveFeedback, setSaveFeedback] = useState(null);
+  const [libraryScope, setLibraryScope] = useState('mine');
+
+  const browseAllUsers = libraryScope === 'all';
+  const browseUserId = libraryScope !== 'mine' && libraryScope !== 'all' ? libraryScope : null;
+  const readOnlyBrowse = isSuperAdmin && libraryScope !== 'mine';
 
   const locale = i18n.resolvedLanguage?.startsWith('zh') ? 'zh-CN' : 'en-US';
 
+  const { data: adminUsersData } = useQuery({
+    queryKey: ['admin', 'users', 'library-scope'],
+    queryFn: fetchAdminUsers,
+    enabled: isSuperAdmin,
+    staleTime: 120_000,
+  });
+
+  const adminUsers = adminUsersData?.users ?? [];
+
   const { data, isLoading, isError, refetch, isFetching } = useQuery({
-    queryKey: ['library', favoritesOnly, searchQuery],
-    queryFn: () => fetchLibrary({ favoritesOnly, search: searchQuery }),
+    queryKey: ['library', favoritesOnly, searchQuery, libraryScope],
+    queryFn: () => fetchLibrary({
+      favoritesOnly,
+      search: searchQuery,
+      allUsers: browseAllUsers,
+      userId: browseUserId,
+    }),
     staleTime: 60_000,
   });
 
@@ -502,13 +529,44 @@ export default function LibraryPage() {
         <div className="space-y-2">
           <p className="text-xs font-medium uppercase tracking-[0.2em] text-primary">{t('library.eyebrow')}</p>
           <h1 className="font-serif text-4xl font-semibold">{t('library.title')}</h1>
-          <p className="max-w-2xl text-muted-foreground">{t('library.subtitle', { days: retentionDays })}</p>
+          <p className="max-w-2xl text-muted-foreground">
+            {readOnlyBrowse ? t('library.subtitleAdmin', { days: retentionDays }) : t('library.subtitle', { days: retentionDays })}
+          </p>
         </div>
         <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
           {isFetching ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
           {t('library.refresh')}
         </Button>
       </header>
+
+      {isSuperAdmin && (
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <Label htmlFor="library-scope" className="shrink-0 text-sm text-muted-foreground">
+            {t('library.scopeLabel')}
+          </Label>
+          <select
+            id="library-scope"
+            className="h-9 w-full max-w-md rounded-md border border-input bg-background px-3 text-sm sm:w-auto"
+            value={libraryScope}
+            onChange={(e) => setLibraryScope(e.target.value)}
+          >
+            <option value="mine">{t('library.scopeMine')}</option>
+            <option value="all">{t('library.scopeAllUsers')}</option>
+            {adminUsers
+              .filter((u) => u.uid !== profile?.uid)
+              .map((u) => (
+                <option key={u.uid} value={u.uid}>
+                  {u.email || u.display_name || u.uid}
+                </option>
+              ))}
+          </select>
+          {readOnlyBrowse && (
+            <Badge variant="outline" className="w-fit text-xs font-normal">
+              {t('library.readOnlyHint')}
+            </Badge>
+          )}
+        </div>
+      )}
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative flex-1">
@@ -627,6 +685,11 @@ export default function LibraryPage() {
                         {t('library.savedVideoTitle')}
                       </Badge>
                     )}
+                    {readOnlyBrowse && group.primary.owner_email && (
+                      <Badge variant="outline" className="max-w-[140px] truncate text-[10px] font-normal">
+                        {group.primary.owner_email}
+                      </Badge>
+                    )}
                   </div>
                   <p className="line-clamp-2 text-xs text-muted-foreground">
                     {getGroupCardSubtitle(group, t)}
@@ -638,28 +701,32 @@ export default function LibraryPage() {
                 </div>
               </button>
               <div className="absolute right-2 top-2 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="secondary"
-                  className="h-8 w-8 shadow-sm"
-                  onClick={(e) => toggleFavorite(group, e)}
-                  disabled={updateMutation.isPending}
-                >
-                  <Star className={cn('h-4 w-4', group.primary.favorite && 'fill-amber-400 text-amber-500')} />
-                </Button>
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="secondary"
-                  className="h-8 w-8 shadow-sm"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleDeleteGroup(group);
-                  }}
-                >
-                  <Trash2 className="h-4 w-4 text-destructive" />
-                </Button>
+                {!readOnlyBrowse && (
+                  <>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="secondary"
+                      className="h-8 w-8 shadow-sm"
+                      onClick={(e) => toggleFavorite(group, e)}
+                      disabled={updateMutation.isPending}
+                    >
+                      <Star className={cn('h-4 w-4', group.primary.favorite && 'fill-amber-400 text-amber-500')} />
+                    </Button>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="secondary"
+                      className="h-8 w-8 shadow-sm"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDeleteGroup(group);
+                      }}
+                    >
+                      <Trash2 className="h-4 w-4 text-destructive" />
+                    </Button>
+                  </>
+                )}
               </div>
               {group.primary.favorite && (
                 <Star className="absolute left-2 top-2 h-4 w-4 fill-amber-400 text-amber-500 drop-shadow" />
@@ -736,6 +803,9 @@ export default function LibraryPage() {
                   {t(`library.workflow.${previewItem.workflow}`, { defaultValue: previewItem.workflow })}
                 </Badge>
                 <span>{formatDate(previewItem.created_at, locale)}</span>
+                {readOnlyBrowse && previewItem.owner_email && (
+                  <Badge variant="secondary">{previewItem.owner_email}</Badge>
+                )}
               </div>
 
               {getGroupDesignBrief({ items: previewGroup, primary: previewItem }) && (
@@ -747,54 +817,56 @@ export default function LibraryPage() {
                 </div>
               )}
 
-              <div className="space-y-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="lib-caption">{t('library.captionLabel')}</Label>
-                  <Input
-                    id="lib-caption"
-                    value={editCaption}
-                    onChange={(e) => {
-                      setEditCaption(e.target.value);
-                      setSaveFeedback(null);
-                    }}
-                  />
+              {!readOnlyBrowse && (
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="lib-caption">{t('library.captionLabel')}</Label>
+                    <Input
+                      id="lib-caption"
+                      value={editCaption}
+                      onChange={(e) => {
+                        setEditCaption(e.target.value);
+                        setSaveFeedback(null);
+                      }}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="lib-notes">{t('library.notesLabel')}</Label>
+                    <Textarea
+                      id="lib-notes"
+                      rows={2}
+                      className="min-h-16"
+                      value={editNotes}
+                      onChange={(e) => {
+                        setEditNotes(e.target.value);
+                        setSaveFeedback(null);
+                      }}
+                      placeholder={t('library.notesPlaceholder')}
+                    />
+                  </div>
+                  {saveFeedback === 'success' && (
+                    <Alert variant="success">
+                      <AlertDescription>{t('library.saveSuccess')}</AlertDescription>
+                    </Alert>
+                  )}
+                  {saveFeedback === 'error' && (
+                    <Alert variant="destructive">
+                      <AlertDescription>{t('library.saveError')}</AlertDescription>
+                    </Alert>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={handleSaveMeta}
+                    disabled={updateMutation.isPending}
+                  >
+                    {updateMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                    {t('library.saveMeta')}
+                  </Button>
                 </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="lib-notes">{t('library.notesLabel')}</Label>
-                  <Textarea
-                    id="lib-notes"
-                    rows={2}
-                    className="min-h-16"
-                    value={editNotes}
-                    onChange={(e) => {
-                      setEditNotes(e.target.value);
-                      setSaveFeedback(null);
-                    }}
-                    placeholder={t('library.notesPlaceholder')}
-                  />
-                </div>
-                {saveFeedback === 'success' && (
-                  <Alert variant="success">
-                    <AlertDescription>{t('library.saveSuccess')}</AlertDescription>
-                  </Alert>
-                )}
-                {saveFeedback === 'error' && (
-                  <Alert variant="destructive">
-                    <AlertDescription>{t('library.saveError')}</AlertDescription>
-                  </Alert>
-                )}
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={handleSaveMeta}
-                  disabled={updateMutation.isPending}
-                >
-                  {updateMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                  {t('library.saveMeta')}
-                </Button>
-              </div>
+              )}
 
-              <Separator />
+              {!readOnlyBrowse && <Separator />}
 
               {linkedVideo && (
                 <div ref={savedVideoSectionRef} className="space-y-3">
@@ -811,8 +883,9 @@ export default function LibraryPage() {
                 </div>
               )}
 
-              {linkedVideo && <Separator />}
+              {linkedVideo && !readOnlyBrowse && <Separator />}
 
+              {!readOnlyBrowse && (
               <div className="space-y-3">
                 <div className="flex items-center gap-2">
                   <Film className="h-4 w-4 text-primary" />
@@ -853,16 +926,19 @@ export default function LibraryPage() {
                   </Alert>
                 )}
               </div>
+              )}
 
               <DialogFooter className="gap-2 sm:gap-0">
-                <Button
-                  variant="ghost"
-                  className="text-destructive hover:text-destructive"
-                  onClick={() => handleDeleteGroup({ items: previewGroup, primary: previewItem })}
-                >
-                  <Trash2 className="h-4 w-4" />
-                  {t('library.delete')}
-                </Button>
+                {!readOnlyBrowse && (
+                  <Button
+                    variant="ghost"
+                    className="text-destructive hover:text-destructive"
+                    onClick={() => handleDeleteGroup({ items: previewGroup, primary: previewItem })}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    {t('library.delete')}
+                  </Button>
+                )}
                 <Button variant="outline" onClick={() => setPreviewItem(null)}>
                   {t('common.close')}
                 </Button>

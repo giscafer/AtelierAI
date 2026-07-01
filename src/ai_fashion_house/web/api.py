@@ -18,7 +18,7 @@ from ai_fashion_house.utils.library import (
     update_library_item,
     verify_library_content_access,
 )
-from ai_fashion_house.db.store import hash_ip
+from ai_fashion_house.db.store import get_store, hash_ip
 from ai_fashion_house.web.admin import admin_router
 from ai_fashion_house.web.auth import AuthUser, get_current_user, get_optional_user
 from ai_fashion_house.web.auth_routes import auth_router
@@ -281,6 +281,25 @@ async def auth_me(user: Annotated[AuthUser, Depends(get_current_user)]) -> dict:
     }
 
 
+def _library_read_user_id(user: AuthUser) -> str | None:
+    """Super admins may read any library item; others are scoped to their uid."""
+    return None if user.is_super_admin else user.uid
+
+
+def _enrich_library_owner_profiles(items: list[dict]) -> list[dict]:
+    store = get_store()
+    cache: dict[str, str | None] = {}
+    for item in items:
+        uid = item.get("owner_user_id")
+        if not uid:
+            continue
+        if uid not in cache:
+            profile = store.get_user(uid)
+            cache[uid] = profile.email if profile else uid
+        item["owner_email"] = cache[uid]
+    return items
+
+
 @api.get("/library")
 async def get_library(
     user: Annotated[AuthUser, Depends(get_current_user)],
@@ -288,18 +307,37 @@ async def get_library(
     workflow: str | None = None,
     favorites_only: bool = False,
     search: str | None = None,
+    user_id: str | None = None,
+    all_users: bool = False,
 ) -> dict:
+    list_all_users = False
+    target_user_id = user.uid
+
+    if all_users or (user_id and user_id != user.uid):
+        if not user.is_super_admin:
+            raise HTTPException(status_code=403, detail="Super admin access required")
+        if all_users:
+            list_all_users = True
+            target_user_id = None
+        elif user_id:
+            target_user_id = user_id
+
     try:
         items = list_library_items(
-            user_id=user.uid,
+            user_id=target_user_id,
+            all_users=list_all_users,
             days=days,
             workflow=workflow,
             favorites_only=favorites_only,
             search=search,
         )
+        if list_all_users or (target_user_id and target_user_id != user.uid):
+            items = _enrich_library_owner_profiles(items)
     except ValueError as exc:
         return {"items": [], "retention_days": days, "error": str(exc)}
-    return {"items": items, "retention_days": days}
+
+    scope = "all_users" if list_all_users else ("user" if target_user_id != user.uid else "mine")
+    return {"items": items, "retention_days": days, "scope": scope}
 
 
 @api.get("/library/items/{item_id:path}/content")
@@ -311,7 +349,7 @@ async def get_library_item_content(
     if user:
         if not user.is_active:
             raise HTTPException(status_code=403, detail="Account suspended")
-        user_id = user.uid
+        user_id = _library_read_user_id(user)
     elif access and verify_library_content_access(item_id, access):
         user_id = None
     else:
@@ -338,7 +376,11 @@ async def get_library_item_endpoint(
     user: Annotated[AuthUser, Depends(get_current_user)],
 ) -> dict:
     try:
-        return get_library_item(item_id, user_id=user.uid)
+        item = get_library_item(item_id, user_id=_library_read_user_id(user))
+        if item.get("owner_user_id") and item["owner_user_id"] != user.uid:
+            enriched = _enrich_library_owner_profiles([item])
+            return enriched[0]
+        return item
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except FileNotFoundError as exc:
