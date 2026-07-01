@@ -379,7 +379,12 @@
     "recolorFabricLabel": "Recolor fabric",
     "recolorFabricHint": "Dye the textile to your target color while preserving motif scale and openwork structure",
     "fabricColorLabel": "Target fabric color",
-    "fabricColorHint": "Click the swatch or enter a hex value",
+    "fabricColorHint": "Enter a Pantone TCX code (e.g. 12-1403 TCX) or hex value; press Enter or blur to match",
+    "pantoneLabel": "Pantone TCX code",
+    "pantonePlaceholder": "12-1403 TCX",
+    "hexColorLabel": "Hex color",
+    "pantoneResolved": "{{name}} ({{tcx}} TCX) → {{hex}}",
+    "pantoneNotFound": "Pantone TCX code not found. Check the format (e.g. 12-1403 TCX)",
     "displaySceneLabel": "Model display scene",
     "displaySceneHint": "Choose the setting and mood for garment renders",
     "displayScene": {

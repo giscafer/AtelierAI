@@ -28,12 +28,21 @@ def get_fabric_analysis_prompt() -> str:
     )
 
 
-def _build_fabric_recolor_block(recolor_fabric: bool, fabric_color: str) -> str:
+def _build_fabric_recolor_block(
+    recolor_fabric: bool,
+    fabric_color: str,
+    fabric_pantone: str = "",
+) -> str:
     if not recolor_fabric:
         return ""
     color = fabric_color.strip()
+    pantone_line = ""
+    pantone = fabric_pantone.strip()
+    if pantone:
+        pantone_line = f"- Pantone TCX reference: **{pantone}**\n"
     return (
         "\n\n## FABRIC RECOLOR (DIRECTOR OVERRIDE)\n"
+        f"{pantone_line}"
         f"- Target textile color: **{color}** (hex)\n"
         "- Recolor ONLY the fabric textile — preserve pattern geometry, repeat unit, "
         "scale, openwork density, and edge morphology exactly.\n"
@@ -48,6 +57,7 @@ def get_garment_image_prompt(
     *,
     recolor_fabric: bool = False,
     fabric_color: str = "",
+    fabric_pantone: str = "",
     display_scene: str = "runway",
 ) -> str:
     pose = get_scene_pose_hint(display_scene, variation)
@@ -56,7 +66,9 @@ def get_garment_image_prompt(
         constraints_block = (
             f"\n\n## Director's additional constraints\n{extra_constraints.strip()}"
         )
-    recolor_block = _build_fabric_recolor_block(recolor_fabric, fabric_color)
+    recolor_block = _build_fabric_recolor_block(
+        recolor_fabric, fabric_color, fabric_pantone
+    )
     color_rule = (
         "6. **Color**: Recolor the fabric textile to the target color in FABRIC RECOLOR below; "
         "preserve transparency layers and tonal relationships within the textile.\n"
@@ -108,6 +120,7 @@ def get_editorial_grid_prompt(
     *,
     recolor_fabric: bool = False,
     fabric_color: str = "",
+    fabric_pantone: str = "",
     display_scene: str = "runway",
 ) -> str:
     """Four-panel fashion editorial grid layout (image variation 2)."""
@@ -117,7 +130,9 @@ def get_editorial_grid_prompt(
         constraints_block = (
             f"\n\n## Director's additional constraints\n{extra_constraints.strip()}"
         )
-    recolor_block = _build_fabric_recolor_block(recolor_fabric, fabric_color)
+    recolor_block = _build_fabric_recolor_block(
+        recolor_fabric, fabric_color, fabric_pantone
+    )
     color_rule = (
         "3. Recolor the fabric textile to the target color in FABRIC RECOLOR below; "
         "preserve transparency layers within the textile.\n"

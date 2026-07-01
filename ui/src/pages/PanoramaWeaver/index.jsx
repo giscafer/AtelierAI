@@ -22,6 +22,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
+import { lookupPantoneTcx } from '@/lib/pantoneTcx.js';
 import { compressImagesForUpload } from '@/lib/compressImage.js';
 import { useVideoEntitlement } from '@/hooks/useVideoEntitlement.js';
 import {
@@ -39,10 +40,10 @@ const DEFAULT_FABRIC_COLOR = '#C4A77D';
 
 function normalizeHexColor(value) {
   const raw = String(value || '').trim();
-  if (!raw) return DEFAULT_FABRIC_COLOR;
+  if (!raw) return null;
   const withHash = raw.startsWith('#') ? raw : `#${raw}`;
   if (/^#[0-9A-Fa-f]{6}$/.test(withHash)) return withHash.toUpperCase();
-  return DEFAULT_FABRIC_COLOR;
+  return null;
 }
 
 function normalizeStreamLog(event, data) {
@@ -79,6 +80,10 @@ export default function PanoramaWeaverPage() {
   const [includeGrid, setIncludeGrid] = useState(true);
   const [recolorFabric, setRecolorFabric] = useState(false);
   const [fabricColor, setFabricColor] = useState(DEFAULT_FABRIC_COLOR);
+  const [hexInput, setHexInput] = useState(DEFAULT_FABRIC_COLOR);
+  const [pantoneInput, setPantoneInput] = useState('');
+  const [pantoneResolved, setPantoneResolved] = useState(null);
+  const [pantoneError, setPantoneError] = useState('');
   const [displayScene, setDisplayScene] = useState(DEFAULT_DISPLAY_SCENE);
   const [analysis, setAnalysis] = useState('');
   const [imageArtifacts, setImageArtifacts] = useState([]);
@@ -97,6 +102,52 @@ export default function PanoramaWeaverPage() {
 
   const hasGarmentImages = imageArtifacts.length > 0;
   const canGenerateGarments = referenceImages.length > 0 && !loadingImages;
+
+  const applyPantoneLookup = useCallback(() => {
+    const trimmed = pantoneInput.trim();
+    if (!trimmed) {
+      setPantoneError('');
+      setPantoneResolved(null);
+      return true;
+    }
+
+    const match = lookupPantoneTcx(trimmed);
+    if (!match) {
+      setPantoneError(t('panoramaWeaver.pantoneNotFound'));
+      setPantoneResolved(null);
+      return false;
+    }
+
+    setPantoneError('');
+    setPantoneResolved(match);
+    setFabricColor(match.hex);
+    setHexInput(match.hex);
+    setPantoneInput(`${match.tcx} TCX`);
+    return true;
+  }, [pantoneInput, t]);
+
+  const handleHexCommit = useCallback((value) => {
+    const normalized = normalizeHexColor(value);
+    if (!normalized) {
+      setHexInput(fabricColor);
+      return;
+    }
+    setFabricColor(normalized);
+    setHexInput(normalized);
+    setPantoneInput('');
+    setPantoneResolved(null);
+    setPantoneError('');
+  }, [fabricColor]);
+
+  const handleColorPickerChange = useCallback((value) => {
+    const normalized = normalizeHexColor(value);
+    if (!normalized) return;
+    setFabricColor(normalized);
+    setHexInput(normalized);
+    setPantoneInput('');
+    setPantoneResolved(null);
+    setPantoneError('');
+  }, []);
 
   const handleFabricWeaverEvent = useCallback(
     (event, data, phaseHint) => {
@@ -216,6 +267,10 @@ export default function PanoramaWeaverPage() {
       return;
     }
 
+    if (recolorFabric && pantoneInput.trim() && !applyPantoneLookup()) {
+      return;
+    }
+
     setImageError('');
     setVideoError('');
     clearGenerationResults();
@@ -237,6 +292,7 @@ export default function PanoramaWeaverPage() {
           include_grid: includeGrid,
           recolor_fabric: recolorFabric,
           fabric_color: fabricColor,
+          fabric_pantone: pantoneResolved?.tcx ?? '',
           display_scene: displayScene,
         },
         (event, data) => handleFabricWeaverEvent(event, data, 'images'),
@@ -246,6 +302,7 @@ export default function PanoramaWeaverPage() {
       setImageError(t('panoramaWeaver.unknownError'));
     }
   }, [
+    applyPantoneLookup,
     canGenerateGarments,
     clearGenerationResults,
     garmentConstraints,
@@ -253,6 +310,8 @@ export default function PanoramaWeaverPage() {
     includeGrid,
     recolorFabric,
     fabricColor,
+    pantoneInput,
+    pantoneResolved,
     displayScene,
     isApiHealthy,
     referenceImages,
@@ -322,6 +381,10 @@ export default function PanoramaWeaverPage() {
     setIncludeGrid(true);
     setRecolorFabric(false);
     setFabricColor(DEFAULT_FABRIC_COLOR);
+    setHexInput(DEFAULT_FABRIC_COLOR);
+    setPantoneInput('');
+    setPantoneResolved(null);
+    setPantoneError('');
     setDisplayScene(DEFAULT_DISPLAY_SCENE);
     setAnalysis('');
     setImageArtifacts([]);
@@ -504,7 +567,7 @@ export default function PanoramaWeaverPage() {
 
           {recolorFabric && (
             <div className="space-y-2 rounded-lg border bg-muted/20 px-4 py-3">
-              <Label htmlFor="fabric-color">{t('panoramaWeaver.fabricColorLabel')}</Label>
+              <Label htmlFor="pantone-tcx">{t('panoramaWeaver.fabricColorLabel')}</Label>
               <div className="flex flex-wrap items-center gap-3">
                 <label
                   htmlFor="fabric-color"
@@ -516,20 +579,59 @@ export default function PanoramaWeaverPage() {
                     type="color"
                     className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
                     value={fabricColor}
-                    onChange={(e) => setFabricColor(normalizeHexColor(e.target.value))}
+                    onChange={(e) => handleColorPickerChange(e.target.value)}
                     disabled={loadingImages}
                   />
                 </label>
                 <Input
-                  className="w-28 font-mono uppercase"
-                  value={fabricColor}
-                  onChange={(e) => setFabricColor(normalizeHexColor(e.target.value))}
-                  onBlur={(e) => setFabricColor(normalizeHexColor(e.target.value))}
+                  id="pantone-tcx"
+                  className="min-w-[9rem] flex-1 font-mono uppercase"
+                  value={pantoneInput}
+                  placeholder={t('panoramaWeaver.pantonePlaceholder')}
+                  onChange={(e) => {
+                    setPantoneInput(e.target.value);
+                    setPantoneError('');
+                  }}
+                  onBlur={applyPantoneLookup}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      applyPantoneLookup();
+                    }
+                  }}
                   disabled={loadingImages}
-                  aria-label={t('panoramaWeaver.fabricColorLabel')}
+                  aria-label={t('panoramaWeaver.pantoneLabel')}
                 />
-                <span className="text-xs text-muted-foreground">{t('panoramaWeaver.fabricColorHint')}</span>
+                <Input
+                  className="w-28 font-mono uppercase"
+                  value={hexInput}
+                  onChange={(e) => setHexInput(e.target.value.toUpperCase())}
+                  onBlur={(e) => handleHexCommit(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleHexCommit(e.target.value);
+                    }
+                  }}
+                  disabled={loadingImages}
+                  aria-label={t('panoramaWeaver.hexColorLabel')}
+                />
               </div>
+              {pantoneResolved && (
+                <p className="text-xs text-muted-foreground">
+                  {t('panoramaWeaver.pantoneResolved', {
+                    name: pantoneResolved.name,
+                    tcx: pantoneResolved.tcx,
+                    hex: pantoneResolved.hex,
+                  })}
+                </p>
+              )}
+              {pantoneError && (
+                <p className="text-xs text-destructive">{pantoneError}</p>
+              )}
+              {!pantoneResolved && !pantoneError && (
+                <p className="text-xs text-muted-foreground">{t('panoramaWeaver.fabricColorHint')}</p>
+              )}
             </div>
           )}
 

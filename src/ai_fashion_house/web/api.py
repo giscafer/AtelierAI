@@ -89,6 +89,7 @@ class FabricWeaverImagesBody(BaseModel):
     include_grid: bool = True
     recolor_fabric: bool = False
     fabric_color: str = "#C4A77D"
+    fabric_pantone: str = ""
     display_scene: str = DEFAULT_DISPLAY_SCENE
 
     @field_validator("fabric_color")
@@ -218,6 +219,7 @@ def _images_to_dict(body: FabricWeaverImagesBody | GarmentThreeViewBody) -> dict
                 "include_grid": body.include_grid,
                 "recolor_fabric": body.recolor_fabric,
                 "fabric_color": body.fabric_color,
+                "fabric_pantone": body.fabric_pantone,
                 "display_scene": body.display_scene,
             }
             if isinstance(body, FabricWeaverImagesBody)

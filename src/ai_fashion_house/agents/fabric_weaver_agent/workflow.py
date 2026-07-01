@@ -40,6 +40,7 @@ async def run_garment_generation(
     include_grid: bool = True,
     recolor_fabric: bool = False,
     fabric_color: str = "#C4A77D",
+    fabric_pantone: str = "",
     display_scene: str = "runway",
     *,
     emit_log: ProgressCallback | None = None,
@@ -85,6 +86,7 @@ async def run_garment_generation(
         include_grid=include_grid,
         recolor_fabric=recolor_fabric,
         fabric_color=fabric_color,
+        fabric_pantone=fabric_pantone,
         display_scene=display_scene,
         emit_log=emit_log,
     )

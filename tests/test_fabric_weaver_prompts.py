@@ -22,6 +22,18 @@ def test_garment_prompt_with_recolor_includes_target_color():
     assert "Recolor the fabric textile" in prompt
 
 
+def test_garment_prompt_with_recolor_includes_pantone_reference():
+    prompt = get_garment_image_prompt(
+        "analysis",
+        1,
+        recolor_fabric=True,
+        fabric_color="#DCCDBC",
+        fabric_pantone="12-1403",
+    )
+    assert "Pantone TCX reference" in prompt
+    assert "12-1403" in prompt
+
+
 def test_garment_prompt_with_casual_scene():
     prompt = get_garment_image_prompt("analysis", 1, display_scene="casual")
     assert "Everyday lifestyle" in prompt

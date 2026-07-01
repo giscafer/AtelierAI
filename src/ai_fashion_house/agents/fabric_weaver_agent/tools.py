@@ -75,6 +75,7 @@ def _generate_single_garment_image(
     use_grid: bool,
     recolor_fabric: bool,
     fabric_color: str,
+    fabric_pantone: str,
     display_scene: str,
     bucket_uri: str,
     output_folder: Path,
@@ -87,6 +88,7 @@ def _generate_single_garment_image(
             extra_constraints,
             recolor_fabric=recolor_fabric,
             fabric_color=fabric_color,
+            fabric_pantone=fabric_pantone,
             display_scene=display_scene,
         )
         aspect_ratio = "1:1"
@@ -97,6 +99,7 @@ def _generate_single_garment_image(
             extra_constraints,
             recolor_fabric=recolor_fabric,
             fabric_color=fabric_color,
+            fabric_pantone=fabric_pantone,
             display_scene=display_scene,
         )
         aspect_ratio = "3:4"
@@ -139,6 +142,7 @@ async def generate_garment_images(
     include_grid: bool = True,
     recolor_fabric: bool = False,
     fabric_color: str = "#C4A77D",
+    fabric_pantone: str = "",
     display_scene: str = "runway",
     *,
     emit_log: Callable[[str, str], Awaitable[None]] | None = None,
@@ -171,6 +175,7 @@ async def generate_garment_images(
             use_grid=use_grid,
             recolor_fabric=recolor_fabric,
             fabric_color=fabric_color,
+            fabric_pantone=fabric_pantone,
             display_scene=display_scene,
             bucket_uri=bucket_uri,
             output_folder=output_folder,

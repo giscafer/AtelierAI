@@ -379,7 +379,12 @@
     "recolorFabricLabel": "布料换色",
     "recolorFabricHint": "选中后将布料染成目标颜色，花型尺度与镂空结构保持不变",
     "fabricColorLabel": "目标布料颜色",
-    "fabricColorHint": "点击色块或输入十六进制色值",
+    "fabricColorHint": "支持潘通 TCX 色号（如 12-1403 TCX）或十六进制色值；输入色号后按 Enter 或失焦自动匹配",
+    "pantoneLabel": "潘通 TCX 色号",
+    "pantonePlaceholder": "12-1403 TCX",
+    "hexColorLabel": "十六进制色值",
+    "pantoneResolved": "{{name}}（{{tcx}} TCX）→ {{hex}}",
+    "pantoneNotFound": "未找到该潘通 TCX 色号，请检查格式（如 12-1403 TCX）",
     "displaySceneLabel": "模特展示场景",
     "displaySceneHint": "选择成衣效果图的展示环境与氛围",
     "displayScene": {

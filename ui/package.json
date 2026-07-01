@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "generate:pantone-index": "node scripts/generate-pantone-tcx-index.mjs"
   },
   "dependencies": {
     "@fontsource/cormorant-garamond": "^5.2.11",
@@ -52,6 +53,7 @@
     "eslint-plugin-react-hooks": "^5.2.0",
     "eslint-plugin-react-refresh": "^0.4.19",
     "globals": "^16.0.0",
+    "pantone-tcx": "^2.2.4",
     "vite": "^6.3.5"
   }
 }
