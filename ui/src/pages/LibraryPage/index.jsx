@@ -37,6 +37,7 @@ import { apiJson } from '@/lib/apiClient.js';
 import { useVideoEntitlement } from '@/hooks/useVideoEntitlement.js';
 import { downloadLibraryItem, downloadLibraryItemSync, resolveLibraryDownloadUrl } from '@/lib/libraryMedia.js';
 import { LibraryImage, LibraryVideo } from '@/components/LibraryMedia/index.jsx';
+import LibraryLightbox from '@/components/LibraryLightbox/index.jsx';
 import {
   isFabricWeaverWorkflow,
   normalizeFabricWeaverWorkflow,
@@ -237,8 +238,9 @@ export default function LibraryPage() {
 
   const [previewItem, setPreviewItem] = useState(null);
   const [previewGroup, setPreviewGroup] = useState([]);
-  const [lightboxItem, setLightboxItem] = useState(null);
-  const lightboxOpenRef = useRef(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [lightboxIndex, setLightboxIndex] = useState(0);
+  const [lightboxItems, setLightboxItems] = useState([]);
   const [workflowFilter, setWorkflowFilter] = useState('all');
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [searchInput, setSearchInput] = useState('');
@@ -369,21 +371,34 @@ export default function LibraryPage() {
   }, []);
 
   const openLightbox = useCallback((item) => {
-    lightboxOpenRef.current = true;
-    setLightboxItem(item);
-  }, []);
+    const group = previewGroup.some((entry) => entry.id === item.id) ? previewGroup : [item];
+    const index = group.findIndex((entry) => entry.id === item.id);
+    setLightboxItems(group);
+    setLightboxIndex(index >= 0 ? index : 0);
+    setLightboxOpen(true);
+  }, [previewGroup]);
 
   const closeLightbox = useCallback(() => {
-    lightboxOpenRef.current = false;
-    setLightboxItem(null);
+    setLightboxOpen(false);
+    setLightboxItems([]);
   }, []);
 
+  const closePreview = useCallback(() => {
+    closeLightbox();
+    setPreviewItem(null);
+    setPreviewGroup([]);
+  }, [closeLightbox]);
+
   const openPreview = useCallback((group) => {
-    lightboxOpenRef.current = false;
-    setLightboxItem(null);
+    closeLightbox();
     setPreviewItem(group.primary);
     setPreviewGroup(group.items);
-  }, []);
+  }, [closeLightbox]);
+
+  const getLightboxSlideTitle = useCallback(
+    (item) => getGallerySectionLabel(item, t),
+    [t],
+  );
 
   const renderDetailImage = (item) => (
     <div className="group/image relative overflow-hidden rounded-lg border border-border bg-muted">
@@ -404,19 +419,6 @@ export default function LibraryPage() {
       </Button>
     </div>
   );
-
-  useEffect(() => {
-    if (!lightboxItem) return undefined;
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        closeLightbox();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [lightboxItem, closeLightbox]);
 
   useEffect(() => {
     if (previewItem) {
@@ -741,34 +743,46 @@ export default function LibraryPage() {
         open={!!previewItem}
         onOpenChange={(open) => {
           if (!open) {
-            if (lightboxOpenRef.current) {
+            if (lightboxOpen) {
               closeLightbox();
               return;
             }
-            setPreviewItem(null);
-            setPreviewGroup([]);
+            closePreview();
           }
         }}
       >
         <DialogContent
-          className="max-h-[90vh] max-w-3xl overflow-y-auto"
+          hideCloseButton
+          className="flex max-h-[90vh] max-w-3xl flex-col gap-0 overflow-hidden p-0"
+          onInteractOutside={(e) => e.preventDefault()}
+          onPointerDownOutside={(e) => e.preventDefault()}
           onEscapeKeyDown={(e) => {
-            if (lightboxOpenRef.current) {
+            if (lightboxOpen) {
               e.preventDefault();
-              closeLightbox();
             }
           }}
         >
           {previewItem && (
             <>
-              <DialogHeader>
-                <DialogTitle className="font-serif">
+              <DialogHeader className="flex shrink-0 flex-row items-center justify-between space-y-0 border-b px-6 py-4 text-left">
+                <DialogTitle className="font-serif pr-4">
                   {previewGroup.length > 1
                     ? getGroupSessionTitle({ primary: previewItem, items: previewGroup }, t)
                     : (previewItem.caption || getGallerySectionLabel(previewItem, t))}
                 </DialogTitle>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8 shrink-0"
+                  aria-label={t('common.close')}
+                  onClick={closePreview}
+                >
+                  <X className="h-4 w-4" />
+                </Button>
               </DialogHeader>
 
+              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
               {previewGroup.length > 1 ? (
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   {previewGroup.map((item) => (
@@ -928,7 +942,9 @@ export default function LibraryPage() {
               </div>
               )}
 
-              <DialogFooter className="gap-2 sm:gap-0">
+              </div>
+
+              <DialogFooter className="shrink-0 gap-2 border-t px-6 py-4 sm:gap-0">
                 {!readOnlyBrowse && (
                   <Button
                     variant="ghost"
@@ -939,7 +955,7 @@ export default function LibraryPage() {
                     {t('library.delete')}
                   </Button>
                 )}
-                <Button variant="outline" onClick={() => setPreviewItem(null)}>
+                <Button type="button" variant="outline" onClick={closePreview}>
                   {t('common.close')}
                 </Button>
                 <Button
@@ -951,59 +967,16 @@ export default function LibraryPage() {
               </DialogFooter>
             </>
           )}
-
-          {lightboxItem && (
-            <div
-              className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4"
-              role="dialog"
-              aria-modal="true"
-              aria-label={getGallerySectionLabel(lightboxItem, t)}
-              onClick={(e) => {
-                if (e.target === e.currentTarget) closeLightbox();
-              }}
-            >
-              <div
-                className="relative grid max-h-[95vh] w-full max-w-5xl gap-4 overflow-y-auto rounded-lg border bg-background p-6 shadow-lg"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <div className="flex items-start justify-between gap-4 pr-8">
-                  <h2 className="font-serif text-lg font-semibold leading-none">
-                    {getGallerySectionLabel(lightboxItem, t)}
-                  </h2>
-                </div>
-                <div className="overflow-hidden rounded-lg border border-border bg-muted">
-                  <LibraryImage
-                    item={lightboxItem}
-                    alt={getGallerySectionLabel(lightboxItem, t)}
-                    className="mx-auto max-h-[75vh] w-full object-contain"
-                  />
-                </div>
-                <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                  <Button type="button" variant="outline" onClick={closeLightbox}>
-                    {t('common.close')}
-                  </Button>
-                  <Button
-                    type="button"
-                    onClick={(e) => handleDownloadItem(lightboxItem, e)}
-                  >
-                    {t('common.download')}
-                  </Button>
-                </div>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="absolute right-4 top-4 h-8 w-8 opacity-70 hover:opacity-100"
-                  aria-label={t('common.close')}
-                  onClick={closeLightbox}
-                >
-                  <X className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-          )}
         </DialogContent>
       </Dialog>
+
+      <LibraryLightbox
+        open={lightboxOpen}
+        index={lightboxIndex}
+        items={lightboxItems}
+        onClose={closeLightbox}
+        getSlideTitle={getLightboxSlideTitle}
+      />
 
       {/* Delete confirmation */}
       <Dialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>

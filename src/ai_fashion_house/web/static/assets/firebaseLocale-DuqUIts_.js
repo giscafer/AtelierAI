@@ -1,0 +1,1 @@
+import{i}from"./index-D4hnjkgJ.js";function o(t=i.language){const e=(t||"").trim().replace("_","-");if(!e)return"en";const r=e.toLowerCase(),n=r.split("-")[0];return n==="zh"?r==="zh-tw"||r==="zh-hk"||r==="zh-hant"?"zh-TW":"zh-CN":n==="en"?"en":e}export{o as firebaseLocale};

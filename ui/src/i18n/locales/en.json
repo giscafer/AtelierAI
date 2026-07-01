@@ -446,6 +446,8 @@
     "scopeMine": "My works",
     "scopeAllUsers": "All users",
     "readOnlyHint": "Read-only",
+    "lightboxNext": "Next",
+    "lightboxPrevious": "Previous",
     "refresh": "Refresh",
     "empty": "No saved images yet. Generate images in any workflow and they will appear here.",
     "loadError": "Could not load the library. Check GCS configuration and try again.",

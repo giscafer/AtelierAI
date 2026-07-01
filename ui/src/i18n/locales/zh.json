@@ -446,6 +446,8 @@
     "scopeMine": "我的作品",
     "scopeAllUsers": "全部用户",
     "readOnlyHint": "只读浏览",
+    "lightboxNext": "下一张",
+    "lightboxPrevious": "上一张",
     "refresh": "刷新",
     "empty": "暂无已保存的图片。在各工作流中生成图片后，会自动出现在这里。",
     "loadError": "无法加载作品库，请确认 GCS 配置后重试。",
