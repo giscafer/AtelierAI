@@ -58,3 +58,31 @@ def test_editorial_grid_prompt_with_recolor_includes_target_color():
     )
     assert "FABRIC RECOLOR" in prompt
     assert "#112233" in prompt
+    assert "MANDATORY" in prompt
+    assert "EVERY panel" in prompt
+    assert "identical RECOLORED textile" in prompt
+
+
+def test_editorial_grid_prompt_with_recolor_and_constraints_defers_to_director():
+    prompt = get_editorial_grid_prompt(
+        "analysis",
+        "keep ivory bodice, recolor skirt only",
+        recolor_fabric=True,
+        fabric_color="#112233",
+    )
+    assert "DIRECTOR DEFAULT" in prompt
+    assert "Director's additional constraints" in prompt
+    assert "keep ivory bodice" in prompt
+    assert "MANDATORY" not in prompt
+
+
+def test_garment_prompt_with_recolor_without_constraints_is_mandatory():
+    prompt = get_garment_image_prompt(
+        "analysis",
+        1,
+        recolor_fabric=True,
+        fabric_color="#AABBCC",
+    )
+    assert "COLOR AUTHORITY" in prompt
+    assert "MANDATORY" in prompt
+    assert "mandatory recolored target color" in prompt
