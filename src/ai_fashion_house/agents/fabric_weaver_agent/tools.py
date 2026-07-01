@@ -12,7 +12,9 @@ from PIL import Image
 from ai_fashion_house.agents.fabric_weaver_agent.prompts import (
     get_editorial_grid_prompt,
     get_fabric_analysis_prompt,
+    get_fabric_dna_prompt,
     get_garment_image_prompt,
+    get_pattern_variation_grid_prompt,
     get_scene_video_prompt,
 )
 from ai_fashion_house.utils.genai_client import (
@@ -62,6 +64,15 @@ def analyze_fabric_reference(image_gcs_uris: list[str], mime_types: list[str]) -
     return generate_vision_from_gcs_multi(
         image_gcs_uris,
         get_fabric_analysis_prompt(),
+        mime_types=mime_types,
+    )
+
+
+def analyze_fabric_dna(image_gcs_uris: list[str], mime_types: list[str]) -> str:
+    """Extract transferable Fabric DNA for pattern variation design."""
+    return generate_vision_from_gcs_multi(
+        image_gcs_uris,
+        get_fabric_dna_prompt(),
         mime_types=mime_types,
     )
 
@@ -185,6 +196,62 @@ async def generate_garment_images(
         results.append(result)
 
     return results
+
+
+def generate_pattern_variation_grid(
+    fabric_dna: str,
+    session_id: str,
+    *,
+    design_direction: str = "",
+    variation_strategy: str = "balanced",
+    recolor_fabric: bool = False,
+    fabric_color: str = "#C4A77D",
+    fabric_pantone: str = "",
+    reference_gcs_uris: list[str] | None = None,
+    reference_mime_types: list[str] | None = None,
+) -> dict[str, str]:
+    """Generate a single 2x2 textile pattern variation board."""
+    bucket_uri = os.getenv("MEDIA_FILES_BUCKET_GCS_URI")
+    output_folder = Path(os.getenv("OUTPUT_FOLDER", "outputs"))
+    output_folder.mkdir(parents=True, exist_ok=True)
+
+    if not bucket_uri:
+        raise ValueError("MEDIA_FILES_BUCKET_GCS_URI environment variable is not set.")
+
+    prompt = get_pattern_variation_grid_prompt(
+        fabric_dna,
+        design_direction,
+        variation_strategy=variation_strategy,
+        recolor_fabric=recolor_fabric,
+        fabric_color=fabric_color,
+        fabric_pantone=fabric_pantone,
+    )
+    generated = generate_image_from_prompt(
+        prompt=prompt,
+        aspect_ratio="1:1",
+        output_gcs_uri=bucket_uri,
+        gcs_blob_path=f"fabric_weaver/{session_id}/pattern_variation_grid.png",
+        reference_image_uris=reference_gcs_uris,
+        reference_mime_types=reference_mime_types,
+    )
+    gcs_uri = generated["gcs_uri"]
+    if not gcs_uri:
+        raise ValueError("Missing GCS URI for pattern variation grid.")
+
+    image_bytes = generated["bytes"]
+    image_mime = generated["mime_type"]
+    filename = "fabric_pattern_variation_grid.png"
+    local_path = output_folder / filename
+    Image.open(BytesIO(image_bytes)).save(local_path)
+    logger.info("Saved pattern variation grid to %s", local_path)
+
+    return {
+        "filename": filename,
+        "gcs_uri": gcs_uri,
+        "mime_type": image_mime,
+        "bytes": image_bytes,
+        "is_grid": True,
+    }
 
 
 def _try_generate_video(prompt: str, gcs_image_uri: Optional[str] = None):

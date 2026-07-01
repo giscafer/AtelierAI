@@ -103,6 +103,7 @@
     "creditEstimateLabels": {
       "start_design": "Design Studio (full session)",
       "fabric_weaver_images": "Panorama Weaver (garment renders)",
+      "fabric_weaver_pattern_variations": "Panorama Weaver (pattern variations)",
       "garment_three_view": "Garment Three Views",
       "video": "Motion video (8 sec)"
     },
@@ -364,7 +365,9 @@
   "panoramaWeaver": {
     "eyebrow": "Fabric to runway",
     "title": "Panorama Weaver",
-    "subtitle": "Upload up to 2 fabric reference images, add creative notes, then generate garment renders. Optional motion video from a selected render.",
+    "subtitle": "Upload fabric references to generate garment renders or explore new pattern designs in the same material language.",
+    "modeGarment": "Garment renders",
+    "modePattern": "Pattern variations",
     "garmentSection": "Garment renders",
     "videoSection": "Motion video",
     "videoOptional": "Optional — requires garment renders first",
@@ -393,6 +396,26 @@
       "office": "Office / workplace"
     },
     "generateGarments": "Weave garment renders",
+    "patternSection": "Pattern variations",
+    "patternSectionHint": "Preserve the reference fabric's material DNA and generate a four-quadrant pattern design board — not a garment render.",
+    "designDirectionLabel": "Design direction (optional)",
+    "designDirectionPlaceholder": "e.g. Keep the lace quality but explore more modern geometric motifs",
+    "variationStrategyLabel": "Variation strategy",
+    "variationStrategy": {
+      "balanced": "Balanced mix",
+      "botanical": "Botanical rework",
+      "geometric": "Geometric",
+      "sparse": "Sparse / openwork",
+      "edge": "Edge structure",
+      "color": "Colorway"
+    },
+    "patternOutputHint": "Outputs one four-quadrant board with four distinct motif directions.",
+    "generatePatterns": "Generate pattern designs",
+    "generatingPatterns": "Analyzing Fabric DNA and generating pattern designs…",
+    "dnaTitle": "Fabric DNA analysis",
+    "patternGridImage": "Four-quadrant pattern board",
+    "useAsGarmentReference": "Continue with garment renders",
+    "patternDraftDisclaimer": "Design drafts for proposal discussion — not production CAD or embroidery machine files.",
     "generatingImages": "Analyzing fabric and weaving garment renders…",
     "analysisTitle": "Fabric analysis",
     "selectImage": "Select reference render",
@@ -414,6 +437,7 @@
     "progressHintInline": "This may take a while — use the button at bottom-right to follow live progress and logs.",
     "openProgress": "Open generation progress",
     "progressTitle": "Panorama Weaver · Progress",
+    "progressTitlePattern": "Pattern variations · Progress",
     "progressTitleVideo": "Motion video · Progress",
     "progressRunning": "Working on your request…",
     "progressDone": "Task finished — expand entries below for details.",
@@ -425,6 +449,13 @@
         "upload": "Upload references",
         "analyze": "Analyze fabric scale",
         "generate": "Render garments",
+        "save": "Finalize output",
+        "done": "Complete"
+      },
+      "pattern_variations": {
+        "upload": "Upload references",
+        "analyze": "Analyze Fabric DNA",
+        "generate": "Generate pattern board",
         "save": "Finalize output",
         "done": "Complete"
       },

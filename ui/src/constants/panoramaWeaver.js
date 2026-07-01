@@ -10,3 +10,15 @@ export const DISPLAY_SCENE_OPTIONS = [
   DISPLAY_SCENE_CASUAL,
   DISPLAY_SCENE_OFFICE,
 ];
+
+export const PAGE_MODE_GARMENT = 'garment';
+export const PAGE_MODE_PATTERN = 'pattern';
+
+export const VARIATION_STRATEGY_OPTIONS = [
+  'balanced',
+  'botanical',
+  'geometric',
+  'sparse',
+  'edge',
+  'color',
+];

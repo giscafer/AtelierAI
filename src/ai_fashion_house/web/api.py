@@ -33,6 +33,7 @@ from ai_fashion_house.web.jobs import job_registry
 from ai_fashion_house.web.sse import format_sse_event, sse_event_generator
 from ai_fashion_house.web.workflows import (
     run_fabric_weaver_images,
+    run_fabric_weaver_pattern_variations,
     run_fabric_weaver_video,
     run_garment_three_view,
     run_library_video,
@@ -117,6 +118,41 @@ class FabricWeaverVideoBody(BaseModel):
     session_id: str
     selected_image: int
     scene_description: str = ""
+
+
+PATTERN_VARIATION_STRATEGIES = frozenset(
+    {"balanced", "botanical", "geometric", "sparse", "edge", "color"}
+)
+
+
+class FabricPatternVariationsBody(BaseModel):
+    images: list[ImagePayload]
+    session_id: str | None = None
+    design_direction: str = ""
+    variation_strategy: str = "balanced"
+    recolor_fabric: bool = False
+    fabric_color: str = "#C4A77D"
+    fabric_pantone: str = ""
+
+    @field_validator("fabric_color")
+    @classmethod
+    def validate_pattern_fabric_color(cls, value: str) -> str:
+        normalized = value.strip().upper()
+        if not normalized.startswith("#"):
+            normalized = f"#{normalized}"
+        if len(normalized) != 7 or not all(c in "0123456789ABCDEF" for c in normalized[1:]):
+            raise ValueError("fabric_color must be a valid hex color (e.g. #C4A77D)")
+        return normalized
+
+    @field_validator("variation_strategy")
+    @classmethod
+    def validate_variation_strategy(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if normalized not in PATTERN_VARIATION_STRATEGIES:
+            raise ValueError(
+                f"variation_strategy must be one of: {', '.join(sorted(PATTERN_VARIATION_STRATEGIES))}"
+            )
+        return normalized
 
 
 class GarmentThreeViewBody(BaseModel):
@@ -225,6 +261,18 @@ def _images_to_dict(body: FabricWeaverImagesBody | GarmentThreeViewBody) -> dict
             if isinstance(body, FabricWeaverImagesBody)
             else {"aspect_ratio": body.aspect_ratio}
         ),
+    }
+
+
+def _pattern_variations_to_dict(body: FabricPatternVariationsBody) -> dict[str, Any]:
+    return {
+        "images": [img.model_dump() for img in body.images],
+        "session_id": body.session_id,
+        "design_direction": body.design_direction,
+        "variation_strategy": body.variation_strategy,
+        "recolor_fabric": body.recolor_fabric,
+        "fabric_color": body.fabric_color,
+        "fabric_pantone": body.fabric_pantone,
     }
 
 
@@ -530,6 +578,24 @@ async def workflow_lace_visual_images_alias(
     request: Request,
 ) -> Response:
     return await workflow_fabric_weaver_images(body, user, request)
+
+
+@api.post("/workflows/fabric-weaver/pattern-variations", response_model=None)
+async def workflow_fabric_weaver_pattern_variations(
+    body: FabricPatternVariationsBody,
+    user: Annotated[AuthUser, Depends(get_current_user)],
+    request: Request,
+) -> Response:
+    payload = _pattern_variations_to_dict(body)
+    return _start_workflow_job(
+        user,
+        request,
+        workflow="fabric_weaver",
+        phase="pattern_variations",
+        session_id=body.session_id,
+        payload=payload,
+        coro_factory=run_fabric_weaver_pattern_variations,
+    )
 
 
 @api.post("/workflows/fabric-weaver/video", response_model=None)

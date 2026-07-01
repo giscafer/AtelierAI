@@ -31,6 +31,13 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
@@ -90,6 +97,7 @@ const MARKETING_FILE_ORDER = {
 const FABRIC_WEAVER_FILE_ORDER = {
   'garment_image_1.png': 0,
   'garment_image_2.png': 1,
+  'fabric_pattern_variation_grid.png': 2,
 };
 
 const THREE_VIEW_FILE_ORDER = {
@@ -143,6 +151,9 @@ function getGallerySectionLabel(item, t) {
     return t(`home.gallery.${key}`);
   }
   if (isFabricWeaverWorkflow(item.workflow)) {
+    if (item.filename === 'fabric_pattern_variation_grid.png') {
+      return t('panoramaWeaver.patternGridImage');
+    }
     if (item.filename === 'garment_image_2.png') return t('panoramaWeaver.gridImage');
     return t('panoramaWeaver.imageN', { n: 1 });
   }
@@ -595,23 +606,25 @@ export default function LibraryPage() {
         <Label htmlFor="library-scope" className="shrink-0 text-sm text-muted-foreground">
           {t('library.scopeLabel')}
         </Label>
-        <select
-          id="library-scope"
-          className="h-9 w-full max-w-md rounded-md border border-input bg-background px-3 text-sm sm:w-auto"
-          value={libraryScope}
-          onChange={(e) => setLibraryScope(e.target.value)}
-        >
-          <option value="mine">{t('library.scopeMine')}</option>
-          <option value="public">{t('library.scopePublic')}</option>
-          {isSuperAdmin && <option value="all">{t('library.scopeAllUsers')}</option>}
-          {isSuperAdmin && adminUsers
-            .filter((u) => u.uid !== profile?.uid)
-            .map((u) => (
-              <option key={u.uid} value={u.uid}>
-                {u.email || u.display_name || u.uid}
-              </option>
-            ))}
-        </select>
+        <Select value={libraryScope} onValueChange={setLibraryScope}>
+          <SelectTrigger id="library-scope" className="h-9 w-full max-w-md sm:w-[280px]" aria-label={t('library.scopeLabel')}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="mine">{t('library.scopeMine')}</SelectItem>
+            <SelectItem value="public">{t('library.scopePublic')}</SelectItem>
+            {isSuperAdmin && (
+              <SelectItem value="all">{t('library.scopeAllUsers')}</SelectItem>
+            )}
+            {isSuperAdmin && adminUsers
+              .filter((u) => u.uid !== profile?.uid)
+              .map((u) => (
+                <SelectItem key={u.uid} value={u.uid}>
+                  {u.email || u.display_name || u.uid}
+                </SelectItem>
+              ))}
+          </SelectContent>
+        </Select>
         {readOnlyBrowse && (
           <Badge variant="outline" className="w-fit text-xs font-normal">
             {t('library.readOnlyHint')}

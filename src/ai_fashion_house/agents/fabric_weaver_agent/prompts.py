@@ -28,6 +28,21 @@ def get_fabric_analysis_prompt() -> str:
     )
 
 
+VARIATION_STRATEGY_LABELS: dict[str, str] = {
+    "balanced": "",
+    "botanical": "Emphasize botanical / floral rework with new flower and leaf structures.",
+    "geometric": "Emphasize geometric or lattice reinterpretation of the motif language.",
+    "sparse": "Emphasize sparser mesh and openwork with more negative space.",
+    "edge": "Emphasize denser ornamental motifs and scalloped-edge structures.",
+    "color": "Emphasize colorway variation while preserving material and craft DNA.",
+}
+
+
+def _format_variation_strategy(strategy: str) -> str:
+    key = (strategy or "balanced").strip().lower()
+    return VARIATION_STRATEGY_LABELS.get(key, "")
+
+
 def get_fabric_dna_prompt() -> str:
     return (
         "你是一位高级面料设计总监与纺织工艺分析师。"
@@ -134,8 +149,9 @@ def get_pattern_variation_grid_prompt(
             f"\n\n## User design direction\n{design_direction.strip()}"
         )
     strategy_block = ""
-    if variation_strategy.strip() and variation_strategy != "balanced":
-        strategy_block = f"\n\n## Variation strategy\n{variation_strategy.strip()}"
+    strategy_hint = _format_variation_strategy(variation_strategy)
+    if strategy_hint:
+        strategy_block = f"\n\n## Variation strategy\n{strategy_hint}"
     has_constraints = _has_extra_constraints(design_direction)
     recolor_block = _build_fabric_recolor_block(
         recolor_fabric,

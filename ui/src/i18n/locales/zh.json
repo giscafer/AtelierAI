@@ -103,6 +103,7 @@
     "creditEstimateLabels": {
       "start_design": "设计工坊（完整会话）",
       "fabric_weaver_images": "全景织造师（成图）",
+      "fabric_weaver_pattern_variations": "全景织造师（花纹变体）",
       "garment_three_view": "服装三视图",
       "video": "秀场视频（8 秒）"
     },
@@ -364,7 +365,9 @@
   "panoramaWeaver": {
     "eyebrow": "从面料到秀场",
     "title": "全景织造师",
-    "subtitle": "最多上传 2 张面料参考图，补充创意要求后一键成衣效果图；还可基于成衣图生成视频。",
+    "subtitle": "上传面料参考图，生成成衣效果图或探索同材质语境下的新花纹设计稿。",
+    "modeGarment": "成衣效果图",
+    "modePattern": "花纹变体设计",
     "garmentSection": "成衣生图",
     "videoSection": "动态秀场",
     "videoOptional": "需先完成成衣生图",
@@ -393,6 +396,26 @@
       "office": "职场上班"
     },
     "generateGarments": "匠心织就",
+    "patternSection": "花纹变体设计",
+    "patternSectionHint": "保留参考布料的材质与工艺语言，生成四宫格新花纹设计稿（非成衣渲染）。",
+    "designDirectionLabel": "设计方向（可选）",
+    "designDirectionPlaceholder": "例如：保持高级蕾丝质感，生成更现代几何花型",
+    "variationStrategyLabel": "变体策略",
+    "variationStrategy": {
+      "balanced": "综合变化",
+      "botanical": "花卉重构",
+      "geometric": "几何化",
+      "sparse": "疏密调整",
+      "edge": "边缘结构变化",
+      "color": "色彩变化"
+    },
+    "patternOutputHint": "固定输出 1 张四宫格设计稿，含 4 个不同花型方向。",
+    "generatePatterns": "生成花纹设计稿",
+    "generatingPatterns": "正在解析 Fabric DNA 并生成花纹设计稿…",
+    "dnaTitle": "Fabric DNA 解析",
+    "patternGridImage": "四宫格花纹设计稿",
+    "useAsGarmentReference": "作为成衣面料继续生成",
+    "patternDraftDisclaimer": "设计稿仅供提案讨论，非可直接投产的 CAD / 刺绣机文件。",
     "generatingImages": "正在解析面料并匠心织就，请稍候…",
     "analysisTitle": "面料解析结果",
     "selectImage": "选择参考成衣图",
@@ -414,6 +437,7 @@
     "progressHintInline": "生成需要一些时间，可点击右下角按钮查看实时进度与调用日志。",
     "openProgress": "打开生成进度",
     "progressTitle": "匠心织就 · 生成进度",
+    "progressTitlePattern": "花纹变体 · 生成进度",
     "progressTitleVideo": "动态视频 · 生成进度",
     "progressRunning": "正在处理，请稍候…",
     "progressDone": "本次任务已完成，可展开查看详细日志。",
@@ -425,6 +449,13 @@
         "upload": "上传参考图",
         "analyze": "解析面料比例",
         "generate": "生成成衣效果图",
+        "save": "保存结果",
+        "done": "完成"
+      },
+      "pattern_variations": {
+        "upload": "上传参考图",
+        "analyze": "解析 Fabric DNA",
+        "generate": "生成花纹设计稿",
         "save": "保存结果",
         "done": "完成"
       },

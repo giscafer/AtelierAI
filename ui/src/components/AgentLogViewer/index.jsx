@@ -12,6 +12,7 @@ const EVENT_META = {
   artifact: { variant: 'info', icon: ImageIcon },
   error: { variant: 'outline', icon: AlertCircle },
   fabric_weaver_images_complete: { variant: 'success', icon: CheckCircle2 },
+  fabric_weaver_pattern_variations_complete: { variant: 'success', icon: CheckCircle2 },
   fabric_weaver_video_complete: { variant: 'success', icon: CheckCircle2 },
   done: { variant: 'outline', icon: CheckCircle2 },
 };
@@ -59,7 +60,11 @@ export default function AgentLogViewer({ logs }) {
         } else if (event === 'error') {
           summaryText = typeof data === 'string' ? data : data.message || t('logs.error');
           detailContent = typeof data === 'object' ? JSON.stringify(data, null, 2) : String(data);
-        } else if (event === 'fabric_weaver_images_complete' || event === 'fabric_weaver_video_complete') {
+        } else if (
+          event === 'fabric_weaver_images_complete'
+          || event === 'fabric_weaver_pattern_variations_complete'
+          || event === 'fabric_weaver_video_complete'
+        ) {
           summaryText = t('logs.complete');
           detailContent = JSON.stringify(sanitizePayload(data), null, 2);
         } else if (event === 'done') {

@@ -15,6 +15,7 @@ from google.genai import types
 
 from ai_fashion_house.agents.fabric_weaver_agent.workflow import (
     run_garment_generation,
+    run_pattern_variation_generation,
     run_video_from_gcs_uri,
     run_video_generation,
 )
@@ -22,6 +23,7 @@ from ai_fashion_house.agents.garment_three_view_agent.workflow import run_three_
 from ai_fashion_house.agents.marketing_agent.agent import root_agent
 from ai_fashion_house.constants.workflows import (
     FABRIC_WEAVER_IMAGES_COMPLETE,
+    FABRIC_WEAVER_PATTERN_VARIATIONS_COMPLETE,
     FABRIC_WEAVER_VIDEO_COMPLETE,
     FABRIC_WEAVER_WORKFLOW,
 )
@@ -350,6 +352,149 @@ async def run_fabric_weaver_images(job: Job, data: dict) -> None:
                 job_id=job.id,
                 status="failed",
                 phase="images",
+            )
+    finally:
+        await emitter.close()
+
+
+async def run_fabric_weaver_pattern_variations(job: Job, data: dict) -> None:
+    emitter = QueueEmitter(job.queue)
+    session_id = data.get("session_id", str(uuid.uuid4()))
+    design_direction = data.get("design_direction", "")
+    variation_strategy = data.get("variation_strategy", "balanced")
+    recolor_fabric = data.get("recolor_fabric", False)
+    fabric_color = data.get("fabric_color", "#C4A77D")
+    fabric_pantone = data.get("fabric_pantone", "")
+    images_payload = _normalize_images_payload(data)
+
+    if not images_payload:
+        await emitter.emit(
+            "error",
+            {
+                "workflow": FABRIC_WEAVER_WORKFLOW,
+                "phase": "pattern_variations",
+                "message": "No image provided.",
+            },
+        )
+        await emitter.done(
+            job.id, FABRIC_WEAVER_WORKFLOW, phase="pattern_variations", status="failed"
+        )
+        await emitter.close()
+        refund_workflow_job(job.user_id, job.id)
+        return
+
+    await emitter.emit(
+        "log",
+        {
+            "workflow": FABRIC_WEAVER_WORKFLOW,
+            "phase": "pattern_variations",
+            "stage": "upload",
+            "message": "正在解析面料 DNA 并规划花纹变体…",
+        },
+    )
+
+    async def emit_progress(stage: str, message: str) -> None:
+        await emitter.emit(
+            "log",
+            {
+                "workflow": FABRIC_WEAVER_WORKFLOW,
+                "phase": "pattern_variations",
+                "stage": stage,
+                "message": message,
+            },
+        )
+
+    try:
+        result = await run_pattern_variation_generation(
+            images_payload,
+            session_id,
+            design_direction,
+            variation_strategy=variation_strategy,
+            recolor_fabric=recolor_fabric,
+            fabric_color=fabric_color,
+            fabric_pantone=fabric_pantone,
+            emit_log=emit_progress,
+        )
+
+        await emitter.emit(
+            "text_response",
+            {
+                "workflow": FABRIC_WEAVER_WORKFLOW,
+                "phase": "pattern_variations",
+                "author": "fabric_weaver_director",
+                "text": result["fabric_dna"],
+                "is_final": True,
+            },
+        )
+
+        for artifact in result["artifacts"]:
+            await emitter.emit(
+                "artifact",
+                {
+                    "workflow": FABRIC_WEAVER_WORKFLOW,
+                    "phase": "pattern_variations",
+                    **artifact,
+                },
+            )
+            await emit_progress(
+                "save",
+                f"已生成 {artifact.get('filename', '花纹设计稿')}",
+            )
+
+        await emit_progress("save", "正在保存至作品库…")
+        await asyncio.to_thread(
+            persist_artifacts_to_library,
+            result["artifacts"],
+            workflow=FABRIC_WEAVER_WORKFLOW,
+            user_id=job.user_id,
+            session_id=result["session_id"],
+        )
+
+        await emitter.emit(
+            FABRIC_WEAVER_PATTERN_VARIATIONS_COMPLETE,
+            {
+                "workflow": FABRIC_WEAVER_WORKFLOW,
+                "phase": "pattern_variations",
+                "session_id": result["session_id"],
+            },
+        )
+        await emit_progress("done", "花纹变体设计稿生成完成")
+        await emitter.done(
+            job.id,
+            FABRIC_WEAVER_WORKFLOW,
+            phase="pattern_variations",
+            session_id=result["session_id"],
+        )
+        if job.user_id:
+            record_workflow_complete(
+                job.user_id,
+                workflow=FABRIC_WEAVER_WORKFLOW,
+                job_id=job.id,
+                status="success",
+                session_id=result["session_id"],
+                phase="pattern_variations",
+            )
+    except Exception as exc:
+        logger.error("Fabric pattern variation generation error: %s", exc)
+        logger.debug(traceback.format_exc())
+        await emitter.emit(
+            "error",
+            {
+                "workflow": FABRIC_WEAVER_WORKFLOW,
+                "phase": "pattern_variations",
+                "message": str(exc),
+            },
+        )
+        await emitter.done(
+            job.id, FABRIC_WEAVER_WORKFLOW, phase="pattern_variations", status="failed"
+        )
+        if job.user_id:
+            record_workflow_complete(
+                job.user_id,
+                workflow=FABRIC_WEAVER_WORKFLOW,
+                job_id=job.id,
+                status="failed",
+                phase="pattern_variations",
             )
     finally:
         await emitter.close()

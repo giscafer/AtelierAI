@@ -20,7 +20,15 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Separator } from '@/components/ui/separator';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { TextareaField } from '@/components/ui/textarea-field';
 import { cn } from '@/lib/utils';
 import { lookupPantoneTcx } from '@/lib/pantoneTcx.js';
 import { compressImagesForUpload } from '@/lib/compressImage.js';
@@ -28,15 +36,20 @@ import { useVideoEntitlement } from '@/hooks/useVideoEntitlement.js';
 import {
   DEFAULT_DISPLAY_SCENE,
   DISPLAY_SCENE_OPTIONS,
+  PAGE_MODE_GARMENT,
+  PAGE_MODE_PATTERN,
+  VARIATION_STRATEGY_OPTIONS,
 } from '@/constants/panoramaWeaver.js';
 import {
   isFabricWeaverWorkflow,
   WS_FABRIC_WEAVER_IMAGES_COMPLETE,
+  WS_FABRIC_WEAVER_PATTERN_VARIATIONS_COMPLETE,
   WS_FABRIC_WEAVER_VIDEO_COMPLETE,
 } from '@/constants/workflows.js';
 
 const MAX_REFERENCE_IMAGES = 2;
 const DEFAULT_FABRIC_COLOR = '#C4A77D';
+const DESIGN_DIRECTION_MAX_LENGTH = 200;
 
 function normalizeHexColor(value) {
   const raw = String(value || '').trim();
@@ -73,7 +86,9 @@ export default function PanoramaWeaverPage() {
   const fileInputRef = useRef(null);
 
   const [loadingImages, setLoadingImages] = useState(false);
+  const [loadingPatterns, setLoadingPatterns] = useState(false);
   const [loadingVideo, setLoadingVideo] = useState(false);
+  const [pageMode, setPageMode] = useState(PAGE_MODE_GARMENT);
   const [sessionId, setSessionId] = useState(null);
   const [referenceImages, setReferenceImages] = useState([]);
   const [garmentConstraints, setGarmentConstraints] = useState('');
@@ -85,12 +100,17 @@ export default function PanoramaWeaverPage() {
   const [pantoneResolved, setPantoneResolved] = useState(null);
   const [pantoneError, setPantoneError] = useState('');
   const [displayScene, setDisplayScene] = useState(DEFAULT_DISPLAY_SCENE);
+  const [designDirection, setDesignDirection] = useState('');
+  const [variationStrategy, setVariationStrategy] = useState('balanced');
   const [analysis, setAnalysis] = useState('');
+  const [patternAnalysis, setPatternAnalysis] = useState('');
   const [imageArtifacts, setImageArtifacts] = useState([]);
+  const [patternArtifacts, setPatternArtifacts] = useState([]);
   const [videoArtifacts, setVideoArtifacts] = useState([]);
   const [selectedImage, setSelectedImage] = useState('1');
   const [sceneDescription, setSceneDescription] = useState('');
   const [imageError, setImageError] = useState('');
+  const [patternError, setPatternError] = useState('');
   const [videoError, setVideoError] = useState('');
   const [streamLogs, setStreamLogs] = useState([]);
   const [streamPhase, setStreamPhase] = useState('images');
@@ -101,7 +121,10 @@ export default function PanoramaWeaverPage() {
   }, []);
 
   const hasGarmentImages = imageArtifacts.length > 0;
-  const canGenerateGarments = referenceImages.length > 0 && !loadingImages;
+  const hasPatternImages = patternArtifacts.length > 0;
+  const isUploadBusy = loadingImages || loadingPatterns;
+  const canGenerateGarments = referenceImages.length > 0 && !isUploadBusy;
+  const canGeneratePatterns = referenceImages.length > 0 && !isUploadBusy;
 
   const applyPantoneLookup = useCallback(() => {
     const trimmed = pantoneInput.trim();
@@ -158,7 +181,9 @@ export default function PanoramaWeaverPage() {
         appendStreamLog(event, data);
       }
 
-      if (event === WS_FABRIC_WEAVER_IMAGES_COMPLETE || event === WS_FABRIC_WEAVER_VIDEO_COMPLETE) {
+      if (event === WS_FABRIC_WEAVER_IMAGES_COMPLETE
+        || event === WS_FABRIC_WEAVER_PATTERN_VARIATIONS_COMPLETE
+        || event === WS_FABRIC_WEAVER_VIDEO_COMPLETE) {
         appendStreamLog(event, data);
       }
 
@@ -166,9 +191,15 @@ export default function PanoramaWeaverPage() {
         setAnalysis(data.text);
       }
 
+      if (event === 'text_response' && phase === 'pattern_variations' && data.text) {
+        setPatternAnalysis(data.text);
+      }
+
       if (event === 'artifact') {
         if (phase === 'images') {
           setImageArtifacts((prev) => [...prev, data]);
+        } else if (phase === 'pattern_variations') {
+          setPatternArtifacts((prev) => [...prev, data]);
         } else if (phase === 'video') {
           setVideoArtifacts((prev) => [...prev, data]);
         }
@@ -178,6 +209,12 @@ export default function PanoramaWeaverPage() {
         setSessionId(data.session_id);
         setLoadingImages(false);
         setImageError('');
+      }
+
+      if (event === WS_FABRIC_WEAVER_PATTERN_VARIATIONS_COMPLETE) {
+        setSessionId(data.session_id);
+        setLoadingPatterns(false);
+        setPatternError('');
       }
 
       if (event === WS_FABRIC_WEAVER_VIDEO_COMPLETE) {
@@ -190,6 +227,9 @@ export default function PanoramaWeaverPage() {
         if (phase === 'video') {
           setVideoError(message);
           setLoadingVideo(false);
+        } else if (phase === 'pattern_variations') {
+          setPatternError(message);
+          setLoadingPatterns(false);
         } else {
           setImageError(message);
           setLoadingImages(false);
@@ -199,6 +239,8 @@ export default function PanoramaWeaverPage() {
       if (event === 'done') {
         if (phase === 'video' || phaseHint === 'video') {
           setLoadingVideo(false);
+        } else if (phase === 'pattern_variations' || phaseHint === 'pattern_variations') {
+          setLoadingPatterns(false);
         } else {
           setLoadingImages(false);
         }
@@ -209,7 +251,9 @@ export default function PanoramaWeaverPage() {
 
   const clearGenerationResults = useCallback(() => {
     setAnalysis('');
+    setPatternAnalysis('');
     setImageArtifacts([]);
+    setPatternArtifacts([]);
     setVideoArtifacts([]);
     setSessionId(null);
     setSelectedImage('1');
@@ -319,6 +363,85 @@ export default function PanoramaWeaverPage() {
     t,
   ]);
 
+  const handleGeneratePatterns = useCallback(async () => {
+    if (!canGeneratePatterns) return;
+    if (!isApiHealthy) {
+      setPatternError(t('panoramaWeaver.apiError'));
+      return;
+    }
+
+    if (recolorFabric && pantoneInput.trim() && !applyPantoneLookup()) {
+      return;
+    }
+
+    setPatternError('');
+    setVideoError('');
+    clearGenerationResults();
+    setStreamLogs([]);
+    setStreamPhase('pattern_variations');
+    setStreamPanelOpen(false);
+    setLoadingPatterns(true);
+
+    const newSessionId = crypto.randomUUID();
+    try {
+      const images = await compressImagesForUpload(referenceImages.map(({ file }) => file));
+
+      await runWorkflowJob(
+        'fabric-weaver/pattern-variations',
+        {
+          session_id: newSessionId,
+          images,
+          design_direction: designDirection.trim(),
+          variation_strategy: variationStrategy,
+          recolor_fabric: recolorFabric,
+          fabric_color: fabricColor,
+          fabric_pantone: pantoneResolved?.tcx ?? '',
+        },
+        (event, data) => handleFabricWeaverEvent(event, data, 'pattern_variations'),
+      );
+    } catch {
+      setLoadingPatterns(false);
+      setPatternError(t('panoramaWeaver.unknownError'));
+    }
+  }, [
+    applyPantoneLookup,
+    canGeneratePatterns,
+    clearGenerationResults,
+    designDirection,
+    handleFabricWeaverEvent,
+    recolorFabric,
+    fabricColor,
+    pantoneInput,
+    pantoneResolved,
+    variationStrategy,
+    isApiHealthy,
+    referenceImages,
+    runWorkflowJob,
+    t,
+  ]);
+
+  const usePatternAsGarmentReference = useCallback(async () => {
+    const artifact = patternArtifacts[0];
+    if (!artifact?.content || !artifact?.mime_type) return;
+
+    referenceImages.forEach(({ previewUrl }) => URL.revokeObjectURL(previewUrl));
+    const response = await fetch(`data:${artifact.mime_type};base64,${artifact.content}`);
+    const blob = await response.blob();
+    const file = new File(
+      [blob],
+      artifact.filename || 'fabric_pattern_variation_grid.png',
+      { type: artifact.mime_type },
+    );
+    setReferenceImages([{
+      id: crypto.randomUUID(),
+      file,
+      previewUrl: URL.createObjectURL(file),
+    }]);
+    setPageMode(PAGE_MODE_GARMENT);
+    setPatternError('');
+    setImageError('');
+  }, [patternArtifacts, referenceImages]);
+
   const startVideoGeneration = useCallback(async () => {
     setVideoError('');
     setStreamPhase('video');
@@ -373,11 +496,14 @@ export default function PanoramaWeaverPage() {
 
   const handleReset = useCallback(() => {
     setLoadingImages(false);
+    setLoadingPatterns(false);
     setLoadingVideo(false);
     setSessionId(null);
     referenceImages.forEach(({ previewUrl }) => URL.revokeObjectURL(previewUrl));
     setReferenceImages([]);
     setGarmentConstraints('');
+    setDesignDirection('');
+    setVariationStrategy('balanced');
     setIncludeGrid(true);
     setRecolorFabric(false);
     setFabricColor(DEFAULT_FABRIC_COLOR);
@@ -387,7 +513,9 @@ export default function PanoramaWeaverPage() {
     setPantoneError('');
     setDisplayScene(DEFAULT_DISPLAY_SCENE);
     setAnalysis('');
+    setPatternAnalysis('');
     setImageArtifacts([]);
+    setPatternArtifacts([]);
     setVideoArtifacts([]);
     setSelectedImage('1');
     setSceneDescription('');
@@ -397,28 +525,62 @@ export default function PanoramaWeaverPage() {
     setStreamPanelOpen(false);
   }, [referenceImages]);
 
-  const streamPanelVisible = loadingImages || loadingVideo || streamLogs.length > 0;
-  const streamPanelRunning = loadingImages || loadingVideo;
+  const streamPanelVisible = loadingImages || loadingPatterns || loadingVideo || streamLogs.length > 0;
+  const streamPanelRunning = loadingImages || loadingPatterns || loadingVideo;
+  const progressTitle = streamPhase === 'video'
+    ? t('panoramaWeaver.progressTitleVideo')
+    : streamPhase === 'pattern_variations'
+      ? t('panoramaWeaver.progressTitlePattern')
+      : t('panoramaWeaver.progressTitle');
 
   return (
     <div className="mx-auto max-w-3xl space-y-8">
-      <header className="space-y-2">
-        <p className="text-xs font-medium uppercase tracking-[0.2em] text-primary">{t('panoramaWeaver.eyebrow')}</p>
-        <h1 className="font-serif text-4xl font-semibold">{t('panoramaWeaver.title')}</h1>
-        <p className="text-muted-foreground">{t('panoramaWeaver.subtitle')}</p>
+      <header className="space-y-4">
+        <div className="space-y-2">
+          <p className="text-xs font-medium uppercase tracking-[0.2em] text-primary">{t('panoramaWeaver.eyebrow')}</p>
+          <h1 className="font-serif text-4xl font-semibold">{t('panoramaWeaver.title')}</h1>
+          <p className="text-muted-foreground">{t('panoramaWeaver.subtitle')}</p>
+        </div>
+        <div className="inline-flex rounded-lg border bg-muted/30 p-1">
+          <Button
+            type="button"
+            variant={pageMode === PAGE_MODE_GARMENT ? 'default' : 'ghost'}
+            size="sm"
+            onClick={() => setPageMode(PAGE_MODE_GARMENT)}
+            disabled={isUploadBusy || loadingVideo}
+          >
+            {t('panoramaWeaver.modeGarment')}
+          </Button>
+          <Button
+            type="button"
+            variant={pageMode === PAGE_MODE_PATTERN ? 'default' : 'ghost'}
+            size="sm"
+            onClick={() => setPageMode(PAGE_MODE_PATTERN)}
+            disabled={isUploadBusy || loadingVideo}
+          >
+            {t('panoramaWeaver.modePattern')}
+          </Button>
+        </div>
       </header>
 
       <Card>
         <CardHeader>
           <div className="flex items-center gap-2">
             <ImageIcon className="h-5 w-5 text-primary" />
-            <CardTitle>{t('panoramaWeaver.garmentSection')}</CardTitle>
+            <CardTitle>
+              {pageMode === PAGE_MODE_PATTERN
+                ? t('panoramaWeaver.patternSection')
+                : t('panoramaWeaver.garmentSection')}
+            </CardTitle>
           </div>
+          {pageMode === PAGE_MODE_PATTERN && (
+            <CardDescription>{t('panoramaWeaver.patternSectionHint')}</CardDescription>
+          )}
         </CardHeader>
         <CardContent className="space-y-4">
-          {imageError && (
+          {(imageError || patternError) && (
             <Alert variant="destructive">
-              <AlertDescription>{imageError}</AlertDescription>
+              <AlertDescription>{imageError || patternError}</AlertDescription>
             </Alert>
           )}
 
@@ -427,16 +589,16 @@ export default function PanoramaWeaverPage() {
             tabIndex={0}
             onDrop={handleDrop}
             onDragOver={(e) => e.preventDefault()}
-            onClick={() => !loadingImages && referenceImages.length < MAX_REFERENCE_IMAGES && fileInputRef.current?.click()}
+            onClick={() => !isUploadBusy && referenceImages.length < MAX_REFERENCE_IMAGES && fileInputRef.current?.click()}
             onKeyDown={(e) =>
               e.key === 'Enter'
-              && !loadingImages
+              && !isUploadBusy
               && referenceImages.length < MAX_REFERENCE_IMAGES
               && fileInputRef.current?.click()
             }
             className={cn(
               'rounded-xl border-2 border-dashed border-border bg-muted/30 p-8 text-center transition-colors',
-              loadingImages || referenceImages.length >= MAX_REFERENCE_IMAGES
+              isUploadBusy || referenceImages.length >= MAX_REFERENCE_IMAGES
                 ? 'cursor-default'
                 : 'cursor-pointer hover:border-primary/50 hover:bg-muted/50',
             )}
@@ -452,10 +614,14 @@ export default function PanoramaWeaverPage() {
                 e.target.value = '';
               }}
             />
-            {loadingImages ? (
+            {isUploadBusy ? (
               <div className="flex flex-col items-center gap-3">
                 <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                <p className="text-sm text-muted-foreground">{t('panoramaWeaver.generatingImages')}</p>
+                <p className="text-sm text-muted-foreground">
+                  {pageMode === PAGE_MODE_PATTERN
+                    ? t('panoramaWeaver.generatingPatterns')
+                    : t('panoramaWeaver.generatingImages')}
+                </p>
               </div>
             ) : (
               <div className="flex flex-col items-center gap-3">
@@ -482,7 +648,7 @@ export default function PanoramaWeaverPage() {
                     <span className="text-xs font-medium text-white">
                       {t('panoramaWeaver.referenceN', { n: index + 1 })}
                     </span>
-                    {!loadingImages && (
+                    {!isUploadBusy && (
                       <Button
                         type="button"
                         variant="ghost"
@@ -502,32 +668,69 @@ export default function PanoramaWeaverPage() {
             </div>
           )}
 
-          <div className="space-y-2">
-            <Label htmlFor="garment-constraints">{t('panoramaWeaver.constraintsLabel')}</Label>
-            <Textarea
+          {pageMode === PAGE_MODE_GARMENT ? (
+            <TextareaField
               id="garment-constraints"
+              label={t('panoramaWeaver.constraintsLabel')}
               rows={1}
               className="min-h-12 resize-y"
               value={garmentConstraints}
               placeholder={t('panoramaWeaver.constraintsPlaceholder')}
               onChange={(e) => setGarmentConstraints(e.target.value)}
-              disabled={loadingImages}
+              disabled={isUploadBusy}
             />
-          </div>
+          ) : (
+            <>
+              <TextareaField
+                id="design-direction"
+                label={t('panoramaWeaver.designDirectionLabel')}
+                rows={2}
+                className="min-h-12 resize-y"
+                value={designDirection}
+                placeholder={t('panoramaWeaver.designDirectionPlaceholder')}
+                maxLength={DESIGN_DIRECTION_MAX_LENGTH}
+                showCount
+                onChange={(e) => setDesignDirection(e.target.value)}
+                disabled={isUploadBusy}
+              />
+              <div className="space-y-2">
+                <Label htmlFor="variation-strategy">{t('panoramaWeaver.variationStrategyLabel')}</Label>
+                <Select
+                  value={variationStrategy}
+                  onValueChange={setVariationStrategy}
+                  disabled={isUploadBusy}
+                >
+                  <SelectTrigger id="variation-strategy" aria-label={t('panoramaWeaver.variationStrategyLabel')}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {VARIATION_STRATEGY_OPTIONS.map((strategy) => (
+                      <SelectItem key={strategy} value={strategy}>
+                        {t(`panoramaWeaver.variationStrategy.${strategy}`)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">{t('panoramaWeaver.patternOutputHint')}</p>
+              </div>
+            </>
+          )}
 
+          {pageMode === PAGE_MODE_GARMENT && (
           <label className="flex cursor-pointer items-start gap-3 rounded-lg border bg-muted/20 px-4 py-3">
             <input
               type="checkbox"
               className="mt-1 h-4 w-4 rounded border-border accent-primary"
               checked={includeGrid}
               onChange={(e) => setIncludeGrid(e.target.checked)}
-              disabled={loadingImages}
+              disabled={isUploadBusy}
             />
             <span className="space-y-0.5">
               <span className="block text-sm font-medium">{t('panoramaWeaver.includeGridLabel')}</span>
               <span className="block text-xs text-muted-foreground">{t('panoramaWeaver.includeGridHint')}</span>
             </span>
           </label>
+          )}
 
           <div className="grid gap-3 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <label className="flex cursor-pointer items-start gap-3 rounded-lg border bg-muted/20 px-4 py-3">
@@ -536,7 +739,7 @@ export default function PanoramaWeaverPage() {
                 className="mt-1 h-4 w-4 rounded border-border accent-primary"
                 checked={recolorFabric}
                 onChange={(e) => setRecolorFabric(e.target.checked)}
-                disabled={loadingImages}
+                disabled={isUploadBusy}
               />
               <span className="space-y-0.5">
                 <span className="block text-sm font-medium">{t('panoramaWeaver.recolorFabricLabel')}</span>
@@ -544,25 +747,34 @@ export default function PanoramaWeaverPage() {
               </span>
             </label>
 
+            {pageMode === PAGE_MODE_GARMENT && (
             <div className="flex items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3">
               <Label htmlFor="display-scene" className="shrink-0 text-sm">
                 {t('panoramaWeaver.displaySceneLabel')}
               </Label>
-              <select
-                id="display-scene"
-                className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+              <Select
                 value={displayScene}
-                onChange={(e) => setDisplayScene(e.target.value)}
-                disabled={loadingImages}
-                title={t('panoramaWeaver.displaySceneHint')}
+                onValueChange={setDisplayScene}
+                disabled={isUploadBusy}
               >
-                {DISPLAY_SCENE_OPTIONS.map((scene) => (
-                  <option key={scene} value={scene}>
-                    {t(`panoramaWeaver.displayScene.${scene}`)}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger
+                  id="display-scene"
+                  className="h-9 min-w-0 flex-1 border-0 bg-transparent shadow-none focus:ring-0"
+                  title={t('panoramaWeaver.displaySceneHint')}
+                  aria-label={t('panoramaWeaver.displaySceneLabel')}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {DISPLAY_SCENE_OPTIONS.map((scene) => (
+                    <SelectItem key={scene} value={scene}>
+                      {t(`panoramaWeaver.displayScene.${scene}`)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
+            )}
           </div>
 
           {recolorFabric && (
@@ -580,7 +792,7 @@ export default function PanoramaWeaverPage() {
                     className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
                     value={fabricColor}
                     onChange={(e) => handleColorPickerChange(e.target.value)}
-                    disabled={loadingImages}
+                    disabled={isUploadBusy}
                   />
                 </label>
                 <Input
@@ -599,7 +811,7 @@ export default function PanoramaWeaverPage() {
                       applyPantoneLookup();
                     }
                   }}
-                  disabled={loadingImages}
+                  disabled={isUploadBusy}
                   aria-label={t('panoramaWeaver.pantoneLabel')}
                 />
                 <Input
@@ -613,7 +825,7 @@ export default function PanoramaWeaverPage() {
                       handleHexCommit(e.target.value);
                     }
                   }}
-                  disabled={loadingImages}
+                  disabled={isUploadBusy}
                   aria-label={t('panoramaWeaver.hexColorLabel')}
                 />
               </div>
@@ -635,49 +847,111 @@ export default function PanoramaWeaverPage() {
             </div>
           )}
 
-          <Button
-            className="w-full sm:w-auto"
-            onClick={handleGenerateGarments}
-            disabled={!canGenerateGarments || !isApiHealthy}
-          >
-            {loadingImages ? (
-              <>
-                <Loader2 className="animate-spin" />
-                {t('panoramaWeaver.generatingImages')}
-              </>
-            ) : (
-              <>
-                <Sparkles />
-                {t('panoramaWeaver.generateGarments')}
-              </>
-            )}
-          </Button>
+          {pageMode === PAGE_MODE_GARMENT ? (
+            <>
+              <Button
+                className="w-full sm:w-auto"
+                onClick={handleGenerateGarments}
+                disabled={!canGenerateGarments || !isApiHealthy}
+              >
+                {loadingImages ? (
+                  <>
+                    <Loader2 className="animate-spin" />
+                    {t('panoramaWeaver.generatingImages')}
+                  </>
+                ) : (
+                  <>
+                    <Sparkles />
+                    {t('panoramaWeaver.generateGarments')}
+                  </>
+                )}
+              </Button>
 
-          {loadingImages && (
-            <p className="text-sm text-muted-foreground">
-              {t('panoramaWeaver.progressHintInline')}
-            </p>
-          )}
+              {loadingImages && (
+                <p className="text-sm text-muted-foreground">
+                  {t('panoramaWeaver.progressHintInline')}
+                </p>
+              )}
 
-          {hasGarmentImages && <AgentArtifactGallery artifacts={imageArtifacts} layout="fabric-garments" />}
+              {hasGarmentImages && <AgentArtifactGallery artifacts={imageArtifacts} layout="fabric-garments" />}
 
-          {analysis && (
-            <Accordion type="single" collapsible className="rounded-lg border px-4">
-              <AccordionItem value="analysis" className="border-none">
-                <AccordionTrigger className="py-3 hover:no-underline">
-                  {t('panoramaWeaver.analysisTitle')}
-                </AccordionTrigger>
-                <AccordionContent>
-                  <div className="prose prose-sm max-w-none text-muted-foreground dark:prose-invert">
-                    <ReactMarkdown>{analysis}</ReactMarkdown>
-                  </div>
-                </AccordionContent>
-              </AccordionItem>
-            </Accordion>
+              {analysis && (
+                <Accordion type="single" collapsible className="rounded-lg border px-4">
+                  <AccordionItem value="analysis" className="border-none">
+                    <AccordionTrigger className="py-3 hover:no-underline">
+                      {t('panoramaWeaver.analysisTitle')}
+                    </AccordionTrigger>
+                    <AccordionContent>
+                      <div className="prose prose-sm max-w-none text-muted-foreground dark:prose-invert">
+                        <ReactMarkdown>{analysis}</ReactMarkdown>
+                      </div>
+                    </AccordionContent>
+                  </AccordionItem>
+                </Accordion>
+              )}
+            </>
+          ) : (
+            <>
+              <Button
+                className="w-full sm:w-auto"
+                onClick={handleGeneratePatterns}
+                disabled={!canGeneratePatterns || !isApiHealthy}
+              >
+                {loadingPatterns ? (
+                  <>
+                    <Loader2 className="animate-spin" />
+                    {t('panoramaWeaver.generatingPatterns')}
+                  </>
+                ) : (
+                  <>
+                    <Sparkles />
+                    {t('panoramaWeaver.generatePatterns')}
+                  </>
+                )}
+              </Button>
+
+              {loadingPatterns && (
+                <p className="text-sm text-muted-foreground">
+                  {t('panoramaWeaver.progressHintInline')}
+                </p>
+              )}
+
+              <p className="text-xs text-muted-foreground">{t('panoramaWeaver.patternDraftDisclaimer')}</p>
+
+              {hasPatternImages && (
+                <>
+                  <AgentArtifactGallery artifacts={patternArtifacts} layout="fabric-garments" />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={usePatternAsGarmentReference}
+                  >
+                    {t('panoramaWeaver.useAsGarmentReference')}
+                  </Button>
+                </>
+              )}
+
+              {patternAnalysis && (
+                <Accordion type="single" collapsible className="rounded-lg border px-4">
+                  <AccordionItem value="dna" className="border-none">
+                    <AccordionTrigger className="py-3 hover:no-underline">
+                      {t('panoramaWeaver.dnaTitle')}
+                    </AccordionTrigger>
+                    <AccordionContent>
+                      <div className="prose prose-sm max-w-none text-muted-foreground dark:prose-invert">
+                        <ReactMarkdown>{patternAnalysis}</ReactMarkdown>
+                      </div>
+                    </AccordionContent>
+                  </AccordionItem>
+                </Accordion>
+              )}
+            </>
           )}
         </CardContent>
       </Card>
 
+      {pageMode === PAGE_MODE_GARMENT && (
+      <>
       <Separator />
 
       <Card>
@@ -764,8 +1038,10 @@ export default function PanoramaWeaverPage() {
           )}
         </CardContent>
       </Card>
+      </>
+      )}
 
-      {(hasGarmentImages || videoArtifacts.length > 0 || referenceImages.length > 0) && (
+      {(hasGarmentImages || hasPatternImages || videoArtifacts.length > 0 || referenceImages.length > 0) && (
         <Button variant="outline" onClick={handleReset}>
           {t('common.reset')}
         </Button>
@@ -778,7 +1054,7 @@ export default function PanoramaWeaverPage() {
         onOpenChange={setStreamPanelOpen}
         logs={streamLogs}
         phase={streamPhase}
-        title={streamPhase === 'video' ? t('panoramaWeaver.progressTitleVideo') : t('panoramaWeaver.progressTitle')}
+        title={progressTitle}
         subtitle={streamPanelRunning ? t('panoramaWeaver.progressRunning') : t('panoramaWeaver.progressDone')}
       />
 

@@ -11,6 +11,7 @@ const WORKFLOW_LABEL_KEYS = {
 const CREDIT_ESTIMATE_LABEL_KEYS = {
   start_design: 'account.creditEstimateLabels.start_design',
   'fabric_weaver:images': 'account.creditEstimateLabels.fabric_weaver_images',
+  'fabric_weaver:pattern_variations': 'account.creditEstimateLabels.fabric_weaver_pattern_variations',
   garment_three_view: 'account.creditEstimateLabels.garment_three_view',
   video: 'account.creditEstimateLabels.video',
 };

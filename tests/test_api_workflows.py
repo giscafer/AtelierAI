@@ -72,6 +72,57 @@ def test_fabric_weaver_images_rejects_invalid_fabric_color():
     assert response.status_code == 422
 
 
+def test_fabric_weaver_pattern_variations_requires_images_field():
+    response = client.post("/workflows/fabric-weaver/pattern-variations", json={})
+    assert response.status_code == 422
+
+
+def test_fabric_weaver_pattern_variations_rejects_invalid_strategy():
+    response = client.post(
+        "/workflows/fabric-weaver/pattern-variations",
+        json={
+            "images": [{"data": "aGVsbG8=", "mime_type": "image/png"}],
+            "variation_strategy": "invalid",
+        },
+    )
+    assert response.status_code == 422
+
+
+def test_fabric_weaver_pattern_variations_rejects_invalid_fabric_color():
+    response = client.post(
+        "/workflows/fabric-weaver/pattern-variations",
+        json={
+            "images": [{"data": "aGVsbG8=", "mime_type": "image/png"}],
+            "recolor_fabric": True,
+            "fabric_color": "not-a-color",
+        },
+    )
+    assert response.status_code == 422
+
+
+def test_fabric_weaver_pattern_variations_accepts_job(monkeypatch):
+    async def fake_run(_job, _data):
+        return None
+
+    monkeypatch.setattr(
+        "ai_fashion_house.web.api.run_fabric_weaver_pattern_variations",
+        fake_run,
+    )
+    response = client.post(
+        "/workflows/fabric-weaver/pattern-variations",
+        json={
+            "images": [{"data": "aGVsbG8=", "mime_type": "image/png"}],
+            "variation_strategy": "geometric",
+        },
+    )
+    assert response.status_code == 202
+    body = response.json()
+    assert body["workflow"] == "fabric_weaver"
+    assert body["phase"] == "pattern_variations"
+    assert body["job_id"]
+    assert body["stream_url"].endswith("/events")
+
+
 def test_garment_three_view_requires_images():
     response = client.post("/workflows/garment-three-view", json={})
     assert response.status_code == 422
