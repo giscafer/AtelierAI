@@ -437,6 +437,9 @@ def generate_try_on_flat_garment(
     *,
     fabric_gcs_uri: str,
     fabric_mime: str,
+    recolor_fabric: bool = False,
+    fabric_color: str = "#C4A77D",
+    fabric_pantone: str = "",
 ) -> dict[str, str]:
     """Generate an isolated flat garment image from fabric swatch (no model)."""
     bucket_uri = os.getenv("MEDIA_FILES_BUCKET_GCS_URI")
@@ -445,7 +448,13 @@ def generate_try_on_flat_garment(
     if not bucket_uri:
         raise ValueError("MEDIA_FILES_BUCKET_GCS_URI environment variable is not set.")
 
-    prompt = get_try_on_flat_garment_prompt(fabric_analysis, extra_constraints)
+    prompt = get_try_on_flat_garment_prompt(
+        fabric_analysis,
+        extra_constraints,
+        recolor_fabric=recolor_fabric,
+        fabric_color=fabric_color,
+        fabric_pantone=fabric_pantone,
+    )
     generated = generate_image_from_prompt(
         prompt=prompt,
         aspect_ratio="3:4",

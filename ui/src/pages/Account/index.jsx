@@ -113,10 +113,6 @@ function BillingSection() {
                   <dt className="text-xs text-muted-foreground">{t('account.creditsBalance')}</dt>
                   <dd className="mt-0.5 text-2xl font-semibold tabular-nums">{billing?.balance ?? 0}</dd>
                 </div>
-                <div className="rounded-lg bg-secondary/40 px-3 py-2">
-                  <dt className="text-xs text-muted-foreground">{t('account.monthlyCredits')}</dt>
-                  <dd className="mt-0.5 font-medium">{plan?.monthly_credits ?? 0}</dd>
-                </div>
                 <div className="rounded-lg bg-secondary/40 px-3 py-2 sm:col-span-2">
                   <dt className="text-xs text-muted-foreground">{t('account.videoQuota')}</dt>
                   <dd className="mt-0.5 font-medium">
@@ -200,9 +196,6 @@ function BillingSection() {
                   {planDescription(p.plan_id, t) && (
                     <p className="mt-1 text-xs text-muted-foreground">{planDescription(p.plan_id, t)}</p>
                   )}
-                  <p className="mt-2 text-xs">
-                    {t('account.monthlyCredits')}: {p.monthly_credits}
-                  </p>
                 </li>
               ))}
             </ul>

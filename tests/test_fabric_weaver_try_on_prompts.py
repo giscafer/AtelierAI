@@ -6,6 +6,7 @@ from ai_fashion_house.agents.fabric_weaver_agent.tools import (
 )
 from ai_fashion_house.agents.fabric_weaver_agent.prompts import (
     get_model_scene_analysis_prompt,
+    get_try_on_flat_garment_prompt,
 )
 
 
@@ -47,3 +48,16 @@ def test_infer_idm_vton_category_from_chinese_dress():
 def test_build_idm_garment_description_from_spec():
     analysis = "## Model Scene Spec\n- `primary_garment_type`: midi lace dress\n"
     assert _build_idm_garment_description(analysis, "") == "midi lace dress"
+
+
+def test_try_on_flat_garment_prompt_includes_recolor_block():
+    prompt = get_try_on_flat_garment_prompt(
+        "lace swatch analysis",
+        "midi dress",
+        recolor_fabric=True,
+        fabric_color="#FF0000",
+        fabric_pantone="18-1664",
+    )
+    assert "FABRIC RECOLOR" in prompt
+    assert "#FF0000" in prompt
+    assert "NO human model" in prompt

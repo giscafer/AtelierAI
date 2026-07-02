@@ -10,9 +10,9 @@ import { Card, CardContent } from '@/components/ui/card';
 import { MET_LINK_TRANS_COMPONENTS } from '@/config/metMuseumLink.jsx';
 
 const HIGHLIGHTS = ['highlight1', 'highlight2', 'highlight3'];
-const WORKFLOWS = ['workflow1', 'workflow2', 'workflow3'];
+const WORKFLOWS = ['workflow1', 'workflow2', 'workflow3', 'workflow4'];
 const AUDIENCES = ['audience1', 'audience2', 'audience3', 'audience4'];
-const FAQ_ITEMS = ['faq1', 'faq2', 'faq3', 'faq4'];
+const FAQ_ITEMS = ['faq1', 'faq2', 'faq3', 'faq4', 'faq5'];
 
 const MET_LINK_I18N_KEYS = new Set(['about.workflow1Body', 'about.faq1A']);
 

@@ -51,13 +51,19 @@ def test_get_idm_vton_model_id_default():
         assert get_idm_vton_model_id() == DEFAULT_IDM_VTON_MODEL
 
 
-@patch("ai_fashion_house.utils.replicate_client.replicate.run")
-def test_run_idm_vton_calls_replicate(mock_run, monkeypatch):
+@patch("ai_fashion_house.utils.replicate_client._get_replicate_client")
+def test_run_idm_vton_calls_replicate(mock_get_client, monkeypatch):
     monkeypatch.setenv("REPLICATE_API_TOKEN", "test-token")
+    import ai_fashion_house.utils.replicate_client as replicate_client_mod
+
+    replicate_client_mod._replicate_client = None
+
     mock_output = MagicMock()
     mock_output.read.return_value = b"fake-image"
     mock_output.content_type = "image/jpeg"
-    mock_run.return_value = mock_output
+    mock_client = MagicMock()
+    mock_client.run.return_value = mock_output
+    mock_get_client.return_value = mock_client
 
     human = BytesIO(b"human")
     garment = BytesIO(b"garment")
@@ -71,8 +77,9 @@ def test_run_idm_vton_calls_replicate(mock_run, monkeypatch):
 
     assert data == b"fake-image"
     assert mime == "image/jpeg"
-    mock_run.assert_called_once()
-    payload = mock_run.call_args.kwargs["input"]
+    mock_client.run.assert_called_once()
+    assert mock_client.run.call_args.kwargs["wait"] is False
+    payload = mock_client.run.call_args.kwargs["input"]
     assert payload["human_img"] is human
     assert payload["garm_img"] is garment
     assert payload["garment_des"] == "lace dress"

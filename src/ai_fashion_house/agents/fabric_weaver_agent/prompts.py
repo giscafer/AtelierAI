@@ -533,30 +533,75 @@ def build_try_on_garment_structure_constraints(
 def get_try_on_flat_garment_prompt(
     fabric_analysis: str,
     extra_constraints: str = "",
+    *,
+    recolor_fabric: bool = False,
+    fabric_color: str = "",
+    fabric_pantone: str = "",
 ) -> str:
     """Generate a flat product-style garment image (no model) from fabric swatch."""
+    has_constraints = _has_extra_constraints(extra_constraints)
     constraints_block = ""
     if extra_constraints.strip():
         constraints_block = f"\n\n## Target garment silhouette\n{extra_constraints.strip()}"
+    recolor_block = _build_fabric_recolor_block(
+        recolor_fabric,
+        fabric_color,
+        fabric_pantone,
+        has_extra_constraints=has_constraints,
+    )
+    color_rule = (
+        "5. **Color**: Recolor the fabric textile to the mandatory target color in FABRIC RECOLOR below; "
+        "ignore original reference hue/value. Preserve transparency layers and tonal relationships within the textile.\n"
+        if recolor_fabric and not has_constraints
+        else (
+            "5. **Color**: Apply the default target color in FABRIC RECOLOR below unless Target garment silhouette "
+            "specifies a different color outcome. Preserve transparency layers within the textile.\n"
+            if recolor_fabric
+            else "5. **Color**: Match the swatch palette.\n"
+        )
+    )
+    final_check = (
+        "FINAL CHECK: The garment textile must show the mandatory recolored target color, not the "
+        "original reference swatch color. Pattern fidelity still applies. Output is a clean isolated "
+        "garment product shot — not a person wearing clothes."
+        if recolor_fabric and not has_constraints
+        else (
+            "FINAL CHECK: Follow Target garment silhouette for the final color when specified. "
+            "Output is a clean isolated garment product shot — not a person wearing clothes."
+            if recolor_fabric and has_constraints
+            else "FINAL CHECK: Output is a clean isolated garment product shot suitable as a virtual try-on "
+            "garment reference — not a person wearing clothes."
+        )
+    )
+    fabric_analysis_note = (
+        "Note: when FABRIC RECOLOR is mandatory, treat color fields below as superseded; "
+        "use them only for pattern geometry, scale, openwork, and texture.\n"
+        if recolor_fabric and not has_constraints
+        else ""
+    )
     return (
-        "TASK: Generate a **flat product photograph of a single garment only** — ghost mannequin or "
+        _build_color_authority_preamble(
+            recolor_fabric, has_extra_constraints=has_constraints
+        )
+        + "TASK: Generate a **flat product photograph of a single garment only** — ghost mannequin or "
         "clean lay-flat style on a neutral studio background.\n\n"
         "## CRITICAL OUTPUT RULES\n"
         "- Show ONLY the garment (one piece of clothing).\n"
         "- **NO human model**, NO face, NO hands, NO runway, NO editorial scene.\n"
         "- Neutral light-gray or white background; even soft studio lighting.\n"
-        "- The garment must use the EXACT fabric from the attached reference swatch.\n\n"
+        "- The garment must use the EXACT fabric pattern/structure from the attached reference swatch.\n\n"
         "## NON-NEGOTIABLE FIDELITY RULES\n"
         "1. **Pattern identity**: Match motif, repeat unit, and geometry from the reference.\n"
         "2. **Pattern scale**: Same physical scale as the swatch — do NOT resize the pattern.\n"
         "3. **Openwork density**: Match void/solid ratio exactly when applicable.\n"
         "4. **Edge morphology & thread weight**: Preserve from reference.\n"
-        "5. **Color**: Match the swatch palette.\n\n"
+        f"{color_rule}\n"
         "## Fabric analysis (from reference)\n"
+        f"{fabric_analysis_note}"
         f"{fabric_analysis}"
-        f"{constraints_block}\n\n"
-        "FINAL CHECK: Output is a clean isolated garment product shot suitable as a virtual try-on "
-        "garment reference — not a person wearing clothes."
+        f"{constraints_block}"
+        f"{recolor_block}\n\n"
+        f"{final_check}"
     )
 
 

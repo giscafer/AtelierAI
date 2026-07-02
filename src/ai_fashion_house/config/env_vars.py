@@ -166,6 +166,12 @@ ENV_VAR_SPECS: tuple[EnvVarSpec, ...] = (
         "传给 Replicate 的 GCS 签名 URL 有效期（分钟）",
         module="agents/fabric_weaver_agent/tools.py",
     ),
+    EnvVarSpec(
+        "REPLICATE_HTTP_TIMEOUT_SECONDS",
+        "Replicate 轮询与结果下载 HTTP 读超时（秒，默认 600）",
+        default="600",
+        module="utils/replicate_client.py",
+    ),
     # User system
     EnvVarSpec(
         "FIREBASE_PROJECT_ID",

@@ -514,6 +514,12 @@ export default function PanoramaWeaverPage() {
     tryOnInFlightRef.current = true;
     setTryOnError('');
     setVideoError('');
+
+    if (tryOnFromFabric && recolorFabric && pantoneInput.trim() && !applyPantoneLookup()) {
+      tryOnInFlightRef.current = false;
+      return;
+    }
+
     clearGenerationResults();
     setStreamLogs([]);
     setStreamPhase('try_on');
@@ -535,6 +541,9 @@ export default function PanoramaWeaverPage() {
           extra_constraints: tryOnFromFabric ? garmentConstraints.trim() : '',
           garment_description: tryOnFromFabric ? '' : tryOnGarmentDescription.trim(),
           category: tryOnFromFabric ? 'upper_body' : tryOnCategory,
+          recolor_fabric: tryOnFromFabric && recolorFabric,
+          fabric_color: fabricColor,
+          fabric_pantone: pantoneResolved?.tcx ?? '',
         },
         (event, data) => handleFabricWeaverEvent(event, data, 'try_on'),
       );
@@ -549,14 +558,19 @@ export default function PanoramaWeaverPage() {
       tryOnInFlightRef.current = false;
     }
   }, [
+    applyPantoneLookup,
     canGenerateTryOn,
     clearGenerationResults,
+    fabricColor,
     fabricImage,
     garmentConstraints,
     handleFabricWeaverEvent,
     isApiHealthy,
     loadingTryOn,
     modelImage,
+    pantoneInput,
+    pantoneResolved,
+    recolorFabric,
     runWorkflowJob,
     t,
     tryOnCategory,
@@ -690,6 +704,93 @@ export default function PanoramaWeaverPage() {
       : streamPhase === 'try_on'
         ? t('panoramaWeaver.progressTitleTryOn')
         : t('panoramaWeaver.progressTitle');
+
+  const fabricRecolorFields = (
+    <div className="space-y-3">
+      <label className="flex cursor-pointer items-start gap-3 rounded-lg border bg-muted/20 px-4 py-3">
+        <input
+          type="checkbox"
+          className="mt-1 h-4 w-4 rounded border-border accent-primary"
+          checked={recolorFabric}
+          onChange={(e) => setRecolorFabric(e.target.checked)}
+          disabled={isUploadBusy}
+        />
+        <span className="space-y-0.5">
+          <span className="block text-sm font-medium">{t('panoramaWeaver.recolorFabricLabel')}</span>
+          <span className="block text-xs text-muted-foreground">{t('panoramaWeaver.recolorFabricHint')}</span>
+        </span>
+      </label>
+      {recolorFabric && (
+        <div className="space-y-2 rounded-lg border bg-muted/20 px-4 py-3">
+          <Label htmlFor="try-on-pantone-tcx">{t('panoramaWeaver.fabricColorLabel')}</Label>
+          <div className="flex flex-wrap items-center gap-3">
+            <label
+              htmlFor="try-on-fabric-color"
+              className="relative h-10 w-10 shrink-0 cursor-pointer overflow-hidden rounded-md border shadow-sm"
+              style={{ backgroundColor: fabricColor }}
+            >
+              <input
+                id="try-on-fabric-color"
+                type="color"
+                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                value={fabricColor}
+                onChange={(e) => handleColorPickerChange(e.target.value)}
+                disabled={isUploadBusy}
+              />
+            </label>
+            <Input
+              id="try-on-pantone-tcx"
+              className="min-w-[9rem] flex-1 font-mono uppercase"
+              value={pantoneInput}
+              placeholder={t('panoramaWeaver.pantonePlaceholder')}
+              onChange={(e) => {
+                setPantoneInput(e.target.value);
+                setPantoneError('');
+              }}
+              onBlur={applyPantoneLookup}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  applyPantoneLookup();
+                }
+              }}
+              disabled={isUploadBusy}
+              aria-label={t('panoramaWeaver.pantoneLabel')}
+            />
+            <Input
+              className="w-28 font-mono uppercase"
+              value={hexInput}
+              onChange={(e) => setHexInput(e.target.value.toUpperCase())}
+              onBlur={(e) => handleHexCommit(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleHexCommit(e.target.value);
+                }
+              }}
+              disabled={isUploadBusy}
+              aria-label={t('panoramaWeaver.hexColorLabel')}
+            />
+          </div>
+          {pantoneResolved && (
+            <p className="text-xs text-muted-foreground">
+              {t('panoramaWeaver.pantoneResolved', {
+                name: pantoneResolved.name,
+                tcx: pantoneResolved.tcx,
+                hex: pantoneResolved.hex,
+              })}
+            </p>
+          )}
+          {pantoneError && (
+            <p className="text-xs text-destructive">{pantoneError}</p>
+          )}
+          {!pantoneResolved && !pantoneError && (
+            <p className="text-xs text-muted-foreground">{t('panoramaWeaver.fabricColorHint')}</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div className="mx-auto max-w-3xl space-y-8">
@@ -860,16 +961,19 @@ export default function PanoramaWeaverPage() {
               </label>
 
               {tryOnFromFabric ? (
-                <TextareaField
-                  id="try-on-fabric-constraints"
-                  label={t('panoramaWeaver.tryOnSilhouetteLabel')}
-                  rows={2}
-                  className="min-h-12 resize-y"
-                  value={garmentConstraints}
-                  placeholder={t('panoramaWeaver.tryOnSilhouettePlaceholder')}
-                  onChange={(e) => setGarmentConstraints(e.target.value)}
-                  disabled={isUploadBusy}
-                />
+                <>
+                  <TextareaField
+                    id="try-on-fabric-constraints"
+                    label={t('panoramaWeaver.tryOnSilhouetteLabel')}
+                    rows={2}
+                    className="min-h-12 resize-y"
+                    value={garmentConstraints}
+                    placeholder={t('panoramaWeaver.tryOnSilhouettePlaceholder')}
+                    onChange={(e) => setGarmentConstraints(e.target.value)}
+                    disabled={isUploadBusy}
+                  />
+                  {fabricRecolorFields}
+                </>
               ) : (
                 <div className="grid gap-4 sm:grid-cols-2">
                   <TextareaField
@@ -945,7 +1049,7 @@ export default function PanoramaWeaverPage() {
               )}
 
               {hasTryOnImages && (
-                <p className="text-xs text-muted-foreground">{t('panoramaWeaver.tryOnDisclaimer')}</p>
+                <p className="mt-8 text-xs text-muted-foreground">{t('panoramaWeaver.tryOnDisclaimer')}</p>
               )}
             </>
           ) : (

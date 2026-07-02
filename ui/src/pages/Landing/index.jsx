@@ -97,6 +97,7 @@ export default function LandingPage() {
             t('landing.workflowDesignTitle'),
             t('landing.workflowWeaverTitle'),
             t('landing.workflowThreeViewTitle'),
+            t('landing.workflowLibraryTitle'),
           ],
         },
       ],

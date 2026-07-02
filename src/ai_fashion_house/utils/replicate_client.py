@@ -8,7 +8,7 @@ from io import BytesIO
 from typing import Any
 
 import httpx
-import replicate
+from replicate.client import Client
 
 logger = logging.getLogger(__name__)
 
@@ -18,11 +18,50 @@ DEFAULT_IDM_VTON_MODEL = (
 
 IDM_VTON_CATEGORIES = frozenset({"upper_body", "lower_body", "dresses"})
 
+DEFAULT_REPLICATE_HTTP_TIMEOUT_SECONDS = 600.0
+
 TryOnImageInput = str | BytesIO
+
+_replicate_client: Client | None = None
 
 
 def get_idm_vton_model_id() -> str:
     return os.getenv("REPLICATE_IDM_VTON_MODEL", DEFAULT_IDM_VTON_MODEL).strip()
+
+
+def _replicate_http_timeout_seconds() -> float:
+    raw = os.getenv(
+        "REPLICATE_HTTP_TIMEOUT_SECONDS",
+        str(DEFAULT_REPLICATE_HTTP_TIMEOUT_SECONDS),
+    ).strip()
+    try:
+        return max(60.0, float(raw))
+    except ValueError:
+        logger.warning(
+            "Invalid REPLICATE_HTTP_TIMEOUT_SECONDS=%r, using default %s",
+            raw,
+            DEFAULT_REPLICATE_HTTP_TIMEOUT_SECONDS,
+        )
+        return DEFAULT_REPLICATE_HTTP_TIMEOUT_SECONDS
+
+
+def _get_replicate_client() -> Client:
+    """Replicate client with extended read timeout (IDM-VTON often exceeds 60s)."""
+    global _replicate_client
+    token = _require_api_token()
+    timeout_sec = _replicate_http_timeout_seconds()
+    if _replicate_client is None:
+        _replicate_client = Client(
+            api_token=token,
+            timeout=httpx.Timeout(
+                10.0,
+                read=timeout_sec,
+                write=timeout_sec,
+                connect=10.0,
+                pool=30.0,
+            ),
+        )
+    return _replicate_client
 
 
 def _require_api_token() -> str:
@@ -42,7 +81,8 @@ def _read_output_bytes(output: Any) -> tuple[bytes, str]:
         return data, mime.split(";")[0]
 
     url = str(getattr(output, "url", output))
-    with httpx.Client(follow_redirects=True, timeout=120.0) as client:
+    timeout = _replicate_http_timeout_seconds()
+    with httpx.Client(follow_redirects=True, timeout=timeout) as client:
         response = client.get(url)
         response.raise_for_status()
         mime = response.headers.get("content-type", "image/jpeg").split(";")[0]
@@ -64,9 +104,7 @@ def run_idm_vton(
     if category not in IDM_VTON_CATEGORIES:
         raise ValueError(f"Unsupported try-on category: {category}")
 
-    token = _require_api_token()
-    os.environ["REPLICATE_API_TOKEN"] = token
-
+    client = _get_replicate_client()
     payload = {
         "human_img": human_image,
         "garm_img": garment_image,
@@ -84,5 +122,6 @@ def run_idm_vton(
         force_dc,
         payload["steps"],
     )
-    output = replicate.run(get_idm_vton_model_id(), input=payload)
+    # Prefer: wait caps at ~60s; IDM-VTON with 30 steps often needs 1–3 minutes.
+    output = client.run(get_idm_vton_model_id(), input=payload, wait=False)
     return _read_output_bytes(output)

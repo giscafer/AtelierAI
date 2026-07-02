@@ -22,7 +22,8 @@ logger = logging.getLogger(__name__)
 # 1 credit ≈ $0.01 user-side value — see docs/BILLING_CREDITS_OPS.md
 _DEFAULT_CREDITS_START_DESIGN = 35
 _DEFAULT_CREDITS_FABRIC_WEAVER_IMAGES = 20
-_DEFAULT_CREDITS_FABRIC_WEAVER_TRY_ON = 15
+_DEFAULT_CREDITS_FABRIC_WEAVER_TRY_ON = 35
+_DEFAULT_CREDITS_FABRIC_WEAVER_TRY_ON_FROM_FABRIC = 50
 _DEFAULT_CREDITS_FABRIC_WEAVER_PATTERN_VARIATIONS = 15
 _DEFAULT_CREDITS_GARMENT_THREE_VIEW = 15
 _DEFAULT_CREDITS_VIDEO = 450
@@ -45,6 +46,10 @@ def get_workflow_credit_estimates() -> dict[str, int]:
         "BILLING_CREDITS_FABRIC_WEAVER_TRY_ON",
         _DEFAULT_CREDITS_FABRIC_WEAVER_TRY_ON,
     )
+    fabric_try_on_from_fabric = _env_credit(
+        "BILLING_CREDITS_FABRIC_WEAVER_TRY_ON_FROM_FABRIC",
+        _DEFAULT_CREDITS_FABRIC_WEAVER_TRY_ON_FROM_FABRIC,
+    )
     fabric_pattern_variations = _env_credit(
         "BILLING_CREDITS_FABRIC_WEAVER_PATTERN_VARIATIONS",
         _DEFAULT_CREDITS_FABRIC_WEAVER_PATTERN_VARIATIONS,
@@ -56,6 +61,7 @@ def get_workflow_credit_estimates() -> dict[str, int]:
         "marketing": start_design,
         "fabric_weaver:images": fabric_images,
         "fabric_weaver:try_on": fabric_try_on,
+        "fabric_weaver:try_on_from_fabric": fabric_try_on_from_fabric,
         "fabric_weaver:pattern_variations": fabric_pattern_variations,
         "fabric_weaver:video": video,
         "library_video": video,
@@ -70,6 +76,10 @@ def get_credit_estimate_catalog() -> list[dict[str, Any]]:
         {"id": "start_design", "credits": estimates["start_design"]},
         {"id": "fabric_weaver:images", "credits": estimates["fabric_weaver:images"]},
         {"id": "fabric_weaver:try_on", "credits": estimates["fabric_weaver:try_on"]},
+        {
+            "id": "fabric_weaver:try_on_from_fabric",
+            "credits": estimates["fabric_weaver:try_on_from_fabric"],
+        },
         {
             "id": "fabric_weaver:pattern_variations",
             "credits": estimates["fabric_weaver:pattern_variations"],
@@ -87,7 +97,7 @@ DEFAULT_PLANS: dict[str, PlanConfig] = {
     "free": PlanConfig(
         plan_id="free",
         name="Free",
-        monthly_credits=50,
+        monthly_credits=0,
         video_allowed=False,
         max_video_per_month=0,
         price_usd_monthly=0.0,
@@ -96,7 +106,7 @@ DEFAULT_PLANS: dict[str, PlanConfig] = {
     "studio": PlanConfig(
         plan_id="studio",
         name="Studio",
-        monthly_credits=500,
+        monthly_credits=0,
         video_allowed=True,
         max_video_per_month=1,
         price_usd_monthly=49.0,
@@ -105,7 +115,7 @@ DEFAULT_PLANS: dict[str, PlanConfig] = {
     "team": PlanConfig(
         plan_id="team",
         name="Team",
-        monthly_credits=2000,
+        monthly_credits=0,
         video_allowed=True,
         max_video_per_month=5,
         price_usd_monthly=149.0,
@@ -150,7 +160,12 @@ class InsufficientCreditsError(ValueError):
     """Raised when the user cannot afford a workflow."""
 
 
-def _workflow_activity_key(workflow: str, phase: str | None = None) -> str:
+def _workflow_activity_key(
+    workflow: str,
+    phase: str | None = None,
+    *,
+    try_on_from_fabric: bool | None = None,
+) -> str:
     if phase == "video" or workflow in ("library_video",):
         if workflow == "fabric_weaver":
             return "fabric_weaver:video"
@@ -158,6 +173,8 @@ def _workflow_activity_key(workflow: str, phase: str | None = None) -> str:
     if workflow == "fabric_weaver" and phase == "pattern_variations":
         return "fabric_weaver:pattern_variations"
     if workflow == "fabric_weaver" and phase == "try_on":
+        if try_on_from_fabric:
+            return "fabric_weaver:try_on_from_fabric"
         return "fabric_weaver:try_on"
     if workflow == "fabric_weaver":
         return "fabric_weaver:images"
@@ -166,8 +183,14 @@ def _workflow_activity_key(workflow: str, phase: str | None = None) -> str:
     return workflow
 
 
-def _job_charge_note(job_id: str, workflow: str, phase: str | None) -> str:
-    return f"job:{job_id}|{_workflow_activity_key(workflow, phase)}"
+def _job_charge_note(
+    job_id: str,
+    workflow: str,
+    phase: str | None,
+    *,
+    try_on_from_fabric: bool | None = None,
+) -> str:
+    return f"job:{job_id}|{_workflow_activity_key(workflow, phase, try_on_from_fabric=try_on_from_fabric)}"
 
 
 def _job_refund_note(job_id: str, workflow_key: str) -> str:
@@ -216,6 +239,8 @@ def _activity_label_key(workflow_key: str | None) -> str | None:
         return "fabric_weaver:pattern_variations"
     if workflow_key == "fabric_weaver:try_on":
         return "fabric_weaver:try_on"
+    if workflow_key == "fabric_weaver:try_on_from_fabric":
+        return "fabric_weaver:try_on_from_fabric"
     return workflow_key
 
 
@@ -280,7 +305,12 @@ def get_effective_plan(user_id: str) -> PlanConfig:
     return get_plan(plan_id) or DEFAULT_PLANS["free"]
 
 
-def estimate_workflow_credits(*, workflow: str, phase: str | None = None) -> int:
+def estimate_workflow_credits(
+    *,
+    workflow: str,
+    phase: str | None = None,
+    try_on_from_fabric: bool | None = None,
+) -> int:
     estimates = get_workflow_credit_estimates()
     if phase == "video" or workflow in ("library_video",):
         if workflow == "fabric_weaver":
@@ -289,6 +319,8 @@ def estimate_workflow_credits(*, workflow: str, phase: str | None = None) -> int
     if workflow == "fabric_weaver" and phase == "pattern_variations":
         return estimates["fabric_weaver:pattern_variations"]
     if workflow == "fabric_weaver" and phase == "try_on":
+        if try_on_from_fabric:
+            return estimates["fabric_weaver:try_on_from_fabric"]
         return estimates["fabric_weaver:try_on"]
     if workflow == "fabric_weaver":
         return estimates["fabric_weaver:images"]
@@ -303,7 +335,13 @@ def get_credit_balance(user_id: str) -> int:
     return balance.balance if balance else 0
 
 
-def assert_sufficient_credits(user_id: str, *, workflow: str, phase: str | None = None) -> int:
+def assert_sufficient_credits(
+    user_id: str,
+    *,
+    workflow: str,
+    phase: str | None = None,
+    try_on_from_fabric: bool | None = None,
+) -> int:
     """Return required credits or raise if balance is too low."""
     if not credits_enabled():
         return 0
@@ -311,7 +349,11 @@ def assert_sufficient_credits(user_id: str, *, workflow: str, phase: str | None 
     if is_staff_user(user_id):
         return 0
 
-    required = estimate_workflow_credits(workflow=workflow, phase=phase)
+    required = estimate_workflow_credits(
+        workflow=workflow,
+        phase=phase,
+        try_on_from_fabric=try_on_from_fabric,
+    )
     if required <= 0:
         return 0
 
@@ -329,6 +371,7 @@ def charge_workflow_credits(
     workflow: str,
     phase: str | None,
     job_id: str,
+    try_on_from_fabric: bool | None = None,
 ) -> int:
     """Pre-charge credits when a workflow job starts. Returns amount charged."""
     if not credits_enabled():
@@ -337,7 +380,11 @@ def charge_workflow_credits(
     if is_staff_user(user_id):
         return 0
 
-    amount = estimate_workflow_credits(workflow=workflow, phase=phase)
+    amount = estimate_workflow_credits(
+        workflow=workflow,
+        phase=phase,
+        try_on_from_fabric=try_on_from_fabric,
+    )
     if amount <= 0:
         return 0
 
@@ -351,7 +398,12 @@ def charge_workflow_credits(
         user_id,
         delta=-amount,
         reason="usage_charge",
-        note=_job_charge_note(job_id, workflow, phase),
+        note=_job_charge_note(
+            job_id,
+            workflow,
+            phase,
+            try_on_from_fabric=try_on_from_fabric,
+        ),
     )
     logger.info(
         "Charged %s credits to user %s for job %s (%s phase=%s)",
@@ -486,7 +538,7 @@ def _apply_credit_delta(
 
 
 def ensure_monthly_grant(user_id: str) -> bool:
-    """Grant monthly plan credits when billing period rolls over. Returns True if granted."""
+    """Advance subscription billing period when expired. Monthly credit grants are disabled."""
     if not credits_enabled():
         return False
 
@@ -500,29 +552,12 @@ def ensure_monthly_grant(user_id: str) -> bool:
     if period_end and now <= period_end:
         return False
 
-    plan = get_plan(sub.plan_id)
-    if not plan or plan.monthly_credits <= 0:
-        period_start, new_end = _next_month_period(now)
-        sub.current_period_start = period_start
-        sub.current_period_end = new_end
-        sub.updated_at = now
-        store.upsert_subscription(sub)
-        return False
-
     period_start, new_end = _next_month_period(now)
     sub.current_period_start = period_start
     sub.current_period_end = new_end
     sub.updated_at = now
     store.upsert_subscription(sub)
-
-    _apply_credit_delta(
-        user_id,
-        delta=plan.monthly_credits,
-        reason="subscription_grant",
-        note=f"Monthly {plan.name} grant",
-    )
-    logger.info("Granted %s credits to user %s (plan=%s)", plan.monthly_credits, user_id, plan.plan_id)
-    return True
+    return False
 
 
 def get_user_billing_summary(user_id: str) -> dict[str, Any]:

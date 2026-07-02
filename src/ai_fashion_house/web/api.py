@@ -129,6 +129,19 @@ class FabricWeaverTryOnBody(BaseModel):
     extra_constraints: str = ""
     garment_description: str = ""
     category: str = "upper_body"
+    recolor_fabric: bool = False
+    fabric_color: str = "#C4A77D"
+    fabric_pantone: str = ""
+
+    @field_validator("fabric_color")
+    @classmethod
+    def validate_try_on_fabric_color(cls, value: str) -> str:
+        normalized = value.strip().upper()
+        if not normalized.startswith("#"):
+            normalized = f"#{normalized}"
+        if len(normalized) != 7 or not all(c in "0123456789ABCDEF" for c in normalized[1:]):
+            raise ValueError("fabric_color must be a valid hex color (e.g. #C4A77D)")
+        return normalized
 
     @field_validator("category")
     @classmethod
@@ -313,6 +326,9 @@ def _try_on_to_dict(body: FabricWeaverTryOnBody) -> dict[str, Any]:
         "extra_constraints": body.extra_constraints,
         "garment_description": body.garment_description,
         "category": body.category,
+        "recolor_fabric": body.recolor_fabric,
+        "fabric_color": body.fabric_color,
+        "fabric_pantone": body.fabric_pantone,
     }
 
 
@@ -341,12 +357,23 @@ def _assert_video_workflow_allowed(user: AuthUser, *, workflow: str, phase: str 
         raise HTTPException(status_code=403, detail=str(exc)) from exc
 
 
-def _assert_workflow_billing(user: AuthUser, *, workflow: str, phase: str | None) -> None:
+def _assert_workflow_billing(
+    user: AuthUser,
+    *,
+    workflow: str,
+    phase: str | None,
+    try_on_from_fabric: bool | None = None,
+) -> None:
     _assert_video_workflow_allowed(user, workflow=workflow, phase=phase)
     from ai_fashion_house.services.billing import InsufficientCreditsError, assert_sufficient_credits
 
     try:
-        assert_sufficient_credits(user.uid, workflow=workflow, phase=phase)
+        assert_sufficient_credits(
+            user.uid,
+            workflow=workflow,
+            phase=phase,
+            try_on_from_fabric=try_on_from_fabric,
+        )
     except InsufficientCreditsError as exc:
         raise HTTPException(status_code=402, detail=str(exc)) from exc
 
@@ -374,7 +401,18 @@ def _start_workflow_job(
         try_acquire_user_workflow,
     )
 
-    _assert_workflow_billing(user, workflow=workflow, phase=phase)
+    try_on_from_fabric = (
+        bool(payload.get("from_fabric"))
+        if workflow == "fabric_weaver" and phase == "try_on"
+        else None
+    )
+
+    _assert_workflow_billing(
+        user,
+        workflow=workflow,
+        phase=phase,
+        try_on_from_fabric=try_on_from_fabric,
+    )
 
     effective_session_id = session_id or payload.get("session_id")
 
@@ -400,7 +438,13 @@ def _start_workflow_job(
     from ai_fashion_house.services.billing import InsufficientCreditsError, charge_workflow_credits
 
     try:
-        charge_workflow_credits(user.uid, workflow=workflow, phase=phase, job_id=job.id)
+        charge_workflow_credits(
+            user.uid,
+            workflow=workflow,
+            phase=phase,
+            job_id=job.id,
+            try_on_from_fabric=try_on_from_fabric,
+        )
     except InsufficientCreditsError as exc:
         job_registry.remove_job(job.id)
         if guarded:

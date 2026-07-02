@@ -273,6 +273,25 @@ def test_video_credit_estimates_are_consistent():
     assert library == weaver == video_credits
 
 
+def test_try_on_credit_estimates_by_mode():
+    from ai_fashion_house.services.billing import estimate_workflow_credits, get_workflow_credit_estimates
+
+    estimates = get_workflow_credit_estimates()
+    assert estimates["fabric_weaver:try_on"] == 35
+    assert estimates["fabric_weaver:try_on_from_fabric"] == 50
+    assert estimate_workflow_credits(workflow="fabric_weaver", phase="try_on") == 35
+    assert estimate_workflow_credits(
+        workflow="fabric_weaver",
+        phase="try_on",
+        try_on_from_fabric=True,
+    ) == 50
+    assert estimate_workflow_credits(
+        workflow="fabric_weaver",
+        phase="try_on",
+        try_on_from_fabric=False,
+    ) == 35
+
+
 def test_workflow_credits_env_override(monkeypatch):
     monkeypatch.setenv("BILLING_CREDITS_START_DESIGN", "40")
     monkeypatch.setenv("BILLING_CREDITS_VIDEO", "500")
@@ -309,6 +328,47 @@ def test_signup_credits_env(monkeypatch):
 
     ensure_user_billing("signup-credits-user")
     assert get_credit_balance("signup-credits-user") == 80
+
+
+def test_monthly_grant_disabled(monkeypatch):
+    """Expired billing period must not add subscription_grant credits."""
+    from datetime import timedelta
+
+    import ai_fashion_house.db.store as store_mod
+
+    store_mod._store = None
+    from ai_fashion_house.db.models import CreditBalance, Subscription, UserProfile, utc_now
+    from ai_fashion_house.db.store import get_store
+
+    store = get_store()
+    store.upsert_user(
+        UserProfile(
+            uid="test-monthly-user",
+            email="monthly@test.local",
+            display_name="Monthly Test",
+            role="user",
+            created_at=utc_now(),
+        )
+    )
+    expired_end = utc_now() - timedelta(days=1)
+    expired_start = expired_end.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    store.upsert_subscription(
+        Subscription(
+            user_id="test-monthly-user",
+            plan_id="studio",
+            status="active",
+            current_period_start=expired_start,
+            current_period_end=expired_end,
+        )
+    )
+    store.set_credit_balance(CreditBalance(user_id="test-monthly-user", balance=100))
+
+    from ai_fashion_house.services.billing import ensure_monthly_grant, get_credit_balance
+
+    assert ensure_monthly_grant("test-monthly-user") is False
+    assert get_credit_balance("test-monthly-user") == 100
+    txs = store.list_credit_transactions(user_id="test-monthly-user", limit=20)
+    assert not any(t.reason == "subscription_grant" for t in txs)
 
 
 def test_billing_status_includes_contact_email():

@@ -334,6 +334,9 @@ async def run_try_on_generation(
     extra_constraints: str = "",
     garment_description: str = "",
     category: str = "upper_body",
+    recolor_fabric: bool = False,
+    fabric_color: str = "#C4A77D",
+    fabric_pantone: str = "",
     emit_log: ProgressCallback | None = None,
 ) -> dict:
     """Model try-on: optional fabric→flat garment (Gemini), then Replicate IDM-VTON."""
@@ -386,6 +389,9 @@ async def run_try_on_generation(
             extra_constraints,
             fabric_gcs_uri=ref_uri,
             fabric_mime=ref_mime,
+            recolor_fabric=recolor_fabric,
+            fabric_color=fabric_color,
+            fabric_pantone=fabric_pantone,
         )
         garment_image_bytes = flat_garment["bytes"]
         vton_category, _ = _infer_idm_vton_category("", extra_constraints)

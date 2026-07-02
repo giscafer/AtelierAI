@@ -68,7 +68,6 @@ export default function VideoUpgradeDialog({
               <p className="mt-2 text-xs text-muted-foreground">
                 {t('billing.videoUpgrade.recommendedHint', {
                   videos: upgradePlan.max_video_per_month,
-                  credits: upgradePlan.monthly_credits,
                   price: planPriceLabel(upgradePlan, t),
                 })}
               </p>

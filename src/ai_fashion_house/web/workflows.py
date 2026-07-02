@@ -507,6 +507,8 @@ def _sanitize_try_on_error(exc: Exception) -> str:
     lowered = message.lower()
     if "insufficient credit" in lowered or "402" in lowered:
         return "换装服务额度不足，请联系管理员。"
+    if "timed out" in lowered or "timeout" in lowered:
+        return "换装生成超时，请稍后重试。"
     if "replicate" in lowered and ("error" in lowered or "failed" in lowered):
         return "换装服务暂时不可用，请稍后重试。"
     return message or "换装生成失败，请稍后重试。"
@@ -521,6 +523,9 @@ async def run_fabric_weaver_try_on(job: Job, data: dict) -> None:
     extra_constraints = data.get("extra_constraints", "")
     garment_description = data.get("garment_description", "")
     category = data.get("category", "upper_body")
+    recolor_fabric = bool(data.get("recolor_fabric"))
+    fabric_color = data.get("fabric_color", "#C4A77D")
+    fabric_pantone = data.get("fabric_pantone", "")
     model_image = data.get("model_image")
     fabric_image = data.get("fabric_image")
 
@@ -570,6 +575,9 @@ async def run_fabric_weaver_try_on(job: Job, data: dict) -> None:
             extra_constraints=extra_constraints,
             garment_description=garment_description,
             category=category,
+            recolor_fabric=recolor_fabric,
+            fabric_color=fabric_color,
+            fabric_pantone=fabric_pantone,
             emit_log=emit_progress,
         )
 
