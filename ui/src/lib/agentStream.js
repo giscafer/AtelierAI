@@ -15,17 +15,17 @@ export function isInsufficientCreditsError(err) {
     || err?.name === 'InsufficientCreditsError';
 }
 
-export class StreamDoneError extends Error {
-  constructor() {
-    super('STREAM_DONE');
-    this.name = 'StreamDoneError';
+export class WorkflowInProgressError extends Error {
+  constructor(detail) {
+    super(typeof detail === 'string' ? detail : 'Workflow already running');
+    this.name = 'WorkflowInProgressError';
+    this.detail = typeof detail === 'string' ? detail : 'Workflow already running';
   }
 }
 
-export function isStreamDoneError(err) {
-  return err instanceof StreamDoneError
-    || err?.name === 'StreamDoneError'
-    || err?.message === 'STREAM_DONE';
+export function isWorkflowInProgressError(err) {
+  return err instanceof WorkflowInProgressError
+    || err?.name === 'WorkflowInProgressError';
 }
 
 export async function checkApiHealth() {
@@ -52,14 +52,26 @@ export async function runWorkflow(workflowPath, body, { onEvent, signal } = {}) 
   });
 
   let jobId = null;
+  let streamFinished = false;
+  const closeController = new AbortController();
+
+  if (signal) {
+    if (signal.aborted) {
+      closeController.abort();
+    } else {
+      signal.addEventListener('abort', () => closeController.abort(), { once: true });
+    }
+  }
 
   try {
     await fetchEventSource(`${API_BASE}/api/workflows/${workflowPath}`, {
       method: 'POST',
       headers,
       body: JSON.stringify(body),
-      signal,
+      signal: closeController.signal,
       credentials: 'include',
+      // Prevent visibility-change reconnect from re-POSTing the same paid job body.
+      openWhenHidden: true,
       async onopen(response) {
         if (response.ok) return;
         if (response.status === 401) {
@@ -79,6 +91,9 @@ export async function runWorkflow(workflowPath, body, { onEvent, signal } = {}) 
         if (response.status === 402) {
           throw new InsufficientCreditsError(detail);
         }
+        if (response.status === 409) {
+          throw new WorkflowInProgressError(detail);
+        }
         throw new Error(detail);
       },
       onmessage(ev) {
@@ -89,18 +104,18 @@ export async function runWorkflow(workflowPath, body, { onEvent, signal } = {}) 
         }
         onEvent?.(ev.event, data);
         if (ev.event === 'done') {
-          throw new StreamDoneError();
+          streamFinished = true;
+          // Abort closes the stream cleanly; fetch-event-source resolves on abort.
+          closeController.abort();
         }
       },
       onerror(err) {
-        if (isStreamDoneError(err)) {
-          throw err;
-        }
+        // Never return a retry interval — duplicate POSTs would re-run paid workflows.
         throw err;
       },
     });
   } catch (err) {
-    if (isStreamDoneError(err)) {
+    if (streamFinished && (err?.name === 'AbortError' || closeController.signal.aborted)) {
       return jobId;
     }
     throw err;

@@ -23,3 +23,10 @@ export const VARIATION_STRATEGY_OPTIONS = [
   'edge',
   'color',
 ];
+
+/** IDM-VTON garment categories for direct garment try-on mode. */
+export const TRY_ON_CATEGORY_OPTIONS = [
+  'upper_body',
+  'lower_body',
+  'dresses',
+];

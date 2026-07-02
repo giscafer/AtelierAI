@@ -24,6 +24,7 @@ dependencies = [
     "typer>=0.16.0",
     "firebase-admin>=6.6.0",
     "google-cloud-firestore>=2.19.0",
+    "replicate>=1.0.7",
 ]
 
 [build-system]

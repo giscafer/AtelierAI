@@ -502,10 +502,25 @@ async def run_fabric_weaver_pattern_variations(job: Job, data: dict) -> None:
         await emitter.close()
 
 
+def _sanitize_try_on_error(exc: Exception) -> str:
+    message = str(exc).strip()
+    lowered = message.lower()
+    if "insufficient credit" in lowered or "402" in lowered:
+        return "换装服务额度不足，请联系管理员。"
+    if "replicate" in lowered and ("error" in lowered or "failed" in lowered):
+        return "换装服务暂时不可用，请稍后重试。"
+    return message or "换装生成失败，请稍后重试。"
+
+
 async def run_fabric_weaver_try_on(job: Job, data: dict) -> None:
+    from ai_fashion_house.web.workflow_guard import release_try_on_session, release_user_workflow
+
     emitter = QueueEmitter(job.queue)
     session_id = data.get("session_id", str(uuid.uuid4()))
+    from_fabric = bool(data.get("from_fabric"))
     extra_constraints = data.get("extra_constraints", "")
+    garment_description = data.get("garment_description", "")
+    category = data.get("category", "upper_body")
     model_image = data.get("model_image")
     fabric_image = data.get("fabric_image")
 
@@ -521,6 +536,8 @@ async def run_fabric_weaver_try_on(job: Job, data: dict) -> None:
         await emitter.done(job.id, FABRIC_WEAVER_WORKFLOW, phase="try_on", status="failed")
         await emitter.close()
         refund_workflow_job(job.user_id, job.id)
+        release_user_workflow(job.user_id, FABRIC_WEAVER_WORKFLOW, "try_on")
+        release_try_on_session(session_id, job.id)
         return
 
     await emitter.emit(
@@ -529,7 +546,7 @@ async def run_fabric_weaver_try_on(job: Job, data: dict) -> None:
             "workflow": FABRIC_WEAVER_WORKFLOW,
             "phase": "try_on",
             "stage": "upload",
-            "message": "正在解析模特场景并生成换装效果图…",
+            "message": "正在上传图片并生成换装效果图…",
         },
     )
 
@@ -549,19 +566,11 @@ async def run_fabric_weaver_try_on(job: Job, data: dict) -> None:
             model_image,
             fabric_image,
             session_id,
-            extra_constraints,
+            from_fabric=from_fabric,
+            extra_constraints=extra_constraints,
+            garment_description=garment_description,
+            category=category,
             emit_log=emit_progress,
-        )
-
-        await emitter.emit(
-            "text_response",
-            {
-                "workflow": FABRIC_WEAVER_WORKFLOW,
-                "phase": "try_on",
-                "author": "fabric_weaver_director",
-                "text": result["analysis"],
-                "is_final": True,
-            },
         )
 
         for artifact in result["artifacts"]:
@@ -577,7 +586,7 @@ async def run_fabric_weaver_try_on(job: Job, data: dict) -> None:
         await emit_progress("save", "正在保存至作品库…")
         await asyncio.to_thread(
             persist_artifacts_to_library,
-            result["artifacts"],
+            result["library_artifacts"],
             workflow=FABRIC_WEAVER_WORKFLOW,
             user_id=job.user_id,
             session_id=result["session_id"],
@@ -615,7 +624,7 @@ async def run_fabric_weaver_try_on(job: Job, data: dict) -> None:
             {
                 "workflow": FABRIC_WEAVER_WORKFLOW,
                 "phase": "try_on",
-                "message": str(exc),
+                "message": _sanitize_try_on_error(exc),
             },
         )
         await emitter.done(job.id, FABRIC_WEAVER_WORKFLOW, phase="try_on", status="failed")
@@ -628,6 +637,8 @@ async def run_fabric_weaver_try_on(job: Job, data: dict) -> None:
                 phase="try_on",
             )
     finally:
+        release_user_workflow(job.user_id, FABRIC_WEAVER_WORKFLOW, "try_on")
+        release_try_on_session(session_id, job.id)
         await emitter.close()
 
 

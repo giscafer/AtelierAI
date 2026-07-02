@@ -89,6 +89,14 @@ def generate_blob_get_signed_url(
         **host_kwargs,
     )
 
+
+def signed_url_from_gcs_uri(gcs_uri: str, *, expiration_minutes: int = 60) -> str:
+    """Return a signed HTTPS GET URL for a GCS object (for external APIs e.g. Replicate)."""
+    bucket_name, blob_path = parse_gcs_uri(gcs_uri)
+    client = storage.Client()
+    blob = client.bucket(bucket_name).blob(blob_path)
+    return generate_blob_get_signed_url(blob, expiration_minutes=expiration_minutes)
+
 def download_media_file_from_gcs(bucket_name: str, blob_path: str) -> tuple[bytes, str]:
     """
     Downloads an image or media file from GCS and returns its bytes and MIME type.

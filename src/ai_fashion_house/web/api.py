@@ -6,7 +6,7 @@ from dotenv import load_dotenv, find_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from ai_fashion_house.agents.fabric_weaver_agent.display_scenes import (
     DEFAULT_DISPLAY_SCENE,
@@ -124,8 +124,28 @@ class FabricWeaverVideoBody(BaseModel):
 class FabricWeaverTryOnBody(BaseModel):
     model_image: ImagePayload
     fabric_image: ImagePayload
+    from_fabric: bool = False
     session_id: str | None = None
     extra_constraints: str = ""
+    garment_description: str = ""
+    category: str = "upper_body"
+
+    @field_validator("category")
+    @classmethod
+    def validate_try_on_category(cls, value: str) -> str:
+        allowed = {"upper_body", "lower_body", "dresses"}
+        if value not in allowed:
+            raise ValueError(f"category must be one of: {', '.join(sorted(allowed))}")
+        return value
+
+    @model_validator(mode="after")
+    def validate_try_on_mode_fields(self) -> "FabricWeaverTryOnBody":
+        if self.from_fabric:
+            if not self.extra_constraints.strip():
+                raise ValueError("勾选布料生成图时，请填写成衣廓形描述。")
+        elif not self.garment_description.strip():
+            raise ValueError("请填写服装描述。")
+        return self
 
 
 PATTERN_VARIATION_STRATEGIES = frozenset(
@@ -288,8 +308,11 @@ def _try_on_to_dict(body: FabricWeaverTryOnBody) -> dict[str, Any]:
     return {
         "model_image": body.model_image.model_dump(),
         "fabric_image": body.fabric_image.model_dump(),
+        "from_fabric": body.from_fabric,
         "session_id": body.session_id,
         "extra_constraints": body.extra_constraints,
+        "garment_description": body.garment_description,
+        "category": body.category,
     }
 
 
@@ -328,6 +351,11 @@ def _assert_workflow_billing(user: AuthUser, *, workflow: str, phase: str | None
         raise HTTPException(status_code=402, detail=str(exc)) from exc
 
 
+def _workflow_needs_run_guard(workflow: str, phase: str | None) -> bool:
+    """Paid / long-running phases that must not be started twice."""
+    return workflow == "fabric_weaver" and phase == "try_on"
+
+
 def _start_workflow_job(
     user: AuthUser,
     request: Request,
@@ -338,8 +366,36 @@ def _start_workflow_job(
     payload: dict[str, Any],
     coro_factory,
 ) -> JobStartResponse | StreamingResponse:
+    from ai_fashion_house.web.workflow_guard import (
+        WorkflowInProgressError,
+        release_try_on_session,
+        release_user_workflow,
+        try_acquire_try_on_session,
+        try_acquire_user_workflow,
+    )
+
     _assert_workflow_billing(user, workflow=workflow, phase=phase)
+
+    effective_session_id = session_id or payload.get("session_id")
+
+    guarded = _workflow_needs_run_guard(workflow, phase)
+
+    try:
+        if guarded:
+            try_acquire_user_workflow(user.uid, workflow, phase)
+    except WorkflowInProgressError as exc:
+        raise HTTPException(status_code=409, detail=exc.message) from exc
+
     job = job_registry.create_job(workflow, user_id=user.uid, phase=phase)
+
+    try:
+        if guarded and effective_session_id:
+            try_acquire_try_on_session(effective_session_id, job.id)
+    except WorkflowInProgressError as exc:
+        job_registry.remove_job(job.id)
+        if guarded:
+            release_user_workflow(user.uid, workflow, phase)
+        raise HTTPException(status_code=409, detail=exc.message) from exc
 
     from ai_fashion_house.services.billing import InsufficientCreditsError, charge_workflow_credits
 
@@ -347,6 +403,10 @@ def _start_workflow_job(
         charge_workflow_credits(user.uid, workflow=workflow, phase=phase, job_id=job.id)
     except InsufficientCreditsError as exc:
         job_registry.remove_job(job.id)
+        if guarded:
+            release_user_workflow(user.uid, workflow, phase)
+            if effective_session_id:
+                release_try_on_session(effective_session_id, job.id)
         raise HTTPException(status_code=402, detail=str(exc)) from exc
 
     payload["user_id"] = user.uid

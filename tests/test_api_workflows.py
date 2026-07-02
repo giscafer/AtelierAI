@@ -151,6 +151,9 @@ def test_fabric_weaver_try_on_accepts_job(monkeypatch):
         json={
             "model_image": {"data": "aGVsbG8=", "mime_type": "image/png"},
             "fabric_image": {"data": "aGVsbG8=", "mime_type": "image/png"},
+            "from_fabric": False,
+            "garment_description": "short sleeve T-shirt",
+            "category": "upper_body",
             "extra_constraints": "keep A-line midi dress",
         },
     )

@@ -40,6 +40,7 @@ import {
   PAGE_MODE_PATTERN,
   PAGE_MODE_TRY_ON,
   VARIATION_STRATEGY_OPTIONS,
+  TRY_ON_CATEGORY_OPTIONS,
 } from '@/constants/panoramaWeaver.js';
 import {
   isFabricWeaverWorkflow,
@@ -88,6 +89,7 @@ export default function PanoramaWeaverPage() {
   const fileInputRef = useRef(null);
   const modelFileInputRef = useRef(null);
   const fabricFileInputRef = useRef(null);
+  const tryOnInFlightRef = useRef(false);
 
   const [loadingImages, setLoadingImages] = useState(false);
   const [loadingPatterns, setLoadingPatterns] = useState(false);
@@ -111,7 +113,10 @@ export default function PanoramaWeaverPage() {
   const [variationStrategy, setVariationStrategy] = useState('balanced');
   const [analysis, setAnalysis] = useState('');
   const [patternAnalysis, setPatternAnalysis] = useState('');
-  const [tryOnAnalysis, setTryOnAnalysis] = useState('');
+  const [tryOnFromFabric, setTryOnFromFabric] = useState(false);
+  const [tryOnGarmentDescription, setTryOnGarmentDescription] = useState('');
+  const [tryOnCategory, setTryOnCategory] = useState('upper_body');
+  const [tryOnGarmentArtifacts, setTryOnGarmentArtifacts] = useState([]);
   const [imageArtifacts, setImageArtifacts] = useState([]);
   const [patternArtifacts, setPatternArtifacts] = useState([]);
   const [tryOnArtifacts, setTryOnArtifacts] = useState([]);
@@ -133,10 +138,14 @@ export default function PanoramaWeaverPage() {
   const hasGarmentImages = imageArtifacts.length > 0;
   const hasPatternImages = patternArtifacts.length > 0;
   const hasTryOnImages = tryOnArtifacts.length > 0;
+  const hasTryOnGarmentImages = tryOnGarmentArtifacts.length > 0;
   const isUploadBusy = loadingImages || loadingPatterns || loadingTryOn;
   const canGenerateGarments = referenceImages.length > 0 && !isUploadBusy;
   const canGeneratePatterns = referenceImages.length > 0 && !isUploadBusy;
-  const canGenerateTryOn = Boolean(modelImage && fabricImage && !isUploadBusy);
+  const canGenerateTryOn = Boolean(modelImage && fabricImage && !isUploadBusy)
+    && (tryOnFromFabric
+      ? garmentConstraints.trim().length > 0
+      : tryOnGarmentDescription.trim().length > 0 && TRY_ON_CATEGORY_OPTIONS.includes(tryOnCategory));
   const videoSourceArtifacts = pageMode === PAGE_MODE_TRY_ON ? tryOnArtifacts : imageArtifacts;
   const hasVideoSourceImages = videoSourceArtifacts.length > 0;
 
@@ -210,17 +219,17 @@ export default function PanoramaWeaverPage() {
         setPatternAnalysis(data.text);
       }
 
-      if (event === 'text_response' && phase === 'try_on' && data.text) {
-        setTryOnAnalysis(data.text);
-      }
-
       if (event === 'artifact') {
         if (phase === 'images') {
           setImageArtifacts((prev) => [...prev, data]);
         } else if (phase === 'pattern_variations') {
           setPatternArtifacts((prev) => [...prev, data]);
         } else if (phase === 'try_on') {
-          setTryOnArtifacts((prev) => [...prev, data]);
+          if (data.section_name === '成衣图') {
+            setTryOnGarmentArtifacts((prev) => [...prev, data]);
+          } else {
+            setTryOnArtifacts((prev) => [...prev, data]);
+          }
         } else if (phase === 'video') {
           setVideoArtifacts((prev) => [...prev, data]);
         }
@@ -284,10 +293,10 @@ export default function PanoramaWeaverPage() {
   const clearGenerationResults = useCallback(() => {
     setAnalysis('');
     setPatternAnalysis('');
-    setTryOnAnalysis('');
     setImageArtifacts([]);
     setPatternArtifacts([]);
     setTryOnArtifacts([]);
+    setTryOnGarmentArtifacts([]);
     setVideoArtifacts([]);
     setSessionId(null);
     setSelectedImage('1');
@@ -496,18 +505,19 @@ export default function PanoramaWeaverPage() {
   ]);
 
   const handleGenerateTryOn = useCallback(async () => {
-    if (!canGenerateTryOn) return;
+    if (!canGenerateTryOn || tryOnInFlightRef.current || loadingTryOn) return;
     if (!isApiHealthy) {
       setTryOnError(t('panoramaWeaver.apiError'));
       return;
     }
 
+    tryOnInFlightRef.current = true;
     setTryOnError('');
     setVideoError('');
     clearGenerationResults();
     setStreamLogs([]);
     setStreamPhase('try_on');
-    setStreamPanelOpen(false);
+    setStreamPanelOpen(true);
     setLoadingTryOn(true);
 
     const newSessionId = crypto.randomUUID();
@@ -521,13 +531,22 @@ export default function PanoramaWeaverPage() {
           session_id: newSessionId,
           model_image: modelPayload,
           fabric_image: fabricPayload,
-          extra_constraints: garmentConstraints.trim(),
+          from_fabric: tryOnFromFabric,
+          extra_constraints: tryOnFromFabric ? garmentConstraints.trim() : '',
+          garment_description: tryOnFromFabric ? '' : tryOnGarmentDescription.trim(),
+          category: tryOnFromFabric ? 'upper_body' : tryOnCategory,
         },
         (event, data) => handleFabricWeaverEvent(event, data, 'try_on'),
       );
-    } catch {
+    } catch (err) {
       setLoadingTryOn(false);
-      setTryOnError(t('panoramaWeaver.unknownError'));
+      if (err?.name === 'WorkflowInProgressError') {
+        setTryOnError(err.message || t('panoramaWeaver.tryOnInProgress'));
+      } else {
+        setTryOnError(t('panoramaWeaver.unknownError'));
+      }
+    } finally {
+      tryOnInFlightRef.current = false;
     }
   }, [
     canGenerateTryOn,
@@ -536,9 +555,13 @@ export default function PanoramaWeaverPage() {
     garmentConstraints,
     handleFabricWeaverEvent,
     isApiHealthy,
+    loadingTryOn,
     modelImage,
     runWorkflowJob,
     t,
+    tryOnCategory,
+    tryOnFromFabric,
+    tryOnGarmentDescription,
   ]);
 
   const usePatternAsGarmentReference = useCallback(async () => {
@@ -640,10 +663,13 @@ export default function PanoramaWeaverPage() {
     setDisplayScene(DEFAULT_DISPLAY_SCENE);
     setAnalysis('');
     setPatternAnalysis('');
-    setTryOnAnalysis('');
+    setTryOnFromFabric(false);
+    setTryOnGarmentDescription('');
+    setTryOnCategory('upper_body');
     setImageArtifacts([]);
     setPatternArtifacts([]);
     setTryOnArtifacts([]);
+    setTryOnGarmentArtifacts([]);
     setVideoArtifacts([]);
     setSelectedImage('1');
     setSceneDescription('');
@@ -749,8 +775,12 @@ export default function PanoramaWeaverPage() {
                     slot: 'fabric',
                     inputRef: fabricFileInputRef,
                     image: fabricImage,
-                    title: t('panoramaWeaver.fabricUploadTitle'),
-                    hint: t('panoramaWeaver.fabricUploadHint'),
+                    title: tryOnFromFabric
+                      ? t('panoramaWeaver.fabricUploadTitle')
+                      : t('panoramaWeaver.garmentUploadTitle'),
+                    hint: tryOnFromFabric
+                      ? t('panoramaWeaver.fabricUploadHint')
+                      : t('panoramaWeaver.garmentUploadHint'),
                   },
                 ].map(({ slot, inputRef, image, title, hint }) => (
                   <div key={slot} className="space-y-2">
@@ -815,16 +845,64 @@ export default function PanoramaWeaverPage() {
                 ))}
               </div>
 
-              <TextareaField
-                id="try-on-constraints"
-                label={t('panoramaWeaver.constraintsLabel')}
-                rows={2}
-                className="min-h-12 resize-y"
-                value={garmentConstraints}
-                placeholder={t('panoramaWeaver.tryOnConstraintsPlaceholder')}
-                onChange={(e) => setGarmentConstraints(e.target.value)}
-                disabled={isUploadBusy}
-              />
+              <label className="flex cursor-pointer items-start gap-3 rounded-lg border bg-muted/20 px-4 py-3">
+                <input
+                  type="checkbox"
+                  className="mt-1 h-4 w-4 rounded border-border accent-primary"
+                  checked={tryOnFromFabric}
+                  onChange={(e) => setTryOnFromFabric(e.target.checked)}
+                  disabled={isUploadBusy}
+                />
+                <span className="space-y-0.5">
+                  <span className="block text-sm font-medium">{t('panoramaWeaver.tryOnFromFabricLabel')}</span>
+                  <span className="block text-xs text-muted-foreground">{t('panoramaWeaver.tryOnFromFabricHint')}</span>
+                </span>
+              </label>
+
+              {tryOnFromFabric ? (
+                <TextareaField
+                  id="try-on-fabric-constraints"
+                  label={t('panoramaWeaver.tryOnSilhouetteLabel')}
+                  rows={2}
+                  className="min-h-12 resize-y"
+                  value={garmentConstraints}
+                  placeholder={t('panoramaWeaver.tryOnSilhouettePlaceholder')}
+                  onChange={(e) => setGarmentConstraints(e.target.value)}
+                  disabled={isUploadBusy}
+                />
+              ) : (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <TextareaField
+                    id="try-on-garment-description"
+                    label={t('panoramaWeaver.tryOnGarmentDescriptionLabel')}
+                    rows={2}
+                    className="min-h-12 resize-y sm:col-span-2"
+                    value={tryOnGarmentDescription}
+                    placeholder={t('panoramaWeaver.tryOnGarmentDescriptionPlaceholder')}
+                    onChange={(e) => setTryOnGarmentDescription(e.target.value)}
+                    disabled={isUploadBusy}
+                  />
+                  <div className="space-y-2 sm:col-span-2">
+                    <Label htmlFor="try-on-category">{t('panoramaWeaver.tryOnCategoryLabel')}</Label>
+                    <Select
+                      value={tryOnCategory}
+                      onValueChange={setTryOnCategory}
+                      disabled={isUploadBusy}
+                    >
+                      <SelectTrigger id="try-on-category" aria-label={t('panoramaWeaver.tryOnCategoryLabel')}>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {TRY_ON_CATEGORY_OPTIONS.map((cat) => (
+                          <SelectItem key={cat} value={cat}>
+                            {t(`panoramaWeaver.tryOnCategory.${cat}`)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              )}
 
               <Button
                 className="w-full sm:w-auto"
@@ -850,27 +928,22 @@ export default function PanoramaWeaverPage() {
                 </p>
               )}
 
+              {hasTryOnGarmentImages && (
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">{t('panoramaWeaver.tryOnGarmentResultTitle')}</p>
+                  <AgentArtifactGallery artifacts={tryOnGarmentArtifacts} layout="fabric-garments" />
+                </div>
+              )}
+
               {hasTryOnImages && (
-                <AgentArtifactGallery artifacts={tryOnArtifacts} layout="fabric-garments" />
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">{t('panoramaWeaver.tryOnResultLabel')}</p>
+                  <AgentArtifactGallery artifacts={tryOnArtifacts} layout="fabric-garments" />
+                </div>
               )}
 
               {hasTryOnImages && (
                 <p className="text-xs text-muted-foreground">{t('panoramaWeaver.tryOnDisclaimer')}</p>
-              )}
-
-              {tryOnAnalysis && (
-                <Accordion type="single" collapsible className="rounded-lg border px-4">
-                  <AccordionItem value="try-on-analysis" className="border-none">
-                    <AccordionTrigger className="py-3 hover:no-underline">
-                      {t('panoramaWeaver.tryOnAnalysisTitle')}
-                    </AccordionTrigger>
-                    <AccordionContent>
-                      <div className="prose prose-sm max-w-none text-muted-foreground dark:prose-invert">
-                        <ReactMarkdown>{tryOnAnalysis}</ReactMarkdown>
-                      </div>
-                    </AccordionContent>
-                  </AccordionItem>
-                </Accordion>
               )}
             </>
           ) : (

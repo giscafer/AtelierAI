@@ -139,6 +139,33 @@ ENV_VAR_SPECS: tuple[EnvVarSpec, ...] = (
         default="outputs",
         module="agents/*",
     ),
+    EnvVarSpec(
+        "REPLICATE_API_TOKEN",
+        "Replicate API Token（模特换装 IDM-VTON 必填）",
+        module="utils/replicate_client.py",
+    ),
+    EnvVarSpec(
+        "REPLICATE_IDM_VTON_MODEL",
+        "Replicate IDM-VTON 模型 ID（含 version hash）",
+        module="utils/replicate_client.py",
+    ),
+    EnvVarSpec(
+        "REPLICATE_IDM_VTON_STEPS",
+        "IDM-VTON 推理步数（1–40）",
+        default="30",
+        module="agents/fabric_weaver_agent/tools.py",
+    ),
+    EnvVarSpec(
+        "REPLICATE_IDM_VTON_SEED",
+        "IDM-VTON 随机种子",
+        default="42",
+        module="agents/fabric_weaver_agent/tools.py",
+    ),
+    EnvVarSpec(
+        "REPLICATE_SIGNED_URL_MINUTES",
+        "传给 Replicate 的 GCS 签名 URL 有效期（分钟）",
+        module="agents/fabric_weaver_agent/tools.py",
+    ),
     # User system
     EnvVarSpec(
         "FIREBASE_PROJECT_ID",

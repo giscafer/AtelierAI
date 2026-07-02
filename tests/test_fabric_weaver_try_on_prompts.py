@@ -1,11 +1,11 @@
-from ai_fashion_house.agents.fabric_weaver_agent.prompts import (
-    get_fabric_analysis_prompt_for_try_on,
-    get_model_scene_analysis_prompt,
-    get_try_on_image_prompt,
-)
 from ai_fashion_house.agents.fabric_weaver_agent.tools import (
     _condense_try_on_analysis,
     _extract_markdown_section,
+    _infer_idm_vton_category,
+    _build_idm_garment_description,
+)
+from ai_fashion_house.agents.fabric_weaver_agent.prompts import (
+    get_model_scene_analysis_prompt,
 )
 
 
@@ -18,38 +18,11 @@ def test_model_scene_analysis_prompt_includes_model_scene_spec():
     assert "误判" in prompt
 
 
-def test_fabric_analysis_prompt_for_try_on_focuses_on_motif_fidelity():
-    prompt = get_fabric_analysis_prompt_for_try_on()
-    assert "Fabric Fidelity Spec" in prompt
-    assert "motif_identity" in prompt
-    assert "人体对比图" not in prompt
-    assert "forbidden_substitution" in prompt
-
-
-def test_try_on_image_prompt_prioritizes_textile_fidelity():
-    prompt = get_try_on_image_prompt(
-        "model spec",
-        "fabric spec",
-        extra_constraints="keep midi silhouette",
-    )
-    assert "TEXTILE FIDELITY" in prompt
-    assert "Reference Image 2" in prompt
-    assert "keep midi silhouette" in prompt
-    assert "retouching" not in prompt.lower()
-    assert "Virtual try-on" not in prompt
-
-
-def test_try_on_safety_minimal_prompt_is_short():
-    prompt = get_try_on_image_prompt("model spec", "fabric spec", mode="safety_minimal")
-    assert "Fashion composite" in prompt
-    assert "TEXTILE FIDELITY" not in prompt
-    assert len(prompt) < 800
-
-
-def test_try_on_image_prompt_includes_garment_scope():
-    prompt = get_try_on_image_prompt("model spec", "fabric spec")
-    assert "one-piece dress" in prompt.lower()
-    assert "lower body" in prompt.lower()
+def test_model_scene_analysis_prompt_includes_discard_fields():
+    prompt = get_model_scene_analysis_prompt()
+    assert "原款面料花纹" in prompt
+    assert "original_textile_to_discard" in prompt
+    assert "structure_to_preserve" in prompt
 
 
 def test_extract_markdown_section_returns_spec_body():
@@ -63,3 +36,14 @@ def test_condense_try_on_analysis_extracts_english_specs():
     model_spec, fabric_spec = _condense_try_on_analysis(model, fabric)
     assert model_spec == "Same pose and accessories."
     assert fabric_spec == "Exact lace scale."
+
+
+def test_infer_idm_vton_category_from_chinese_dress():
+    category, force_dc = _infer_idm_vton_category("一体式 婚纱 连衣裙", "")
+    assert category == "dresses"
+    assert force_dc is True
+
+
+def test_build_idm_garment_description_from_spec():
+    analysis = "## Model Scene Spec\n- `primary_garment_type`: midi lace dress\n"
+    assert _build_idm_garment_description(analysis, "") == "midi lace dress"

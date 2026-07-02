@@ -1,19 +1,20 @@
 import asyncio
 import base64
+import contextlib
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
 from ai_fashion_house.agents.fabric_weaver_agent.tools import (
     MAX_REFERENCE_IMAGES,
+    _infer_idm_vton_category,
     analyze_fabric_dna,
-    analyze_fabric_for_try_on,
     analyze_fabric_reference,
-    analyze_model_scene,
     generate_garment_images,
     generate_pattern_variation_grid,
     generate_scene_video,
-    generate_try_on_image,
+    generate_try_on_flat_garment,
+    generate_try_on_idm_vton,
     upload_reference_images,
     upload_try_on_images,
 )
@@ -278,58 +279,132 @@ async def run_pattern_variation_generation(
     }
 
 
+def _artifact_from_image(img: dict, *, section_name: str) -> dict:
+    return {
+        "filename": img["filename"],
+        "mime_type": img["mime_type"],
+        "section_name": section_name,
+        "caption": img["filename"],
+        "is_grid": False,
+        "content": base64.b64encode(img["bytes"]).decode("utf-8"),
+    }
+
+
+async def _run_idm_vton_with_heartbeat(
+    *,
+    session_id: str,
+    category: str,
+    garment_description: str,
+    model_image_bytes: bytes,
+    garment_image_bytes: bytes,
+    progress: ProgressCallback | None,
+) -> dict:
+    async def heartbeat() -> None:
+        tick = 0
+        while True:
+            await asyncio.sleep(15)
+            tick += 1
+            if progress:
+                await progress("generate", f"换装生成中，请稍候…（约 {tick * 15} 秒）")
+
+    if progress:
+        await progress("generate", "正在生成换装效果图…")
+    heartbeat_task = asyncio.create_task(heartbeat())
+    try:
+        return await asyncio.to_thread(
+            generate_try_on_idm_vton,
+            session_id,
+            category=category,
+            garment_description=garment_description,
+            model_image_bytes=model_image_bytes,
+            garment_image_bytes=garment_image_bytes,
+        )
+    finally:
+        heartbeat_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await heartbeat_task
+
+
 async def run_try_on_generation(
     model_image: dict[str, str],
-    fabric_image: dict[str, str],
+    reference_image: dict[str, str],
     session_id: str,
-    extra_constraints: str = "",
     *,
+    from_fabric: bool = False,
+    extra_constraints: str = "",
+    garment_description: str = "",
+    category: str = "upper_body",
     emit_log: ProgressCallback | None = None,
 ) -> dict:
-    """Upload model + fabric, analyze both, and generate one try-on image."""
+    """Model try-on: optional fabric→flat garment (Gemini), then Replicate IDM-VTON."""
 
     async def progress(stage: str, message: str) -> None:
         if emit_log:
             await emit_log(stage, message)
 
     model_b64 = model_image.get("data") or model_image.get("image")
-    fabric_b64 = fabric_image.get("data") or fabric_image.get("image")
+    ref_b64 = reference_image.get("data") or reference_image.get("image")
     model_mime = model_image.get("mime_type", "image/png")
-    fabric_mime = fabric_image.get("mime_type", "image/png")
-    if not model_b64 or not fabric_b64:
-        raise ValueError("模特图或布料图数据无效。")
+    ref_mime = reference_image.get("mime_type", "image/png")
+    if not model_b64 or not ref_b64:
+        raise ValueError("模特图或参考图数据无效。")
 
     model_decoded = (base64.b64decode(model_b64), model_mime)
-    fabric_decoded = (base64.b64decode(fabric_b64), fabric_mime)
+    ref_decoded = (base64.b64decode(ref_b64), ref_mime)
 
-    await progress("upload", "正在上传模特图与布料图…")
-    model_uri, fabric_uri = await asyncio.to_thread(
+    upload_label = "模特图与布料图" if from_fabric else "模特图与服装图"
+    await progress("upload", f"正在上传{upload_label}…")
+    model_uri, ref_uri = await asyncio.to_thread(
         upload_try_on_images,
         model_decoded,
-        fabric_decoded,
+        ref_decoded,
         session_id,
     )
     logger.info("Uploaded try-on references for session %s", session_id)
 
-    await progress("analyze", "正在解析模特场景与面料规格…")
-    model_analysis, fabric_analysis = await asyncio.gather(
-        asyncio.to_thread(analyze_model_scene, model_uri, model_mime),
-        asyncio.to_thread(analyze_fabric_for_try_on, fabric_uri, fabric_mime),
-    )
-    combined_analysis = f"{model_analysis}\n\n---\n\n{fabric_analysis}"
-    logger.info("Try-on analysis complete for session %s", session_id)
+    garment_image_bytes = ref_decoded[0]
+    vton_category = category.strip()
+    vton_garment_des = garment_description.strip()
+    flat_garment: dict | None = None
+    ui_artifacts: list[dict] = []
+    library_artifacts: list[dict] = []
 
-    await progress("generate", "正在生成模特换装效果图…")
-    try_on_image = await asyncio.to_thread(
-        generate_try_on_image,
-        model_analysis,
-        fabric_analysis,
-        session_id,
-        extra_constraints=extra_constraints,
+    if from_fabric:
+        await progress("analyze", "正在解析面料规格…")
+        fabric_analysis = await asyncio.to_thread(
+            analyze_fabric_reference,
+            [ref_uri],
+            [ref_mime],
+        )
+        logger.info("Try-on fabric analysis complete for session %s", session_id)
+
+        await progress("garment", "正在根据面料生成成衣图…")
+        flat_garment = await asyncio.to_thread(
+            generate_try_on_flat_garment,
+            fabric_analysis,
+            session_id,
+            extra_constraints,
+            fabric_gcs_uri=ref_uri,
+            fabric_mime=ref_mime,
+        )
+        garment_image_bytes = flat_garment["bytes"]
+        vton_category, _ = _infer_idm_vton_category("", extra_constraints)
+        vton_garment_des = extra_constraints.strip() or "fashion garment"
+        ui_artifacts.append(_artifact_from_image(flat_garment, section_name="成衣图"))
+        library_artifacts.append(ui_artifacts[-1])
+    else:
+        if vton_category not in {"upper_body", "lower_body", "dresses"}:
+            raise ValueError("无效的服装类别。")
+        if not vton_garment_des:
+            raise ValueError("请填写服装描述。")
+
+    try_on_image = await _run_idm_vton_with_heartbeat(
+        session_id=session_id,
+        category=vton_category,
+        garment_description=vton_garment_des,
         model_image_bytes=model_decoded[0],
-        fabric_image_bytes=fabric_decoded[0],
-        model_mime_type=model_mime,
-        fabric_mime_type=fabric_mime,
+        garment_image_bytes=garment_image_bytes,
+        progress=progress,
     )
 
     await progress("save", "正在整理生成结果…")
@@ -337,23 +412,18 @@ async def run_try_on_generation(
     session = FabricWeaverSession(
         session_id=session_id,
         model_image_gcs_uri=model_uri,
-        reference_image_gcs_uris=[fabric_uri],
-        fabric_analysis=fabric_analysis,
+        reference_image_gcs_uris=[ref_uri],
+        fabric_analysis="",
         try_on_images=[try_on_image],
     )
     _sessions[session_id] = session
 
-    artifact = {
-        "filename": try_on_image["filename"],
-        "mime_type": try_on_image["mime_type"],
-        "section_name": "模特换装",
-        "caption": try_on_image["filename"],
-        "is_grid": False,
-        "content": base64.b64encode(try_on_image["bytes"]).decode("utf-8"),
-    }
+    try_on_artifact = _artifact_from_image(try_on_image, section_name="模特换装")
+    ui_artifacts.append(try_on_artifact)
+    library_artifacts.append(try_on_artifact)
 
     return {
         "session_id": session_id,
-        "analysis": combined_analysis,
-        "artifacts": [artifact],
+        "artifacts": ui_artifacts,
+        "library_artifacts": library_artifacts,
     }

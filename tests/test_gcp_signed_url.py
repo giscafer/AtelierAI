@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from ai_fashion_house.utils.gcp_utils import generate_blob_get_signed_url
+from ai_fashion_house.utils.gcp_utils import generate_blob_get_signed_url, signed_url_from_gcs_uri
 
 
 def test_generate_blob_get_signed_url_direct():
@@ -59,3 +59,16 @@ def test_generate_blob_get_signed_url_iam_without_sa_raises():
         pytest.raises(AttributeError),
     ):
         generate_blob_get_signed_url(blob)
+
+
+def test_signed_url_from_gcs_uri():
+    blob = MagicMock()
+    blob.generate_signed_url.return_value = "https://storage.googleapis.com/signed"
+
+    with patch("ai_fashion_house.utils.gcp_utils.storage.Client") as mock_client:
+        mock_client.return_value.bucket.return_value.blob.return_value = blob
+        url = signed_url_from_gcs_uri("gs://my-bucket/path/to/file.png", expiration_minutes=15)
+
+    assert url == "https://storage.googleapis.com/signed"
+    mock_client.return_value.bucket.assert_called_once_with("my-bucket")
+    mock_client.return_value.bucket.return_value.blob.assert_called_once_with("path/to/file.png")
