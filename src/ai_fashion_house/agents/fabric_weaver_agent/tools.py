@@ -4,7 +4,7 @@ import os
 from collections.abc import Awaitable, Callable
 from io import BytesIO
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 from google.genai.errors import ClientError
 from PIL import Image
@@ -12,12 +12,16 @@ from PIL import Image
 from ai_fashion_house.agents.fabric_weaver_agent.prompts import (
     get_editorial_grid_prompt,
     get_fabric_analysis_prompt,
+    get_fabric_analysis_prompt_for_try_on,
     get_fabric_dna_prompt,
     get_garment_image_prompt,
+    get_model_scene_analysis_prompt,
     get_pattern_variation_grid_prompt,
     get_scene_video_prompt,
+    get_try_on_image_prompt,
 )
 from ai_fashion_house.utils.genai_client import (
+    build_fashion_image_generation_config,
     generate_image_from_prompt,
     generate_video_from_prompt,
     generate_vision_from_gcs_multi,
@@ -33,6 +37,46 @@ logger = logging.getLogger(__name__)
 
 MAX_REFERENCE_IMAGES = 2
 GARMENT_IMAGE_COUNT = 2
+TRY_ON_IMAGE_GEN_MAX_ATTEMPTS = 3
+
+TRY_ON_REFERENCE_LABELS = [
+    "[Reference Image 1 — fashion scene: preserve pose, background, and accessories]",
+    "[Reference Image 2 — fabric swatch: apply THIS exact textile motif, scale, and color]",
+]
+
+TRY_ON_IMAGE_SAFETY_ERROR = (
+    "模型安全策略拒绝了本次换装生成（IMAGE_SAFETY）。"
+    "常见原因：参考图为真实人物/秀场照片、名人面孔，或蕾丝/透肤内容触发过滤。"
+    "建议：换用非名人、非秀场的高清模特图；或在「成衣效果图」模式仅用布料图生成。"
+)
+
+
+def _is_image_safety_error(exc: Exception) -> bool:
+    return "IMAGE_SAFETY" in str(exc)
+
+
+def _extract_markdown_section(text: str, heading: str) -> str:
+    """Return the body under `## {heading}` through the next `##` or end."""
+    marker = f"## {heading}"
+    if marker not in text:
+        return text.strip()
+    start = text.index(marker) + len(marker)
+    remainder = text[start:].lstrip("\n")
+    next_heading = remainder.find("\n## ")
+    if next_heading == -1:
+        return remainder.strip()
+    return remainder[:next_heading].strip()
+
+
+def _condense_try_on_analysis(model_analysis: str, fabric_analysis: str) -> tuple[str, str]:
+    """Keep English spec sections for image generation prompts."""
+    model_spec = _extract_markdown_section(model_analysis, "Model Scene Spec")
+    fabric_spec = _extract_markdown_section(fabric_analysis, "Fabric Fidelity Spec")
+    if model_spec == model_analysis.strip():
+        model_spec = model_analysis.strip()[:3000]
+    if fabric_spec == fabric_analysis.strip():
+        fabric_spec = fabric_analysis.strip()[:3000]
+    return model_spec, fabric_spec
 
 
 def upload_reference_images(
@@ -57,6 +101,52 @@ def upload_reference_images(
         upload_media_file_to_gcs(bucket_name, blob_path, image_bytes, mime_type)
         uris.append(gcs_uri)
     return uris
+
+
+def upload_try_on_images(
+    model_image: tuple[bytes, str],
+    fabric_image: tuple[bytes, str],
+    session_id: str,
+) -> tuple[str, str]:
+    """Upload model and fabric reference images for try-on."""
+    bucket_uri = os.getenv("MEDIA_FILES_BUCKET_GCS_URI")
+    if not bucket_uri:
+        raise ValueError("MEDIA_FILES_BUCKET_GCS_URI environment variable is not set.")
+
+    model_bytes, model_mime = model_image
+    fabric_bytes, fabric_mime = fabric_image
+    model_ext = "png" if "png" in model_mime else "jpg"
+    fabric_ext = "png" if "png" in fabric_mime else "jpg"
+
+    model_path = f"fabric_weaver/{session_id}/model_reference.{model_ext}"
+    fabric_path = f"fabric_weaver/{session_id}/fabric_reference.{fabric_ext}"
+
+    model_uri = resolve_gcs_output_uri(bucket_uri, model_path)
+    fabric_uri = resolve_gcs_output_uri(bucket_uri, fabric_path)
+
+    model_bucket, model_blob = parse_gcs_uri(model_uri)
+    fabric_bucket, fabric_blob = parse_gcs_uri(fabric_uri)
+    upload_media_file_to_gcs(model_bucket, model_blob, model_bytes, model_mime)
+    upload_media_file_to_gcs(fabric_bucket, fabric_blob, fabric_bytes, fabric_mime)
+    return model_uri, fabric_uri
+
+
+def analyze_model_scene(image_gcs_uri: str, mime_type: str) -> str:
+    """Use Gemini vision to analyze the model photo for try-on."""
+    return generate_vision_from_gcs_multi(
+        [image_gcs_uri],
+        get_model_scene_analysis_prompt(),
+        mime_types=[mime_type],
+    )
+
+
+def analyze_fabric_for_try_on(image_gcs_uri: str, mime_type: str) -> str:
+    """Use Gemini vision to analyze fabric swatch for try-on."""
+    return generate_vision_from_gcs_multi(
+        [image_gcs_uri],
+        get_fabric_analysis_prompt_for_try_on(),
+        mime_types=[mime_type],
+    )
 
 
 def analyze_fabric_reference(image_gcs_uris: list[str], mime_types: list[str]) -> str:
@@ -302,3 +392,92 @@ async def generate_scene_video(image_gcs_uri: str, scene_description: str) -> di
     return await asyncio.to_thread(
         _generate_scene_video_sync, image_gcs_uri, scene_description
     )
+
+
+def generate_try_on_image(
+    model_scene_analysis: str,
+    fabric_analysis: str,
+    session_id: str,
+    *,
+    extra_constraints: str = "",
+    model_image_bytes: bytes,
+    fabric_image_bytes: bytes,
+    model_mime_type: str,
+    fabric_mime_type: str,
+) -> dict[str, str]:
+    """Generate a single try-on image from model + fabric references."""
+    bucket_uri = os.getenv("MEDIA_FILES_BUCKET_GCS_URI")
+    output_folder = Path(os.getenv("OUTPUT_FOLDER", "outputs"))
+    output_folder.mkdir(parents=True, exist_ok=True)
+
+    if not bucket_uri:
+        raise ValueError("MEDIA_FILES_BUCKET_GCS_URI environment variable is not set.")
+
+    model_spec, fabric_spec = _condense_try_on_analysis(model_scene_analysis, fabric_analysis)
+    inline_refs = [
+        (model_image_bytes, model_mime_type),
+        (fabric_image_bytes, fabric_mime_type),
+    ]
+    generation_config = build_fashion_image_generation_config(
+        aspect_ratio="3:4",
+        relaxed_safety=True,
+    )
+    # Condensed English specs only in image prompts (shorter, fewer safety triggers).
+    # Full Chinese analysis is still returned to the UI via text_response.
+    attempt_modes: list[str] = ["standard", "conservative", "safety_minimal"]
+    last_error: Exception | None = None
+    generated: dict[str, Any] | None = None
+
+    for attempt, mode in enumerate(attempt_modes[:TRY_ON_IMAGE_GEN_MAX_ATTEMPTS], start=1):
+        prompt = get_try_on_image_prompt(
+            model_spec,
+            fabric_spec,
+            extra_constraints,
+            mode=mode,
+        )
+        try:
+            generated = generate_image_from_prompt(
+                prompt=prompt,
+                output_gcs_uri=bucket_uri,
+                gcs_blob_path=f"fabric_weaver/{session_id}/try_on_image_1.png",
+                reference_images_inline=inline_refs,
+                reference_part_labels=TRY_ON_REFERENCE_LABELS,
+                generation_config=generation_config,
+            )
+            break
+        except RuntimeError as exc:
+            last_error = exc
+            logger.warning(
+                "Try-on image generation attempt %s/%s (%s) failed: %s",
+                attempt,
+                TRY_ON_IMAGE_GEN_MAX_ATTEMPTS,
+                mode,
+                exc,
+            )
+            if _is_image_safety_error(exc) and attempt >= TRY_ON_IMAGE_GEN_MAX_ATTEMPTS:
+                raise ValueError(TRY_ON_IMAGE_SAFETY_ERROR) from exc
+            if attempt >= TRY_ON_IMAGE_GEN_MAX_ATTEMPTS:
+                raise
+    else:
+        raise last_error or RuntimeError("Try-on image generation failed.")
+
+    if not generated:
+        raise last_error or RuntimeError("Try-on image generation failed.")
+    gcs_uri = generated["gcs_uri"]
+    if not gcs_uri:
+        raise ValueError("Missing GCS URI for try-on image.")
+
+    image_bytes = generated["bytes"]
+    image_mime = generated["mime_type"]
+    filename = "try_on_image_1.png"
+    local_path = output_folder / filename
+    Image.open(BytesIO(image_bytes)).save(local_path)
+    logger.info("Saved try-on image to %s", local_path)
+
+    return {
+        "filename": filename,
+        "gcs_uri": gcs_uri,
+        "mime_type": image_mime,
+        "bytes": image_bytes,
+        "is_grid": False,
+    }

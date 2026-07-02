@@ -16,6 +16,7 @@ from google.genai import types
 from ai_fashion_house.agents.fabric_weaver_agent.workflow import (
     run_garment_generation,
     run_pattern_variation_generation,
+    run_try_on_generation,
     run_video_from_gcs_uri,
     run_video_generation,
 )
@@ -24,6 +25,7 @@ from ai_fashion_house.agents.marketing_agent.agent import root_agent
 from ai_fashion_house.constants.workflows import (
     FABRIC_WEAVER_IMAGES_COMPLETE,
     FABRIC_WEAVER_PATTERN_VARIATIONS_COMPLETE,
+    FABRIC_WEAVER_TRY_ON_COMPLETE,
     FABRIC_WEAVER_VIDEO_COMPLETE,
     FABRIC_WEAVER_WORKFLOW,
 )
@@ -495,6 +497,135 @@ async def run_fabric_weaver_pattern_variations(job: Job, data: dict) -> None:
                 job_id=job.id,
                 status="failed",
                 phase="pattern_variations",
+            )
+    finally:
+        await emitter.close()
+
+
+async def run_fabric_weaver_try_on(job: Job, data: dict) -> None:
+    emitter = QueueEmitter(job.queue)
+    session_id = data.get("session_id", str(uuid.uuid4()))
+    extra_constraints = data.get("extra_constraints", "")
+    model_image = data.get("model_image")
+    fabric_image = data.get("fabric_image")
+
+    if not model_image or not fabric_image:
+        await emitter.emit(
+            "error",
+            {
+                "workflow": FABRIC_WEAVER_WORKFLOW,
+                "phase": "try_on",
+                "message": "Missing model_image or fabric_image.",
+            },
+        )
+        await emitter.done(job.id, FABRIC_WEAVER_WORKFLOW, phase="try_on", status="failed")
+        await emitter.close()
+        refund_workflow_job(job.user_id, job.id)
+        return
+
+    await emitter.emit(
+        "log",
+        {
+            "workflow": FABRIC_WEAVER_WORKFLOW,
+            "phase": "try_on",
+            "stage": "upload",
+            "message": "正在解析模特场景并生成换装效果图…",
+        },
+    )
+
+    async def emit_progress(stage: str, message: str) -> None:
+        await emitter.emit(
+            "log",
+            {
+                "workflow": FABRIC_WEAVER_WORKFLOW,
+                "phase": "try_on",
+                "stage": stage,
+                "message": message,
+            },
+        )
+
+    try:
+        result = await run_try_on_generation(
+            model_image,
+            fabric_image,
+            session_id,
+            extra_constraints,
+            emit_log=emit_progress,
+        )
+
+        await emitter.emit(
+            "text_response",
+            {
+                "workflow": FABRIC_WEAVER_WORKFLOW,
+                "phase": "try_on",
+                "author": "fabric_weaver_director",
+                "text": result["analysis"],
+                "is_final": True,
+            },
+        )
+
+        for artifact in result["artifacts"]:
+            await emitter.emit(
+                "artifact",
+                {"workflow": FABRIC_WEAVER_WORKFLOW, "phase": "try_on", **artifact},
+            )
+            await emit_progress(
+                "save",
+                f"已生成 {artifact.get('filename', '换装图')}",
+            )
+
+        await emit_progress("save", "正在保存至作品库…")
+        await asyncio.to_thread(
+            persist_artifacts_to_library,
+            result["artifacts"],
+            workflow=FABRIC_WEAVER_WORKFLOW,
+            user_id=job.user_id,
+            session_id=result["session_id"],
+        )
+
+        await emitter.emit(
+            FABRIC_WEAVER_TRY_ON_COMPLETE,
+            {
+                "workflow": FABRIC_WEAVER_WORKFLOW,
+                "phase": "try_on",
+                "session_id": result["session_id"],
+            },
+        )
+        await emit_progress("done", "模特换装效果图生成完成")
+        await emitter.done(
+            job.id,
+            FABRIC_WEAVER_WORKFLOW,
+            phase="try_on",
+            session_id=result["session_id"],
+        )
+        if job.user_id:
+            record_workflow_complete(
+                job.user_id,
+                workflow=FABRIC_WEAVER_WORKFLOW,
+                job_id=job.id,
+                status="success",
+                session_id=result["session_id"],
+                phase="try_on",
+            )
+    except Exception as exc:
+        logger.error("Fabric weaver try-on error: %s", exc)
+        logger.debug(traceback.format_exc())
+        await emitter.emit(
+            "error",
+            {
+                "workflow": FABRIC_WEAVER_WORKFLOW,
+                "phase": "try_on",
+                "message": str(exc),
+            },
+        )
+        await emitter.done(job.id, FABRIC_WEAVER_WORKFLOW, phase="try_on", status="failed")
+        if job.user_id:
+            record_workflow_complete(
+                job.user_id,
+                workflow=FABRIC_WEAVER_WORKFLOW,
+                job_id=job.id,
+                status="failed",
+                phase="try_on",
             )
     finally:
         await emitter.close()

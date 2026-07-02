@@ -95,9 +95,10 @@ const MARKETING_FILE_ORDER = {
 };
 
 const FABRIC_WEAVER_FILE_ORDER = {
-  'garment_image_1.png': 0,
-  'garment_image_2.png': 1,
-  'fabric_pattern_variation_grid.png': 2,
+  'try_on_image_1.png': 0,
+  'garment_image_1.png': 1,
+  'garment_image_2.png': 2,
+  'fabric_pattern_variation_grid.png': 3,
 };
 
 const THREE_VIEW_FILE_ORDER = {
@@ -130,11 +131,11 @@ const SESSION_GROUP_CONFIG = {
   },
   [WORKFLOW_FABRIC_WEAVER]: {
     sort: sortFabricWeaverItems,
-    primaryFilename: 'garment_image_1.png',
+    primaryFilename: 'try_on_image_1.png',
   },
   [WORKFLOW_FABRIC_WEAVER_LEGACY]: {
     sort: sortFabricWeaverItems,
-    primaryFilename: 'garment_image_1.png',
+    primaryFilename: 'try_on_image_1.png',
   },
   garment_three_view: {
     sort: sortThreeViewItems,
@@ -154,10 +155,42 @@ function getGallerySectionLabel(item, t) {
     if (item.filename === 'fabric_pattern_variation_grid.png') {
       return t('panoramaWeaver.patternGridImage');
     }
+    if (item.filename === 'try_on_image_1.png') {
+      return t('panoramaWeaver.tryOnResultLabel');
+    }
     if (item.filename === 'garment_image_2.png') return t('panoramaWeaver.gridImage');
     return t('panoramaWeaver.imageN', { n: 1 });
   }
   return item.caption || item.section_name || item.filename;
+}
+
+const FABRIC_WEAVER_KNOWN_FILENAMES = new Set([
+  'fabric_pattern_variation_grid.png',
+  'try_on_image_1.png',
+  'garment_image_1.png',
+  'garment_image_2.png',
+]);
+
+const FABRIC_WEAVER_SYSTEM_CAPTIONS = new Set([
+  'Fabric Pattern Variation Board',
+  'try_on_image_1.png',
+  'garment_image_1.png',
+  'garment_image_2.png',
+]);
+
+function getItemDisplayTitle(item, t) {
+  const caption = item.caption?.trim();
+  const localized = getGallerySectionLabel(item, t);
+
+  if (
+    isFabricWeaverWorkflow(item.workflow)
+    && FABRIC_WEAVER_KNOWN_FILENAMES.has(item.filename)
+    && (!caption || FABRIC_WEAVER_SYSTEM_CAPTIONS.has(caption) || caption === item.filename)
+  ) {
+    return localized;
+  }
+
+  return caption || localized;
 }
 
 function getGroupSessionTitle(group, t) {
@@ -165,7 +198,7 @@ function getGroupSessionTitle(group, t) {
   if (workflow === 'marketing') return t('library.sessionTitle');
   if (isFabricWeaverWorkflow(workflow)) return t('library.sessionTitleFabricWeaver');
   if (workflow === 'garment_three_view') return t('library.sessionTitleThreeView');
-  return group.primary.caption || getGallerySectionLabel(group.primary, t);
+  return getItemDisplayTitle(group.primary, t);
 }
 
 function getGroupDesignBrief(group) {
@@ -177,7 +210,7 @@ function getGroupCardSubtitle(group, t) {
   const designBrief = getGroupDesignBrief(group);
   if (designBrief) return designBrief;
   if (group.items.length > 1) return getGroupSessionTitle(group, t);
-  return group.primary.caption || getGallerySectionLabel(group.primary, t);
+  return getItemDisplayTitle(group.primary, t);
 }
 
 function groupLibraryItems(items) {
@@ -374,7 +407,9 @@ export default function LibraryPage() {
       return previewGroup.find((item) => item.filename === 'generated_image.png') || previewItem;
     }
     if (isFabricWeaverWorkflow(workflow)) {
-      return previewGroup.find((item) => item.filename === 'garment_image_1.png') || previewItem;
+      return previewGroup.find((item) => item.filename === 'try_on_image_1.png')
+        || previewGroup.find((item) => item.filename === 'garment_image_1.png')
+        || previewItem;
     }
     return previewItem;
   }, [previewGroup, previewItem]);
@@ -854,7 +889,7 @@ export default function LibraryPage() {
                 <DialogTitle className="font-serif pr-4">
                   {previewGroup.length > 1
                     ? getGroupSessionTitle({ primary: previewItem, items: previewGroup }, t)
-                    : (previewItem.caption || getGallerySectionLabel(previewItem, t))}
+                    : getItemDisplayTitle(previewItem, t)}
                 </DialogTitle>
                 <Button
                   type="button"

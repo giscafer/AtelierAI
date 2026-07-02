@@ -34,6 +34,7 @@ from ai_fashion_house.web.sse import format_sse_event, sse_event_generator
 from ai_fashion_house.web.workflows import (
     run_fabric_weaver_images,
     run_fabric_weaver_pattern_variations,
+    run_fabric_weaver_try_on,
     run_fabric_weaver_video,
     run_garment_three_view,
     run_library_video,
@@ -118,6 +119,13 @@ class FabricWeaverVideoBody(BaseModel):
     session_id: str
     selected_image: int
     scene_description: str = ""
+
+
+class FabricWeaverTryOnBody(BaseModel):
+    model_image: ImagePayload
+    fabric_image: ImagePayload
+    session_id: str | None = None
+    extra_constraints: str = ""
 
 
 PATTERN_VARIATION_STRATEGIES = frozenset(
@@ -273,6 +281,15 @@ def _pattern_variations_to_dict(body: FabricPatternVariationsBody) -> dict[str, 
         "recolor_fabric": body.recolor_fabric,
         "fabric_color": body.fabric_color,
         "fabric_pantone": body.fabric_pantone,
+    }
+
+
+def _try_on_to_dict(body: FabricWeaverTryOnBody) -> dict[str, Any]:
+    return {
+        "model_image": body.model_image.model_dump(),
+        "fabric_image": body.fabric_image.model_dump(),
+        "session_id": body.session_id,
+        "extra_constraints": body.extra_constraints,
     }
 
 
@@ -595,6 +612,24 @@ async def workflow_fabric_weaver_pattern_variations(
         session_id=body.session_id,
         payload=payload,
         coro_factory=run_fabric_weaver_pattern_variations,
+    )
+
+
+@api.post("/workflows/fabric-weaver/try-on", response_model=None)
+async def workflow_fabric_weaver_try_on(
+    body: FabricWeaverTryOnBody,
+    user: Annotated[AuthUser, Depends(get_current_user)],
+    request: Request,
+) -> Response:
+    payload = _try_on_to_dict(body)
+    return _start_workflow_job(
+        user,
+        request,
+        workflow="fabric_weaver",
+        phase="try_on",
+        session_id=body.session_id,
+        payload=payload,
+        coro_factory=run_fabric_weaver_try_on,
     )
 
 

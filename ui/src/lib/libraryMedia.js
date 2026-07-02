@@ -28,6 +28,15 @@ export function resolveLibraryDownloadUrl(item) {
   return peekCachedObjectUrl(item.id) || item.url;
 }
 
+/** Inline artifact (workflow SSE) or direct URL — shared by gallery thumbnails and lightbox. */
+export function resolveArtifactMediaSrc(item) {
+  if (item?.content && item?.mime_type) {
+    return `data:${item.mime_type};base64,${item.content}`;
+  }
+  if (item?.url) return item.url;
+  return '';
+}
+
 function triggerDownload(href, filename) {
   const link = document.createElement('a');
   link.href = href;

@@ -430,3 +430,150 @@ def get_scene_video_prompt(scene_description: str) -> str:
         f"Maintain the exact fabric pattern, scale, and texture from the reference image. "
         f"Smooth camera movement, high-end editorial production value."
     )
+
+
+def get_model_scene_analysis_prompt() -> str:
+    return (
+        "你是一位顶级时装视觉导演与时尚照片修图分析师。"
+        "请仔细分析用户上传的「时装模特照片」，提取用于定向换面料的可量化信息。\n\n"
+        "## 0. 主服装结构判定（最高优先级 — 必须先做）\n"
+        "在描述廓形之前，先判断主服装是 **一体式** 还是 **上下分体**：\n"
+        "- **一体式 (one-piece)**：连衣裙 dress、连体裤 jumpsuit、连体裙 gown — "
+        "上身与裙摆/裤腿为 **同一件** 连续服装，通常共用同一块主面料从肩/胸连续到裙摆。\n"
+        "- **分体式 (separated)**：上衣+半裙、上衣+长裤、西装外套+下装等明显分离的两件或多件。\n"
+        "**常见误判（必须避免）**：\n"
+        "- 不要把 A 字连衣裙 / midi 蕾丝裙误判为「上衣 + 半裙」或「只换下半身」。\n"
+        "- 不要把连体结构看成仅下半身为裙装、上半身为另一件上衣。\n"
+        "- 若肩线到裙摆为同一件蕾丝/面料连续覆盖，必须判定为 one-piece dress。\n\n"
+        "## 1. 人物与造型锚点\n"
+        "- 发型、妆容、体态与身材比例（用于保持同一张时尚照片的场景连续性）\n\n"
+        "## 2. 姿态与镜头\n"
+        "- 站姿/走姿、四肢角度、视线方向\n"
+        "- 机位高度、景别（全身/大半身）、透视与构图\n"
+        "- 灯光方向、阴影形态、色温\n\n"
+        "## 3. 主服装（将被替换面料的 **整件** 服装）\n"
+        "- **结构类型**：one_piece_dress / one_piece_jumpsuit / top_and_skirt / top_and_pants / "
+        "top_only / outerwear_layer / other（必选其一，并简述依据）\n"
+        "- **品类与廓形**：连衣裙 / 半裙 / 长裤 / 上衣等；A 字 / 直筒 / 收腰；mini/midi/maxi\n"
+        "- **覆盖范围（从哪到哪）**：例如「肩线—袖口—裙摆下摆」整件连体；不要只写下半身\n"
+        "- **面料连续性**：bodice 与 skirt 是否同面料连续一片（是/否）\n"
+        "- 结构细节：领型、袖型、开衩、层叠（区分主服装 vs 外搭围巾）\n"
+        "- 遮挡说明：围巾、手袋、手臂等遮挡了哪些 **主服装** 区域（配饰本身不换）\n\n"
+        "## 4. 必须原样保留的元素\n"
+        "- 围巾、手袋、鞋履、首饰、胸针等所有 **配饰**（非主服装）\n"
+        "- 背景、地面、环境道具\n"
+        "- 整体场景氛围\n\n"
+        "请用 **Markdown** 结构化中文输出，并包含独立的 `## Model Scene Spec` 英文段落。\n"
+        "**Model Scene Spec 必须包含以下英文字段（逐项填写）：**\n"
+        "- `garment_construction`: one_piece | separated_top_bottom | top_only | other\n"
+        "- `primary_garment_type`: e.g. midi lace dress, A-line dress, blouse + skirt\n"
+        "- `replacement_scope`: exact body coverage for textile swap "
+        "(e.g. full dress from shoulders through midi hem as ONE garment)\n"
+        "- `bodice_skirt_continuous`: yes | no\n"
+        "- `do_not_replace`: list accessories and non-garment items to freeze\n"
+        "- `misclassification_guard`: one sentence confirming this is NOT pants-only or skirt-only "
+        "swap if the garment is a one-piece dress"
+    )
+
+
+def get_fabric_analysis_prompt_for_try_on() -> str:
+    return (
+        "你是一位顶级时装视觉导演与面料解析专家。"
+        "请仔细分析用户上传的「布料参考图」（平铺或 draped swatch），"
+        "为后续将 **同一块布** 映射到模特服装做准备。这是 **花纹复刻** 任务，不是创作新花型。\n\n"
+        "## 1. 花纹几何与比例（最高优先级）\n"
+        "- **Motif 身份**：描述单个花型/叶型的独特轮廓（花瓣数、藤蔓走向、几何单元），"
+        "足以与相似蕾丝区分\n"
+        "- **Repeat unit**：单个重复单元的宽高比、排列方式（直排/错位/对角）\n"
+        "- **物理尺度**：单个花型相对常见参照的估计（如约 8–12cm 宽）\n"
+        "- **镂空/透空占比**：稀疏/中等/密集（估算百分比）\n"
+        "- **边缘形态**：scalloped / straight / vine 等\n"
+        "- **线迹层级**：主骨架线 vs 填充细线的相对粗细\n\n"
+        "## 2. 色彩与材质\n"
+        "- 主色、辅色（尽量给出近似 hex）\n"
+        "- 质感：蕾丝 / 刺绣 / 网纱 / 提花等\n"
+        "- 光泽：哑光 / 半光\n\n"
+        "## 3. Fabric Fidelity Spec（英文，供生图模型严格遵循）\n"
+        "必须包含以下字段（逐项填写）：\n"
+        "- `motif_identity`: unique description of the exact floral/geometric motif — "
+        "not a generic 'lace pattern'\n"
+        "- `repeat_unit`: size ratio and layout\n"
+        "- `pattern_scale_rule`: do NOT enlarge or shrink when mapped onto the garment\n"
+        "- `openwork_density`: exact void/solid ratio\n"
+        "- `edge_morphology`: preserve exactly\n"
+        "- `color_palette`: primary hex or color names from the swatch\n"
+        "- `forbidden_substitution`: explicitly state do NOT invent a different floral print\n\n"
+        "请用 **Markdown** 结构化中文输出，并包含独立的 `## Fabric Fidelity Spec` 英文段落。"
+    )
+
+
+def _try_on_fabric_fidelity_rules() -> str:
+    return (
+        "## TEXTILE FIDELITY (HIGHEST PRIORITY — Reference Image 2)\n"
+        "The garment textile MUST be the EXACT swatch from Reference Image 2 — NOT a similar lace, "
+        "NOT an inspired variant.\n"
+        "1. **Motif identity**: Same floral/geometric motif as Image 2 — do NOT invent a new print.\n"
+        "2. **Pattern scale**: Same physical scale on the body as in Image 2 — no zoom in/out.\n"
+        "3. **Openwork density**: Match void/solid ratio exactly.\n"
+        "4. **Edge morphology**: Preserve scalloped/straight/vine edges from Image 2.\n"
+        "5. **Color**: Match hue and value from Image 2.\n"
+    )
+
+
+def _try_on_garment_scope_compact() -> str:
+    return (
+        "## Garment scope\n"
+        "Follow Model Scene Spec `garment_construction` and `replacement_scope`.\n"
+        "- One-piece dress: apply new textile to the **full dress** (bodice through hem), not lower body only.\n"
+        "- Do not add pants/trousers. Keep accessories unchanged.\n"
+    )
+
+
+def get_try_on_image_prompt(
+    model_scene_analysis: str,
+    fabric_analysis: str,
+    extra_constraints: str = "",
+    *,
+    mode: str = "standard",
+) -> str:
+    constraints_block = ""
+    if extra_constraints.strip():
+        constraints_block = (
+            f"\n\n## Director's additional constraints\n{extra_constraints.strip()}"
+        )
+
+    if mode == "safety_minimal":
+        return (
+            "Fashion composite: apply the fabric swatch from Reference Image 2 onto the main garment "
+            "in Reference Image 1. Keep pose, background, and accessories.\n"
+            "If one-piece dress: cover full dress with the new textile, not skirt-only.\n"
+            "Priority: exact pattern from Image 2.\n\n"
+            f"## Model Scene Spec\n{model_scene_analysis}\n\n"
+            f"## Fabric Fidelity Spec\n{fabric_analysis}"
+            f"{constraints_block}"
+        )
+
+    if mode == "conservative":
+        return (
+            "Fashion editorial composite. Apply Reference Image 2 textile onto the primary garment "
+            "in Reference Image 1. Preserve scene, pose, and accessories.\n\n"
+            f"{_try_on_fabric_fidelity_rules()}\n"
+            f"{_try_on_garment_scope_compact()}\n"
+            f"## Model Scene Spec\n{model_scene_analysis}\n\n"
+            f"## Fabric Fidelity Spec\n{fabric_analysis}"
+            f"{constraints_block}"
+        )
+
+    return (
+        f"{_try_on_fabric_fidelity_rules()}\n"
+        "TASK: Apply Reference Image 2 textile onto the primary garment in Reference Image 1. "
+        "Preserve photograph composition, pose, background, lighting, and all accessories.\n\n"
+        "- Reference Image 1 = scene anchor\n"
+        "- Reference Image 2 = textile anchor (strict fidelity above)\n\n"
+        f"{_try_on_garment_scope_compact()}\n"
+        f"## Model Scene Spec\n{model_scene_analysis}\n\n"
+        f"## Fabric Fidelity Spec\n{fabric_analysis}"
+        f"{constraints_block}\n\n"
+        "FINAL CHECK: Wrong if textile differs from Image 2, or one-piece dress has new fabric only "
+        "below the waist."
+    )

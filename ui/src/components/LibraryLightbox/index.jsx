@@ -15,10 +15,14 @@ import {
   isDirectMediaUrl,
   loadLibraryMediaObjectUrl,
   peekCachedObjectUrl,
+  resolveArtifactMediaSrc,
   resolveLibraryDownloadUrl,
 } from '@/lib/libraryMedia.js';
 
 async function resolveSlideSrc(item) {
+  const inline = resolveArtifactMediaSrc(item);
+  if (inline.startsWith('data:')) return inline;
+
   let src = resolveLibraryDownloadUrl(item);
   if (item?.url && !isDirectMediaUrl(item.url) && !peekCachedObjectUrl(item.id)) {
     src = await loadLibraryMediaObjectUrl(item.id, item.url);
@@ -75,6 +79,17 @@ export default function LibraryLightbox({ open, index, items, onClose, getSlideT
         download: ({ slide }) => {
           const item = slide.libraryItem;
           if (!item) return;
+          const inline = resolveArtifactMediaSrc(item);
+          if (inline.startsWith('data:')) {
+            const link = document.createElement('a');
+            link.href = inline;
+            link.download = item.filename || 'image.png';
+            link.rel = 'noopener';
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            return;
+          }
           if (!downloadLibraryItemSync(item)) {
             void downloadLibraryItem(item);
           }

@@ -22,6 +22,7 @@ logger = logging.getLogger(__name__)
 # 1 credit ≈ $0.01 user-side value — see docs/BILLING_CREDITS_OPS.md
 _DEFAULT_CREDITS_START_DESIGN = 35
 _DEFAULT_CREDITS_FABRIC_WEAVER_IMAGES = 20
+_DEFAULT_CREDITS_FABRIC_WEAVER_TRY_ON = 15
 _DEFAULT_CREDITS_FABRIC_WEAVER_PATTERN_VARIATIONS = 15
 _DEFAULT_CREDITS_GARMENT_THREE_VIEW = 15
 _DEFAULT_CREDITS_VIDEO = 450
@@ -40,6 +41,10 @@ def get_workflow_credit_estimates() -> dict[str, int]:
     """Load per-workflow credit costs from env (re-read on each call for tests/runtime)."""
     start_design = _env_credit("BILLING_CREDITS_START_DESIGN", _DEFAULT_CREDITS_START_DESIGN)
     fabric_images = _env_credit("BILLING_CREDITS_FABRIC_WEAVER_IMAGES", _DEFAULT_CREDITS_FABRIC_WEAVER_IMAGES)
+    fabric_try_on = _env_credit(
+        "BILLING_CREDITS_FABRIC_WEAVER_TRY_ON",
+        _DEFAULT_CREDITS_FABRIC_WEAVER_TRY_ON,
+    )
     fabric_pattern_variations = _env_credit(
         "BILLING_CREDITS_FABRIC_WEAVER_PATTERN_VARIATIONS",
         _DEFAULT_CREDITS_FABRIC_WEAVER_PATTERN_VARIATIONS,
@@ -50,6 +55,7 @@ def get_workflow_credit_estimates() -> dict[str, int]:
         "start_design": start_design,
         "marketing": start_design,
         "fabric_weaver:images": fabric_images,
+        "fabric_weaver:try_on": fabric_try_on,
         "fabric_weaver:pattern_variations": fabric_pattern_variations,
         "fabric_weaver:video": video,
         "library_video": video,
@@ -63,6 +69,7 @@ def get_credit_estimate_catalog() -> list[dict[str, Any]]:
     return [
         {"id": "start_design", "credits": estimates["start_design"]},
         {"id": "fabric_weaver:images", "credits": estimates["fabric_weaver:images"]},
+        {"id": "fabric_weaver:try_on", "credits": estimates["fabric_weaver:try_on"]},
         {
             "id": "fabric_weaver:pattern_variations",
             "credits": estimates["fabric_weaver:pattern_variations"],
@@ -150,6 +157,8 @@ def _workflow_activity_key(workflow: str, phase: str | None = None) -> str:
         return "library_video"
     if workflow == "fabric_weaver" and phase == "pattern_variations":
         return "fabric_weaver:pattern_variations"
+    if workflow == "fabric_weaver" and phase == "try_on":
+        return "fabric_weaver:try_on"
     if workflow == "fabric_weaver":
         return "fabric_weaver:images"
     if workflow == "marketing":
@@ -205,6 +214,8 @@ def _activity_label_key(workflow_key: str | None) -> str | None:
         return "fabric_weaver:images"
     if workflow_key == "fabric_weaver:pattern_variations":
         return "fabric_weaver:pattern_variations"
+    if workflow_key == "fabric_weaver:try_on":
+        return "fabric_weaver:try_on"
     return workflow_key
 
 
@@ -277,6 +288,8 @@ def estimate_workflow_credits(*, workflow: str, phase: str | None = None) -> int
         return estimates["library_video"]
     if workflow == "fabric_weaver" and phase == "pattern_variations":
         return estimates["fabric_weaver:pattern_variations"]
+    if workflow == "fabric_weaver" and phase == "try_on":
+        return estimates["fabric_weaver:try_on"]
     if workflow == "fabric_weaver":
         return estimates["fabric_weaver:images"]
     if workflow in estimates:

@@ -167,22 +167,165 @@ def _image_gen_retry_delay_sec() -> float:
     return max(0.0, float(os.getenv("IMAGE_GEN_RETRY_DELAY_SEC", "5")))
 
 
+def _normalize_image_mime_type(mime_type: str | None, *, uri: str | None = None) -> str:
+    """Resolve MIME type; mismatched MIME vs bytes is a known Gemini IMAGE_OTHER trigger."""
+    if mime_type:
+        normalized = mime_type.strip().lower()
+        if normalized in ("image/jpg", "image/jpeg"):
+            return "image/jpeg"
+        if normalized == "image/png":
+            return "image/png"
+        if normalized.startswith("image/"):
+            return normalized
+    if uri and uri.lower().endswith(".png"):
+        return "image/png"
+    return "image/jpeg"
+
+
+def _extract_gemini_image_bytes(response: typing.Any) -> tuple[bytes | None, str]:
+    """Return first inline image bytes from any candidate part."""
+    mime_type = "image/png"
+    candidates = getattr(response, "candidates", None) or []
+    for candidate in candidates:
+        content = getattr(candidate, "content", None)
+        if not content:
+            continue
+        for part in content.parts or []:
+            inline = getattr(part, "inline_data", None)
+            if inline and inline.data:
+                return inline.data, inline.mime_type or mime_type
+    return None, mime_type
+
+
+def _summarize_gemini_image_response(response: typing.Any) -> str:
+    """Build a short diagnostic when Gemini returns no image."""
+    chunks: list[str] = []
+    candidates = getattr(response, "candidates", None) or []
+    if not candidates:
+        chunks.append("no candidates")
+    for index, candidate in enumerate(candidates):
+        finish = getattr(candidate, "finish_reason", None)
+        if finish:
+            chunks.append(f"candidate[{index}].finish_reason={finish}")
+        content = getattr(candidate, "content", None)
+        if not content:
+            chunks.append(f"candidate[{index}] has no content")
+            continue
+        for part in content.parts or []:
+            text = getattr(part, "text", None)
+            if text:
+                snippet = text.strip().replace("\n", " ")[:240]
+                chunks.append(f"candidate[{index}] text={snippet!r}")
+    prompt_feedback = getattr(response, "prompt_feedback", None)
+    if prompt_feedback:
+        chunks.append(f"prompt_feedback={prompt_feedback}")
+    return "; ".join(chunks) or "empty response"
+
+
+def _build_gemini_image_content_parts(
+    prompt: str,
+    *,
+    reference_image_uris: list[str] | None = None,
+    reference_mime_types: list[str | None] | None = None,
+    reference_images_inline: list[tuple[bytes, str]] | None = None,
+    reference_part_labels: list[str] | None = None,
+) -> list[typing.Any]:
+    parts: list[typing.Any] = []
+    if reference_images_inline:
+        for index, (image_bytes, mime_type) in enumerate(reference_images_inline):
+            if reference_part_labels and index < len(reference_part_labels):
+                label = reference_part_labels[index].strip()
+                if label:
+                    parts.append(types.Part.from_text(text=label))
+            resolved_mime = _normalize_image_mime_type(mime_type)
+            parts.append(
+                types.Part.from_bytes(data=image_bytes, mime_type=resolved_mime)
+            )
+    elif reference_image_uris:
+        for index, uri in enumerate(reference_image_uris):
+            if reference_part_labels and index < len(reference_part_labels):
+                label = reference_part_labels[index].strip()
+                if label:
+                    parts.append(types.Part.from_text(text=label))
+            explicit_mime = (
+                reference_mime_types[index]
+                if reference_mime_types and index < len(reference_mime_types)
+                else None
+            )
+            resolved_mime = _normalize_image_mime_type(explicit_mime, uri=uri)
+            parts.append(types.Part.from_uri(file_uri=uri, mime_type=resolved_mime))
+    parts.append(types.Part.from_text(text=prompt))
+    return parts
+
+
+def build_fashion_image_generation_config(
+    *,
+    aspect_ratio: str | None = None,
+    person_generation: str | None = None,
+    prominent_people: str = "ALLOW_PROMINENT_PEOPLE",
+    relaxed_safety: bool = False,
+) -> types.GenerateContentConfig:
+    """Generation config tuned for fashion photo editing (try-on)."""
+    resolved_person_generation = (
+        person_generation
+        or os.getenv("TRY_ON_PERSON_GENERATION", "ALLOW_ALL").strip()
+        or "ALLOW_ALL"
+    )
+    image_config_kwargs: dict[str, typing.Any] = {
+        "person_generation": resolved_person_generation,
+        "prominent_people": prominent_people,
+    }
+    if aspect_ratio:
+        image_config_kwargs["aspect_ratio"] = aspect_ratio
+
+    safety_settings: list[types.SafetySetting] | None = None
+    if relaxed_safety:
+        safety_settings = [
+            types.SafetySetting(
+                category=types.HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT,
+                threshold=types.HarmBlockThreshold.OFF,
+            ),
+            types.SafetySetting(
+                category=types.HarmCategory.HARM_CATEGORY_HARASSMENT,
+                threshold=types.HarmBlockThreshold.BLOCK_ONLY_HIGH,
+            ),
+            types.SafetySetting(
+                category=types.HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT,
+                threshold=types.HarmBlockThreshold.BLOCK_ONLY_HIGH,
+            ),
+            types.SafetySetting(
+                category=types.HarmCategory.HARM_CATEGORY_HATE_SPEECH,
+                threshold=types.HarmBlockThreshold.BLOCK_ONLY_HIGH,
+            ),
+        ]
+
+    return types.GenerateContentConfig(
+        response_modalities=["TEXT", "IMAGE"],
+        image_config=types.ImageConfig(**image_config_kwargs),
+        safety_settings=safety_settings,
+    )
+
+
 def _generate_gemini_image_content(
     client: genai.Client,
     *,
     model: str,
     contents: str | list[typing.Any],
+    config: types.GenerateContentConfig | None = None,
 ) -> typing.Any:
     """Call generate_content for Gemini image models with 429 backoff."""
     max_retries = _image_gen_max_retries()
     base_delay = _image_gen_retry_delay_sec()
+    resolved_config = config or types.GenerateContentConfig(
+        response_modalities=["TEXT", "IMAGE"],
+    )
 
     for attempt in range(1, max_retries + 1):
         try:
             return client.models.generate_content(
                 model=model,
                 contents=contents,
-                config=types.GenerateContentConfig(response_modalities=["IMAGE"]),
+                config=resolved_config,
             )
         except ClientError as exc:
             is_rate_limited = exc.code == 429
@@ -209,6 +352,9 @@ def generate_image_from_prompt(
     gcs_blob_path: str | None = None,
     reference_image_uris: list[str] | None = None,
     reference_mime_types: list[str | None] | None = None,
+    reference_images_inline: list[tuple[bytes, str]] | None = None,
+    reference_part_labels: list[str] | None = None,
+    generation_config: types.GenerateContentConfig | None = None,
     client: genai.Client | None = None,
 ) -> dict[str, typing.Any]:
     """Generate one image via Gemini generate_content or Imagen generate_images."""
@@ -217,44 +363,42 @@ def generate_image_from_prompt(
 
     if is_gemini_native_image_model(resolved_model):
         effective_prompt = prompt
-        if aspect_ratio:
+        config_aspect_ratio = (
+            generation_config.image_config.aspect_ratio
+            if generation_config
+            and generation_config.image_config
+            and generation_config.image_config.aspect_ratio
+            else None
+        )
+        if aspect_ratio and not config_aspect_ratio:
             effective_prompt = f"{prompt}\n\nImage aspect ratio: {aspect_ratio}."
 
         contents: str | list[typing.Any] = effective_prompt
-        if reference_image_uris:
-            parts: list[typing.Any] = []
-            for index, uri in enumerate(reference_image_uris):
-                explicit_mime = (
-                    reference_mime_types[index]
-                    if reference_mime_types and index < len(reference_mime_types)
-                    else None
-                )
-                resolved_mime = explicit_mime or (
-                    "image/png" if uri.endswith(".png") else "image/jpeg"
-                )
-                parts.append(types.Part.from_uri(file_uri=uri, mime_type=resolved_mime))
-            parts.append(types.Part.from_text(text=effective_prompt))
-            contents = parts
+        if reference_images_inline or reference_image_uris:
+            contents = _build_gemini_image_content_parts(
+                effective_prompt,
+                reference_image_uris=reference_image_uris,
+                reference_mime_types=reference_mime_types,
+                reference_images_inline=reference_images_inline,
+                reference_part_labels=reference_part_labels,
+            )
 
         response = _generate_gemini_image_content(
             genai,
             model=resolved_model,
             contents=contents,
+            config=generation_config,
         )
 
-        image_bytes: bytes | None = None
-        mime_type = "image/png"
-        parts = []
-        if response.candidates and response.candidates[0].content:
-            parts = response.candidates[0].content.parts or []
-        for part in parts:
-            if part.inline_data and part.inline_data.data:
-                image_bytes = part.inline_data.data
-                mime_type = part.inline_data.mime_type or mime_type
-                break
+        image_bytes, mime_type = _extract_gemini_image_bytes(response)
 
         if not image_bytes:
-            raise RuntimeError("No image generated from Gemini image model.")
+            detail = _summarize_gemini_image_response(response)
+            logger.error("Gemini image model returned no image: %s", detail)
+            raise RuntimeError(
+                "No image generated from Gemini image model. "
+                f"Diagnostics: {detail}"
+            )
 
         gcs_uri = None
         if output_gcs_uri:

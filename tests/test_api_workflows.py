@@ -123,6 +123,45 @@ def test_fabric_weaver_pattern_variations_accepts_job(monkeypatch):
     assert body["stream_url"].endswith("/events")
 
 
+def test_fabric_weaver_try_on_requires_images():
+    response = client.post("/workflows/fabric-weaver/try-on", json={})
+    assert response.status_code == 422
+
+
+def test_fabric_weaver_try_on_requires_fabric_image():
+    response = client.post(
+        "/workflows/fabric-weaver/try-on",
+        json={
+            "model_image": {"data": "aGVsbG8=", "mime_type": "image/png"},
+        },
+    )
+    assert response.status_code == 422
+
+
+def test_fabric_weaver_try_on_accepts_job(monkeypatch):
+    async def fake_run(_job, _data):
+        return None
+
+    monkeypatch.setattr(
+        "ai_fashion_house.web.api.run_fabric_weaver_try_on",
+        fake_run,
+    )
+    response = client.post(
+        "/workflows/fabric-weaver/try-on",
+        json={
+            "model_image": {"data": "aGVsbG8=", "mime_type": "image/png"},
+            "fabric_image": {"data": "aGVsbG8=", "mime_type": "image/png"},
+            "extra_constraints": "keep A-line midi dress",
+        },
+    )
+    assert response.status_code == 202
+    body = response.json()
+    assert body["workflow"] == "fabric_weaver"
+    assert body["phase"] == "try_on"
+    assert body["job_id"]
+    assert body["stream_url"].endswith("/events")
+
+
 def test_garment_three_view_requires_images():
     response = client.post("/workflows/garment-three-view", json={})
     assert response.status_code == 422

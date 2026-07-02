@@ -13,6 +13,7 @@ export const WS_START_FABRIC_WEAVER = 'start_fabric_weaver';
 export const WS_VIDEO_FABRIC_WEAVER = 'fabric_weaver_video';
 export const WS_FABRIC_WEAVER_IMAGES_COMPLETE = 'fabric_weaver_images_complete';
 export const WS_FABRIC_WEAVER_PATTERN_VARIATIONS_COMPLETE = 'fabric_weaver_pattern_variations_complete';
+export const WS_FABRIC_WEAVER_TRY_ON_COMPLETE = 'fabric_weaver_try_on_complete';
 export const WS_FABRIC_WEAVER_VIDEO_COMPLETE = 'fabric_weaver_video_complete';
 
 export function isFabricWeaverWorkflow(workflow) {

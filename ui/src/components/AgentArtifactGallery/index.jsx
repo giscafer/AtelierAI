@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FileSpreadsheet, Film, ImageIcon } from 'lucide-react';
 import Papa from 'papaparse';
@@ -10,8 +10,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import LibraryLightbox from '@/components/LibraryLightbox/index.jsx';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { Button } from '@/components/ui/button';
+import { resolveArtifactMediaSrc } from '@/lib/libraryMedia.js';
 import { cn } from '@/lib/utils';
 import {
   Table,
@@ -43,15 +45,12 @@ function getSectionLabel(item, t) {
 
 export default function AgentArtifactGallery({ artifacts, layout = 'grouped' }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  const [selectedItem, setSelectedItem] = useState(null);
+  const [csvOpen, setCsvOpen] = useState(false);
+  const [selectedCsvItem, setSelectedCsvItem] = useState(null);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [lightboxIndex, setLightboxIndex] = useState(0);
 
-  const getMediaSource = (item) => {
-    if (item.content && item.mime_type) {
-      return `data:${item.mime_type};base64,${item.content}`;
-    }
-    return item.url;
-  };
+  const getMediaSource = (item) => resolveArtifactMediaSrc(item);
 
   const getIcon = (mimeType) => {
     if (!mimeType) return null;
@@ -62,16 +61,16 @@ export default function AgentArtifactGallery({ artifacts, layout = 'grouped' }) 
   };
 
   const parsedCsv = useMemo(() => {
-    if (selectedItem?.mime_type === 'text/csv' && selectedItem.content) {
+    if (selectedCsvItem?.mime_type === 'text/csv' && selectedCsvItem.content) {
       try {
-        const csvString = atob(selectedItem.content);
+        const csvString = atob(selectedCsvItem.content);
         return Papa.parse(csvString, { header: true, skipEmptyLines: true }).data;
       } catch {
         return null;
       }
     }
     return null;
-  }, [selectedItem]);
+  }, [selectedCsvItem]);
 
   const sortedArtifacts = useMemo(() => {
     if (!artifacts?.length) return [];
@@ -87,6 +86,32 @@ export default function AgentArtifactGallery({ artifacts, layout = 'grouped' }) 
     });
     return groups;
   }, [sortedArtifacts, t]);
+
+  const lightboxItems = useMemo(
+    () => sortedArtifacts.filter((item) => item.mime_type?.startsWith('image/')),
+    [sortedArtifacts],
+  );
+
+  const getArtifactSlideTitle = useCallback(
+    (item) => {
+      if (item.is_grid) {
+        return t('panoramaWeaver.gridImage', { defaultValue: 'Four-panel grid' });
+      }
+      return item.caption || item.filename || '';
+    },
+    [t],
+  );
+
+  const openImageLightbox = useCallback(
+    (item) => {
+      const index = lightboxItems.findIndex(
+        (entry) => entry.filename === item.filename && entry.sort_order === item.sort_order,
+      );
+      setLightboxIndex(index >= 0 ? index : 0);
+      setLightboxOpen(true);
+    },
+    [lightboxItems],
+  );
 
   const studioRows = useMemo(() => {
     const byFilename = Object.fromEntries(
@@ -113,7 +138,7 @@ export default function AgentArtifactGallery({ artifacts, layout = 'grouped' }) 
       {item.mime_type?.startsWith('image/') && (
         <button
           type="button"
-          onClick={() => { setSelectedItem(item); setOpen(true); }}
+          onClick={() => openImageLightbox(item)}
           className={cn(
             'flex w-full items-center justify-center bg-muted/30 p-2',
             equalHeight
@@ -133,18 +158,19 @@ export default function AgentArtifactGallery({ artifacts, layout = 'grouped' }) 
         </button>
       )}
       {item.mime_type?.startsWith('video/') && (
-        <button
-          type="button"
-          onClick={() => { setSelectedItem(item); setOpen(true); }}
-          className="flex aspect-video w-full items-center justify-center bg-muted/30 p-2"
-        >
-          <video src={getMediaSource(item)} className="max-h-full max-w-full object-contain" />
-        </button>
+        <div className="flex aspect-video w-full items-center justify-center bg-muted/30 p-2">
+          <video src={getMediaSource(item)} controls className="max-h-full max-w-full object-contain" />
+        </div>
       )}
       {item.mime_type === 'text/csv' && (
         <div className="p-4">
           <p className="text-sm font-medium">{item.filename}</p>
-          <Button variant="outline" size="sm" className="mt-2" onClick={() => { setSelectedItem(item); setOpen(true); }}>
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-2"
+            onClick={() => { setSelectedCsvItem(item); setCsvOpen(true); }}
+          >
             {t('common.viewCsv')}
           </Button>
         </div>
@@ -170,24 +196,14 @@ export default function AgentArtifactGallery({ artifacts, layout = 'grouped' }) 
     return <p className="text-sm text-muted-foreground">{t('common.noArtifacts')}</p>;
   }
 
-  const previewDialog = (
-    <Dialog open={open} onOpenChange={setOpen}>
+  const csvDialog = (
+    <Dialog open={csvOpen} onOpenChange={setCsvOpen}>
       <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{selectedItem?.filename || 'Preview'}</DialogTitle>
+          <DialogTitle>{selectedCsvItem?.filename || 'Preview'}</DialogTitle>
         </DialogHeader>
 
-        {selectedItem?.mime_type?.startsWith('image/') && (
-          <img
-            src={getMediaSource(selectedItem)}
-            alt={selectedItem.caption || 'Preview'}
-            className="max-h-[60vh] w-full object-contain"
-          />
-        )}
-        {selectedItem?.mime_type?.startsWith('video/') && (
-          <video src={getMediaSource(selectedItem)} controls className="max-h-[60vh] w-full" />
-        )}
-        {selectedItem?.mime_type === 'text/csv' && parsedCsv && (
+        {selectedCsvItem?.mime_type === 'text/csv' && parsedCsv && (
           <Table>
             <TableHeader>
               <TableRow>
@@ -209,17 +225,22 @@ export default function AgentArtifactGallery({ artifacts, layout = 'grouped' }) 
         )}
 
         <DialogFooter>
-          {selectedItem && (
-            <a href={getMediaSource(selectedItem)} download={selectedItem.filename || 'download'}>
-              <Button>{t('common.download')}</Button>
-            </a>
-          )}
-          <Button variant="outline" onClick={() => setOpen(false)}>
+          <Button variant="outline" onClick={() => setCsvOpen(false)}>
             {t('common.close')}
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+
+  const imageLightbox = (
+    <LibraryLightbox
+      open={lightboxOpen}
+      index={lightboxIndex}
+      items={lightboxItems}
+      onClose={() => setLightboxOpen(false)}
+      getSlideTitle={getArtifactSlideTitle}
+    />
   );
 
   const renderStudioCard = (item, i) => (
@@ -244,7 +265,8 @@ export default function AgentArtifactGallery({ artifacts, layout = 'grouped' }) 
             </AccordionContent>
           </AccordionItem>
         </Accordion>
-        {previewDialog}
+        {csvDialog}
+        {imageLightbox}
       </>
     );
   }
@@ -268,7 +290,8 @@ export default function AgentArtifactGallery({ artifacts, layout = 'grouped' }) 
             </section>
           )}
         </div>
-        {previewDialog}
+        {csvDialog}
+        {imageLightbox}
       </>
     );
   }
@@ -279,7 +302,8 @@ export default function AgentArtifactGallery({ artifacts, layout = 'grouped' }) 
         <div className="grid grid-cols-2 gap-4">
           {sortedArtifacts.map((item, i) => renderArtifactCard(item, i))}
         </div>
-        {previewDialog}
+        {csvDialog}
+        {imageLightbox}
       </>
     );
   }
@@ -298,7 +322,8 @@ export default function AgentArtifactGallery({ artifacts, layout = 'grouped' }) 
           </AccordionItem>
         ))}
       </Accordion>
-      {previewDialog}
+      {csvDialog}
+      {imageLightbox}
     </>
   );
 }

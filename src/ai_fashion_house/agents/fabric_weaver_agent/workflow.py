@@ -7,11 +7,15 @@ from dataclasses import dataclass, field
 from ai_fashion_house.agents.fabric_weaver_agent.tools import (
     MAX_REFERENCE_IMAGES,
     analyze_fabric_dna,
+    analyze_fabric_for_try_on,
     analyze_fabric_reference,
+    analyze_model_scene,
     generate_garment_images,
     generate_pattern_variation_grid,
     generate_scene_video,
+    generate_try_on_image,
     upload_reference_images,
+    upload_try_on_images,
 )
 
 logger = logging.getLogger(__name__)
@@ -21,8 +25,10 @@ logger = logging.getLogger(__name__)
 class FabricWeaverSession:
     session_id: str
     reference_image_gcs_uris: list[str] = field(default_factory=list)
+    model_image_gcs_uri: str = ""
     fabric_analysis: str = ""
     garment_images: list[dict] = field(default_factory=list)
+    try_on_images: list[dict] = field(default_factory=list)
 
 
 _sessions: dict[str, FabricWeaverSession] = {}
@@ -158,18 +164,19 @@ async def run_video_generation(
 
     session = _sessions.get(session_id)
     if not session:
-        raise ValueError("未找到成衣图会话，请先生成成衣效果图。")
+        raise ValueError("未找到会话，请先生成成衣效果图或完成模特换装。")
 
-    if not session.garment_images:
-        raise ValueError("当前会话没有可用的成衣图，请先生成成衣效果图。")
+    available_images = session.try_on_images or session.garment_images
+    if not available_images:
+        raise ValueError("当前会话没有可用的成衣图，请先生成成衣效果图或完成模特换装。")
 
-    if not 1 <= selected_image <= len(session.garment_images):
-        raise ValueError(f"请选择 1 到 {len(session.garment_images)} 之间的成衣图。")
+    if not 1 <= selected_image <= len(available_images):
+        raise ValueError(f"请选择 1 到 {len(available_images)} 之间的成衣图。")
 
     if not scene_description.strip():
         raise ValueError("请填写视频场景描述。")
 
-    selected = session.garment_images[selected_image - 1]
+    selected = available_images[selected_image - 1]
     await progress("prepare", f"已选择成衣图 {selected_image}，正在准备视频生成…")
     await progress("generate", "正在调用视频生成模型，请稍候…")
     video = await generate_scene_video(selected["gcs_uri"], scene_description.strip())
@@ -258,7 +265,7 @@ async def run_pattern_variation_generation(
         "filename": grid_image["filename"],
         "mime_type": grid_image["mime_type"],
         "section_name": "面料花纹设计稿",
-        "caption": "Fabric Pattern Variation Board",
+        "caption": "",
         "notes": "四宫格花纹变体设计稿：保留材质 DNA，展示四个不同花型方向。",
         "is_grid": True,
         "content": base64.b64encode(grid_image["bytes"]).decode("utf-8"),
@@ -267,5 +274,86 @@ async def run_pattern_variation_generation(
     return {
         "session_id": session_id,
         "fabric_dna": fabric_dna,
+        "artifacts": [artifact],
+    }
+
+
+async def run_try_on_generation(
+    model_image: dict[str, str],
+    fabric_image: dict[str, str],
+    session_id: str,
+    extra_constraints: str = "",
+    *,
+    emit_log: ProgressCallback | None = None,
+) -> dict:
+    """Upload model + fabric, analyze both, and generate one try-on image."""
+
+    async def progress(stage: str, message: str) -> None:
+        if emit_log:
+            await emit_log(stage, message)
+
+    model_b64 = model_image.get("data") or model_image.get("image")
+    fabric_b64 = fabric_image.get("data") or fabric_image.get("image")
+    model_mime = model_image.get("mime_type", "image/png")
+    fabric_mime = fabric_image.get("mime_type", "image/png")
+    if not model_b64 or not fabric_b64:
+        raise ValueError("模特图或布料图数据无效。")
+
+    model_decoded = (base64.b64decode(model_b64), model_mime)
+    fabric_decoded = (base64.b64decode(fabric_b64), fabric_mime)
+
+    await progress("upload", "正在上传模特图与布料图…")
+    model_uri, fabric_uri = await asyncio.to_thread(
+        upload_try_on_images,
+        model_decoded,
+        fabric_decoded,
+        session_id,
+    )
+    logger.info("Uploaded try-on references for session %s", session_id)
+
+    await progress("analyze", "正在解析模特场景与面料规格…")
+    model_analysis, fabric_analysis = await asyncio.gather(
+        asyncio.to_thread(analyze_model_scene, model_uri, model_mime),
+        asyncio.to_thread(analyze_fabric_for_try_on, fabric_uri, fabric_mime),
+    )
+    combined_analysis = f"{model_analysis}\n\n---\n\n{fabric_analysis}"
+    logger.info("Try-on analysis complete for session %s", session_id)
+
+    await progress("generate", "正在生成模特换装效果图…")
+    try_on_image = await asyncio.to_thread(
+        generate_try_on_image,
+        model_analysis,
+        fabric_analysis,
+        session_id,
+        extra_constraints=extra_constraints,
+        model_image_bytes=model_decoded[0],
+        fabric_image_bytes=fabric_decoded[0],
+        model_mime_type=model_mime,
+        fabric_mime_type=fabric_mime,
+    )
+
+    await progress("save", "正在整理生成结果…")
+
+    session = FabricWeaverSession(
+        session_id=session_id,
+        model_image_gcs_uri=model_uri,
+        reference_image_gcs_uris=[fabric_uri],
+        fabric_analysis=fabric_analysis,
+        try_on_images=[try_on_image],
+    )
+    _sessions[session_id] = session
+
+    artifact = {
+        "filename": try_on_image["filename"],
+        "mime_type": try_on_image["mime_type"],
+        "section_name": "模特换装",
+        "caption": try_on_image["filename"],
+        "is_grid": False,
+        "content": base64.b64encode(try_on_image["bytes"]).decode("utf-8"),
+    }
+
+    return {
+        "session_id": session_id,
+        "analysis": combined_analysis,
         "artifacts": [artifact],
     }

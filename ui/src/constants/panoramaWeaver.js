@@ -12,6 +12,7 @@ export const DISPLAY_SCENE_OPTIONS = [
 ];
 
 export const PAGE_MODE_GARMENT = 'garment';
+export const PAGE_MODE_TRY_ON = 'try_on';
 export const PAGE_MODE_PATTERN = 'pattern';
 
 export const VARIATION_STRATEGY_OPTIONS = [
