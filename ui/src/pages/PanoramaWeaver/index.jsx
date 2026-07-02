@@ -928,18 +928,20 @@ export default function PanoramaWeaverPage() {
                 </p>
               )}
 
-              {hasTryOnGarmentImages && (
-                <div className="space-y-2">
-                  <p className="text-sm font-medium">{t('panoramaWeaver.tryOnGarmentResultTitle')}</p>
-                  <AgentArtifactGallery artifacts={tryOnGarmentArtifacts} layout="fabric-garments" />
-                </div>
-              )}
-
-              {hasTryOnImages && (
-                <div className="space-y-2">
-                  <p className="text-sm font-medium">{t('panoramaWeaver.tryOnResultLabel')}</p>
-                  <AgentArtifactGallery artifacts={tryOnArtifacts} layout="fabric-garments" />
-                </div>
+              {(hasTryOnGarmentImages || hasTryOnImages) && (
+                <AgentArtifactGallery
+                  artifacts={[
+                    ...tryOnGarmentArtifacts.map((item) => ({
+                      ...item,
+                      section_name: t('panoramaWeaver.tryOnGarmentResultTitle'),
+                    })),
+                    ...tryOnArtifacts.map((item) => ({
+                      ...item,
+                      section_name: t('panoramaWeaver.tryOnResultLabel'),
+                    })),
+                  ]}
+                  layout="try-on-row"
+                />
               )}
 
               {hasTryOnImages && (

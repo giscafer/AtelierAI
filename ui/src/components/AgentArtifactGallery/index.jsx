@@ -125,7 +125,7 @@ export default function AgentArtifactGallery({ artifacts, layout = 'grouped' }) 
   }, [sortedArtifacts]);
 
   const renderArtifactCard = (item, i) => {
-    const equalHeight = layout === 'fabric-garments';
+    const equalHeight = layout === 'fabric-garments' || layout === 'try-on-row';
 
     return (
     <div
@@ -249,6 +249,24 @@ export default function AgentArtifactGallery({ artifacts, layout = 'grouped' }) 
       {renderArtifactCard(item, i)}
     </div>
   );
+
+  if (layout === 'try-on-row') {
+    const multi = sortedArtifacts.length > 1;
+    return (
+      <>
+        <div
+          className={cn(
+            'grid grid-cols-1 items-stretch gap-4',
+            multi && 'sm:grid-cols-2',
+          )}
+        >
+          {sortedArtifacts.map((item, i) => renderStudioCard(item, i))}
+        </div>
+        {csvDialog}
+        {imageLightbox}
+      </>
+    );
+  }
 
   if (layout === 'fabric-garments') {
     return (
