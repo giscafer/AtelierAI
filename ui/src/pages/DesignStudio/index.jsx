@@ -80,6 +80,7 @@ export default function DesignStudioPage() {
     queryClient.setQueryData(['agentState'], {});
     queryClient.setQueryData(['agentArtifacts'], []);
     setLoading(true);
+    setTab('logs');
 
     try {
       await runWorkflowJob('start-design', { prompt: inputValue }, (event, data) => {
@@ -89,6 +90,9 @@ export default function DesignStudioPage() {
         }
         if (event === 'artifact' && !data?.mime_type?.startsWith('video/')) {
           queryClient.setQueryData(['agentArtifacts'], (prev = []) => [...prev, data]);
+          if (data?.filename === 'generated_image.png') {
+            setTab('gallery');
+          }
         }
         if (event === 'state') {
           queryClient.setQueryData(['agentState'], (prev = {}) => ({ ...prev, ...data }));
@@ -98,6 +102,10 @@ export default function DesignStudioPage() {
         }
         if (event === 'done') {
           setLoading(false);
+          const artifacts = queryClient.getQueryData(['agentArtifacts']) ?? [];
+          if (artifacts.some((item) => item.filename === 'generated_image.png')) {
+            setTab('gallery');
+          }
         }
       });
     } catch {
