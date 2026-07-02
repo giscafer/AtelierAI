@@ -42,6 +42,15 @@ def test_billing_status_disabled(monkeypatch):
     response = client.get("/billing/status")
     assert response.status_code == 200
     assert response.json()["enabled"] is False
+    assert response.json()["signup_credits"] == 0
+
+
+def test_billing_status_includes_signup_credits():
+    response = client.get("/billing/status")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["enabled"] is True
+    assert body["signup_credits"] == 50
 
 
 def test_billing_status_enabled():
@@ -330,8 +339,49 @@ def test_signup_credits_env(monkeypatch):
     assert get_credit_balance("signup-credits-user") == 80
 
 
-def test_monthly_grant_disabled(monkeypatch):
-    """Expired billing period must not add subscription_grant credits."""
+def test_monthly_grant_free_plan_advances_period_only():
+    """Free users get signup credits only — no subscription_grant on period rollover."""
+    from datetime import timedelta
+
+    import ai_fashion_house.db.store as store_mod
+
+    store_mod._store = None
+    from ai_fashion_house.db.models import CreditBalance, Subscription, UserProfile, utc_now
+    from ai_fashion_house.db.store import get_store
+
+    store = get_store()
+    store.upsert_user(
+        UserProfile(
+            uid="test-monthly-free-user",
+            email="monthly-free@test.local",
+            display_name="Monthly Free",
+            role="user",
+            created_at=utc_now(),
+        )
+    )
+    expired_end = utc_now() - timedelta(days=1)
+    expired_start = expired_end.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    store.upsert_subscription(
+        Subscription(
+            user_id="test-monthly-free-user",
+            plan_id="free",
+            status="active",
+            current_period_start=expired_start,
+            current_period_end=expired_end,
+        )
+    )
+    store.set_credit_balance(CreditBalance(user_id="test-monthly-free-user", balance=100))
+
+    from ai_fashion_house.services.billing import ensure_monthly_grant, get_credit_balance
+
+    assert ensure_monthly_grant("test-monthly-free-user") is False
+    assert get_credit_balance("test-monthly-free-user") == 100
+    txs = store.list_credit_transactions(user_id="test-monthly-free-user", limit=20)
+    assert not any(t.reason == "subscription_grant" for t in txs)
+
+
+def test_monthly_grant_paid_plan_on_renewal():
+    """Paid plans receive subscription credits when the billing period rolls over."""
     from datetime import timedelta
 
     import ai_fashion_house.db.store as store_mod
@@ -365,10 +415,56 @@ def test_monthly_grant_disabled(monkeypatch):
 
     from ai_fashion_house.services.billing import ensure_monthly_grant, get_credit_balance
 
-    assert ensure_monthly_grant("test-monthly-user") is False
-    assert get_credit_balance("test-monthly-user") == 100
+    assert ensure_monthly_grant("test-monthly-user") is True
+    assert get_credit_balance("test-monthly-user") == 600
     txs = store.list_credit_transactions(user_id="test-monthly-user", limit=20)
-    assert not any(t.reason == "subscription_grant" for t in txs)
+    assert any(t.reason == "subscription_grant" and t.delta == 500 for t in txs)
+
+
+def test_plans_include_subscription_credits():
+    response = client.get("/billing/plans")
+    assert response.status_code == 200
+    plans = {p["plan_id"]: p for p in response.json()["plans"]}
+    assert plans["free"]["monthly_credits"] == 0
+    assert plans["studio"]["monthly_credits"] == 500
+    assert plans["team"]["monthly_credits"] == 2000
+
+
+def test_super_admin_change_plan_grants_subscription_credits():
+    from ai_fashion_house.db.models import UserProfile, utc_now
+    from ai_fashion_house.db.store import get_store
+    from ai_fashion_house.web.auth import DEV_USER_ID
+
+    store = get_store()
+    store.upsert_user(
+        UserProfile(
+            uid=DEV_USER_ID,
+            email="dev@local.atelier",
+            display_name="Dev User",
+            role="super_admin",
+            created_at=utc_now(),
+        )
+    )
+    store.upsert_user(
+        UserProfile(
+            uid="billing-target-4",
+            email="billing4@test.local",
+            display_name="Billing Target 4",
+            role="user",
+            created_at=utc_now(),
+        )
+    )
+
+    response = client.patch(
+        "/admin/users/billing-target-4/billing/plan",
+        json={"plan_id": "studio"},
+    )
+    assert response.status_code == 200
+
+    detail = client.get("/admin/users/billing-target-4")
+    assert detail.json()["billing"]["balance"] == 550  # 50 signup + 500 studio
+    txs = store.list_credit_transactions(user_id="billing-target-4", limit=20)
+    assert any(t.reason == "subscription_grant" and t.delta == 500 for t in txs)
 
 
 def test_billing_status_includes_contact_email():

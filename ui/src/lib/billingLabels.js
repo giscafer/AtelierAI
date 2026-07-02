@@ -71,3 +71,28 @@ export function planDescription(planId, t) {
   const key = PLAN_DESCRIPTION_KEYS[id];
   return key ? t(key) : '';
 }
+
+/** Credits included per billing period (or signup-only for free). */
+export function planPeriodCreditsLabel(plan, t, { signupCredits = 0 } = {}) {
+  if (!plan) return '';
+
+  const id = normalizePlanId(plan.plan_id);
+  const monthlyCredits = Number(plan.monthly_credits) || 0;
+
+  if (id === 'free') {
+    if (signupCredits > 0) {
+      return t('account.monthlyCreditsSignupValue', { credits: signupCredits });
+    }
+    return t('account.monthlyCreditsSignupOnly');
+  }
+
+  if (id === 'enterprise' && monthlyCredits <= 0) {
+    return t('account.monthlyCreditsCustom');
+  }
+
+  if (monthlyCredits > 0) {
+    return t('account.monthlyCreditsValue', { credits: monthlyCredits });
+  }
+
+  return '';
+}

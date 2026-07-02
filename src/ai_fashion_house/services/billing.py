@@ -106,7 +106,7 @@ DEFAULT_PLANS: dict[str, PlanConfig] = {
     "studio": PlanConfig(
         plan_id="studio",
         name="Studio",
-        monthly_credits=0,
+        monthly_credits=500,
         video_allowed=True,
         max_video_per_month=1,
         price_usd_monthly=49.0,
@@ -115,7 +115,7 @@ DEFAULT_PLANS: dict[str, PlanConfig] = {
     "team": PlanConfig(
         plan_id="team",
         name="Team",
-        monthly_credits=0,
+        monthly_credits=2000,
         video_allowed=True,
         max_video_per_month=5,
         price_usd_monthly=149.0,
@@ -537,8 +537,33 @@ def _apply_credit_delta(
     return balance
 
 
+def _grant_subscription_credits(
+    user_id: str,
+    plan: PlanConfig,
+    *,
+    note: str | None = None,
+) -> bool:
+    """Grant plan credits on subscribe or billing-period renewal."""
+    if plan.monthly_credits <= 0:
+        return False
+
+    _apply_credit_delta(
+        user_id,
+        delta=plan.monthly_credits,
+        reason="subscription_grant",
+        note=note or f"Subscription {plan.name} credits",
+    )
+    logger.info(
+        "Granted %s credits to user %s (plan=%s)",
+        plan.monthly_credits,
+        user_id,
+        plan.plan_id,
+    )
+    return True
+
+
 def ensure_monthly_grant(user_id: str) -> bool:
-    """Advance subscription billing period when expired. Monthly credit grants are disabled."""
+    """Grant plan credits when subscription billing period rolls over. Returns True if granted."""
     if not credits_enabled():
         return False
 
@@ -552,12 +577,21 @@ def ensure_monthly_grant(user_id: str) -> bool:
     if period_end and now <= period_end:
         return False
 
+    plan = get_plan(sub.plan_id)
     period_start, new_end = _next_month_period(now)
     sub.current_period_start = period_start
     sub.current_period_end = new_end
     sub.updated_at = now
     store.upsert_subscription(sub)
-    return False
+
+    if not plan or plan.monthly_credits <= 0:
+        return False
+
+    return _grant_subscription_credits(
+        user_id,
+        plan,
+        note=f"Subscription {plan.name} renewal",
+    )
 
 
 def get_user_billing_summary(user_id: str) -> dict[str, Any]:
@@ -640,6 +674,7 @@ def admin_change_plan(user_id: str, *, plan_id: str, admin_uid: str) -> dict[str
     ensure_user_billing(user_id)
     store = get_store()
     sub = store.get_subscription(user_id)
+    old_plan_id = sub.plan_id if sub else "free"
     if not sub:
         period_start, period_end = _month_period()
         sub = Subscription(
@@ -654,5 +689,11 @@ def admin_change_plan(user_id: str, *, plan_id: str, admin_uid: str) -> dict[str
         sub.updated_at = utc_now()
 
     store.upsert_subscription(sub)
+    if plan_id != old_plan_id:
+        _grant_subscription_credits(
+            user_id,
+            plan,
+            note=f"Subscription {plan.name} activated",
+        )
     logger.info("Admin %s changed user %s plan to %s", admin_uid, user_id, plan_id)
     return {"plan_id": plan_id, "plan": plan.to_dict()}

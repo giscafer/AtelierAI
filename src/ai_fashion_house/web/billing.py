@@ -11,6 +11,7 @@ from ai_fashion_house.services.billing import (
     credits_enabled,
     get_user_billing_summary,
     list_plans,
+    signup_credits,
 )
 from ai_fashion_house.web.auth import AuthUser, get_current_user
 
@@ -23,6 +24,7 @@ async def billing_status() -> dict[str, Any]:
     return {
         "enabled": credits_enabled(),
         "contact_email": billing_contact_email(),
+        "signup_credits": signup_credits() if credits_enabled() else 0,
     }
 
 

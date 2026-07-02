@@ -285,6 +285,18 @@ ENV_VAR_SPECS: tuple[EnvVarSpec, ...] = (
         module="services/billing.py",
     ),
     EnvVarSpec(
+        "BILLING_CREDITS_FABRIC_WEAVER_TRY_ON",
+        "全景织造师（模特换装 · 成衣图）每次扣积分",
+        default="35",
+        module="services/billing.py",
+    ),
+    EnvVarSpec(
+        "BILLING_CREDITS_FABRIC_WEAVER_TRY_ON_FROM_FABRIC",
+        "全景织造师（模特换装 · 布料生成图）每次扣积分",
+        default="50",
+        module="services/billing.py",
+    ),
+    EnvVarSpec(
         "BILLING_CREDITS_FABRIC_WEAVER_PATTERN_VARIATIONS",
         "全景织造师（花纹变体）每次扣积分",
         default="15",

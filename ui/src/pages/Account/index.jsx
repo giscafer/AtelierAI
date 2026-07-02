@@ -19,7 +19,7 @@ import { Button } from '@/components/ui/button.jsx';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card.jsx';
 import { Separator } from '@/components/ui/separator.jsx';
 import { useAuth } from '@/contexts/AuthContext/index.jsx';
-import { creditActivityLabel, planDescription, planLabel } from '@/lib/billingLabels.js';
+import { creditActivityLabel, planDescription, planLabel, planPeriodCreditsLabel } from '@/lib/billingLabels.js';
 import { apiJson } from '@/lib/apiClient.js';
 
 function roleLabel(role, t) {
@@ -180,7 +180,11 @@ function BillingSection() {
           </CardHeader>
           <CardContent>
             <ul className="grid gap-2 sm:grid-cols-2">
-              {plans.map((p) => (
+              {plans.map((p) => {
+                const periodCredits = planPeriodCreditsLabel(p, t, {
+                  signupCredits: status?.signup_credits,
+                });
+                return (
                 <li
                   key={p.plan_id}
                   className={`rounded-xl border px-4 py-3 text-sm ${
@@ -196,8 +200,14 @@ function BillingSection() {
                   {planDescription(p.plan_id, t) && (
                     <p className="mt-1 text-xs text-muted-foreground">{planDescription(p.plan_id, t)}</p>
                   )}
+                  {periodCredits && (
+                    <p className="mt-1.5 text-xs font-medium tabular-nums text-foreground">
+                      {periodCredits}
+                    </p>
+                  )}
                 </li>
-              ))}
+                );
+              })}
             </ul>
           </CardContent>
         </Card>
