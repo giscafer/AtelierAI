@@ -124,6 +124,8 @@ function sortThreeViewItems(items) {
   return sortByFileOrder(items, THREE_VIEW_FILE_ORDER);
 }
 
+const LIBRARY_PAGE_SIZE = 8;
+
 const SESSION_GROUP_CONFIG = {
   marketing: {
     sort: sortMarketingItems,
@@ -302,6 +304,7 @@ export default function LibraryPage() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [saveFeedback, setSaveFeedback] = useState(null);
   const [libraryScope, setLibraryScope] = useState('mine');
+  const [libraryPage, setLibraryPage] = useState(1);
 
   const browsePublic = libraryScope === 'public';
   const browseAllUsers = libraryScope === 'all';
@@ -339,6 +342,7 @@ export default function LibraryPage() {
   useEffect(() => {
     if (!userId) return;
     setLibraryScope('mine');
+    setLibraryPage(1);
     setPreviewItem(null);
     setPreviewGroup([]);
     setLightboxOpen(false);
@@ -348,6 +352,10 @@ export default function LibraryPage() {
     setSearchQuery('');
     setDeleteTarget(null);
   }, [userId]);
+
+  useEffect(() => {
+    setLibraryPage(1);
+  }, [workflowFilter, favoritesOnly, searchQuery, libraryScope]);
 
   const updateMutation = useMutation({
     mutationFn: ({ itemId, body }) => patchLibraryItem(itemId, body),
@@ -394,6 +402,19 @@ export default function LibraryPage() {
   }, [items, workflowFilter]);
 
   const displayGroups = useMemo(() => groupLibraryItems(filteredItems), [filteredItems]);
+
+  const libraryTotalPages = Math.max(1, Math.ceil(displayGroups.length / LIBRARY_PAGE_SIZE));
+
+  useEffect(() => {
+    if (libraryPage > libraryTotalPages) {
+      setLibraryPage(libraryTotalPages);
+    }
+  }, [libraryPage, libraryTotalPages]);
+
+  const paginatedGroups = useMemo(() => {
+    const start = (libraryPage - 1) * LIBRARY_PAGE_SIZE;
+    return displayGroups.slice(start, start + LIBRARY_PAGE_SIZE);
+  }, [displayGroups, libraryPage]);
 
   const showLibraryLoading = authLoading || (Boolean(userId) && isLoading);
   const showLibraryError = !authLoading && Boolean(userId) && isError;
@@ -734,8 +755,9 @@ export default function LibraryPage() {
       )}
 
       {showLibraryGrid && (
+        <div className="space-y-4">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-          {displayGroups.map((group) => (
+          {paginatedGroups.map((group) => (
             <div
               key={group.key}
               className={cn(
@@ -856,6 +878,43 @@ export default function LibraryPage() {
               )}
             </div>
           ))}
+        </div>
+        {libraryTotalPages > 1 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 px-4 py-3">
+            <p className="text-sm text-muted-foreground">
+              {t('admin.paginationSummary', {
+                from: (libraryPage - 1) * LIBRARY_PAGE_SIZE + 1,
+                to: Math.min(libraryPage * LIBRARY_PAGE_SIZE, displayGroups.length),
+                total: displayGroups.length,
+              })}
+            </p>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="bg-background"
+                disabled={libraryPage <= 1 || isFetching}
+                onClick={() => setLibraryPage((p) => Math.max(1, p - 1))}
+              >
+                {t('admin.prevPage')}
+              </Button>
+              <span className="min-w-[4.5rem] text-center text-sm tabular-nums text-muted-foreground">
+                {libraryPage} / {libraryTotalPages}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="bg-background"
+                disabled={libraryPage >= libraryTotalPages || isFetching}
+                onClick={() => setLibraryPage((p) => p + 1)}
+              >
+                {t('admin.nextPage')}
+              </Button>
+            </div>
+          </div>
+        )}
         </div>
       )}
 
