@@ -45,4 +45,4 @@ ENV PATH="/app/.venv/bin:$PATH"
 ENV PORT=8080
 EXPOSE 8080
 
-CMD ["sh", "-c", "ai-fashion-house start --host 0.0.0.0 --port ${PORT} --workers 1"]
+CMD ["sh", "-c", "atelier-ai start --host 0.0.0.0 --port ${PORT} --workers 1"]

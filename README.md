@@ -187,12 +187,19 @@ uv pip install -e .
 ```bash
 python -m venv venv
 source venv/bin/activate  # Windows: venv\Scripts\activate
-pip install ai-fashion-house
+pip install atelier-ai
 ```
 
 ### Configure environment variables
 
-Create a `.env` file in the project root:
+Copy the templates and fill in your values:
+
+```bash
+cp .env.example .env
+cp ui/.env.example ui/.env   # required when Firebase auth is enabled
+```
+
+Create a `.env` file in the project root (or edit the copy above):
 
 ```env
 GOOGLE_GENAI_USE_VERTEXAI=1
@@ -243,84 +250,94 @@ Replace:
 The `setup-rag` command configures the BigQuery dataset, connection, models, and vector index used by `met_rag_agent`:
 
 ```bash
-ai-fashion-house setup-rag
+uv run atelier-ai setup-rag
 ```
 
 This step requires a valid `.env` with `GOOGLE_CLOUD_PROJECT` set and Application Default Credentials from `gcloud auth application-default login`. It may take several minutes.
 
 If automated setup fails, use the SQL scripts in `scripts/`.
 
-### Run the application
-
-**Quick start** (serves the built-in static UI on port 8080):
-
-```bash
-ai-fashion-house start
-```
-
-Open [http://localhost:8080](http://localhost:8080).
-
 ---
 
-## Running locally (development)
+## Running locally
 
-Development mode runs the backend and React frontend separately. The UI proxies `/api` to the backend (Vite dev server).
+The CLI command is **`atelier-ai`**. Use `uv run` so you do not need to activate the virtual environment manually.
 
-### 1. Start the backend
-
-From the project root, with the virtual environment activated:
+**First-time setup** (after [install from source](#install-from-source-recommended-for-development)):
 
 ```bash
-source .venv/bin/activate
-ai-fashion-house start --reload
+cp .env.example .env          # fill GOOGLE_CLOUD_PROJECT, MEDIA_FILES_BUCKET_GCS_URI, etc.
+cp ui/.env.example ui/.env    # fill VITE_FIREBASE_* when auth is enabled
+cd ui && npm install && cd ..
+gcloud auth application-default login   # Vertex AI / GCS from your machine
 ```
 
-The API listens on [http://localhost:8080](http://localhost:8080).
+### Development mode (recommended)
 
-If you use an HTTP proxy, export it before starting:
+Run the backend and React frontend in **two terminals**. Vite proxies `/api` to the backend.
+
+**Terminal 1 — backend** (project root):
 
 ```bash
-export https_proxy=http://127.0.0.1:7890 http_proxy=http://127.0.0.1:7890
+uv run atelier-ai start --reload --workers 1
 ```
 
-If you also use a SOCKS proxy (`all_proxy=socks5://...`), the project includes `httpx[socks]` so Vertex AI clients can route through it. Alternatively, unset `all_proxy` and use HTTP proxy only:
+API: [http://localhost:8080](http://localhost:8080) — verify [http://localhost:8080/api/](http://localhost:8080/api/) returns 200.
 
-```bash
-unset all_proxy
-```
+> Use **`--workers 1`**. Job state and SSE streams live in a single process; multiple workers break local workflows.
 
-### 2. Start the React frontend
-
-In a second terminal:
+**Terminal 2 — frontend**:
 
 ```bash
 cd ui
-npm install
 npm run dev
 ```
 
-Open [http://localhost:5173](http://localhost:5173).
+Open [http://localhost:5173](http://localhost:5173). The sidebar should show **API connected** once the backend is up.
 
-The UI uses **shadcn/ui** + Tailwind CSS with an editorial studio layout (sidebar navigation, warm stone palette). **Internationalization** is built in:
-
-- Default language follows the browser (`navigator.language`)
-- Users can switch **English / 中文** from the sidebar language menu
-- Preference is saved to `localStorage` (`ai-fashion-house-lang`)
-
-> The **Start Design** button stays disabled until `GET /api/` health check succeeds. Make sure the backend is running on port 8080, then refresh the page.
-
-### 3. Build frontend for production
-
-To embed the UI into the backend static files:
+**Alternative** (with venv activated):
 
 ```bash
-cd ui
-npm run build
+source .venv/bin/activate
+atelier-ai start --reload --workers 1
 ```
 
-Output is written to `src/ai_fashion_house/web/static/`. After building, `ai-fashion-house start` serves the updated UI on port 8080.
+**Proxy** (if needed before starting the backend):
 
-> The UI is a [React.js](https://reactjs.org/) app using [Vite](https://vite.dev/).
+```bash
+export https_proxy=http://127.0.0.1:7890 http_proxy=http://127.0.0.1:7890
+# SOCKS: project includes httpx[socks]; or unset all_proxy and use HTTP proxy only
+unset all_proxy
+```
+
+The UI uses **shadcn/ui** + Tailwind CSS. **Internationalization**: default language follows the browser; users can switch **English / 中文** from the sidebar (`localStorage` key: `atelier-ai-lang`).
+
+> The **Start Design** button stays disabled until `GET /api/` succeeds. Ensure the backend is on port 8080, then refresh the page.
+
+### Quick start (backend only)
+
+Serves the last production build embedded in the backend (no Vite dev server):
+
+```bash
+uv run atelier-ai start --reload --workers 1
+```
+
+Open [http://localhost:8080](http://localhost:8080). After UI changes, rebuild first:
+
+```bash
+cd ui && npm run build
+```
+
+Output goes to `src/ai_fashion_house/web/static/`.
+
+### Docker (local smoke test)
+
+```bash
+docker build -t atelier-ai:local .
+docker run --rm -p 8080:8080 --env-file .env atelier-ai:local
+```
+
+> The UI is a [React.js](https://reactjs.org/) app using [Vite](https://vite.dev/). For GCP deployment see [DEPLOY.md](DEPLOY.md) (`./scripts/deploy-gcp.sh`).
 
 ---
 
@@ -364,8 +381,8 @@ Optional overrides (env file or shell):
 
 | Variable | Default |
 |----------|---------|
-| `GCP_SERVICE_NAME` | `ai-fashion-house` |
-| `GCP_SA_NAME` | `ai-fashion-house-sa` |
+| `GCP_SERVICE_NAME` | `atelier-ai` |
+| `GCP_SA_NAME` | `atelier-ai-sa` |
 | `GCP_MEMORY` / `GCP_CPU` | `2Gi` / `2` |
 | `GCP_TIMEOUT` | `3600` |
 
@@ -386,7 +403,7 @@ Change values in `.env`, then redeploy:
 Or update a single var without rebuilding the image:
 
 ```bash
-gcloud run services update ai-fashion-house \
+gcloud run services update atelier-ai \
   --region $REGION \
   --update-env-vars KEY=VALUE \
   --project $PROJECT_ID
@@ -442,10 +459,10 @@ Or manually:
 
 ```bash
 source .env
-export SERVICE_URL=$(gcloud run services describe ai-fashion-house \
+export SERVICE_URL=$(gcloud run services describe atelier-ai \
   --region "$GOOGLE_CLOUD_LOCATION" --format='value(status.url)' --project="$GOOGLE_CLOUD_PROJECT")
 curl -s "$SERVICE_URL/api/"
-gcloud run services logs read ai-fashion-house --region "$GOOGLE_CLOUD_LOCATION" --limit 50
+gcloud run services logs read atelier-ai --region "$GOOGLE_CLOUD_LOCATION" --limit 50
 ```
 
 In the browser:
@@ -463,7 +480,7 @@ Before deploying, confirm:
 | API health | `GET /api/` returns 200; sidebar shows **API connected** |
 | Uvicorn workers | `--workers 1` in `Dockerfile` CMD |
 | Frontend build | Runs inside Docker (`yarn build` → `src/ai_fashion_house/web/static/`) |
-| RAG | `ai-fashion-house setup-rag` completed once per project |
+| RAG | `atelier-ai setup-rag` completed once per project |
 | `.env` | Never baked into the Docker image |
 
 ---
@@ -479,10 +496,10 @@ Before deploying, confirm:
 | `429 RESOURCE_EXHAUSTED` on image generation | Region quota saturated (common in `us-central1`) | Set `GOOGLE_CLOUD_IMAGE_LOCATION=us-east4` (or another [supported region](https://cloud.google.com/vertex-ai/generative-ai/docs/learn/locations)); optional `IMAGE_GEN_MAX_RETRIES=3` |
 | `Publisher model imagen-4.0-generate-preview-06-06 was not found` | Imagen 4 preview models discontinued | Set `IMAGEN_MODEL_ID=gemini-2.5-flash-image` or `imagen-4.0-generate-001` and restart the backend |
 | `Using SOCKS proxy, but the 'socksio' package is not installed` | `all_proxy=socks5://...` without SOCKS support | Re-run `uv sync` (includes `httpx[socks]`) or `pip install httpx[socks]` |
-| **Start Design** button is greyed out | Backend not running or API unreachable | Start `ai-fashion-house start --reload`, confirm [http://localhost:8080/api/](http://localhost:8080/api/) returns 200, refresh the frontend |
+| **Start Design** button is greyed out | Backend not running or API unreachable | Run `uv run atelier-ai start --reload --workers 1`, confirm [http://localhost:8080/api/](http://localhost:8080/api/) returns 200, refresh the frontend |
 | `[Errno 48] Address already in use` | Port 8080 occupied by a crashed process | `lsof -ti :8080 \| xargs kill -9`, then restart the backend |
 | `gcloud auth application-default login` consent error | Cloud Platform scope not granted | Re-run the command and accept all requested permissions in the browser |
-| Cloud Run: `ai-fashion-house: not found` | CLI not on `PATH` inside container | Ensure `Dockerfile` sets `ENV PATH="/app/.venv/bin:$PATH"` |
+| Cloud Run: `atelier-ai: not found` | CLI not on `PATH` inside container | Ensure `Dockerfile` sets `ENV PATH="/app/.venv/bin:$PATH"` |
 | Cloud Build: `Could not load .../src/lib/utils` | `lib/` in `.gitignore` excludes `ui/src/lib/` | Use `/lib/` in `.gitignore` (root only) so `ui/src/lib/utils.js` is included |
 | Cloud Run: **Start Design** greyed out | API health check failing | Confirm `$SERVICE_URL/api/` returns 200; check Cloud Run logs |
 | Cloud Run request timeout | Default timeout too short for Veo pipeline | Deploy with `--timeout 3600` |

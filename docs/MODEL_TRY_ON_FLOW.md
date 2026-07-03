@@ -413,7 +413,7 @@ IDM-VTON 在预训练扩散模型上，以模特图为人体先验、成衣图�
 
 ```bash
 # 启动 API（需 REPLICATE_API_TOKEN、GCS、Vertex）
-ai-fashion-house start --reload
+atelier-ai start --reload
 
 # 单元测试
 pytest tests/test_replicate_idm_vton.py tests/test_workflow_guard.py \

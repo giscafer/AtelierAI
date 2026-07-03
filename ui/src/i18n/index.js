@@ -23,7 +23,7 @@ i18n
     detection: {
       order: ['localStorage', 'navigator'],
       caches: ['localStorage'],
-      lookupLocalStorage: 'ai-fashion-house-lang',
+      lookupLocalStorage: 'atelier-ai-lang',
     },
   });
 

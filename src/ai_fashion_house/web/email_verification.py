@@ -60,7 +60,7 @@ async def dispatch_email_verification_email(
             hint = (
                 "无法生成邮箱验证链接：当前凭证缺少 Firebase Authentication Admin 权限。"
                 "本地请设置 GOOGLE_APPLICATION_CREDENTIALS 指向具备 roles/firebaseauth.admin 的服务账号；"
-                "Cloud Run 请为 ai-fashion-house-sa 授予该角色（见 DEPLOY.md 或 scripts/grant-runtime-firestore.sh）。"
+                "Cloud Run 请为 atelier-ai-sa 授予该角色（见 DEPLOY.md 或 scripts/grant-runtime-firestore.sh）。"
             )
         raise AuthEmailError(f"{hint}（{exc}）") from exc
     verify_url = rewrite_password_reset_link(oob_link, action_url)
