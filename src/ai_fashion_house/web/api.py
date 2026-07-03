@@ -34,6 +34,7 @@ from ai_fashion_house.web.sse import format_sse_event, sse_event_generator
 from ai_fashion_house.web.workflows import (
     run_fabric_weaver_images,
     run_fabric_weaver_pattern_variations,
+    run_fabric_weaver_garment_cad,
     run_fabric_weaver_try_on,
     run_fabric_weaver_video,
     run_garment_three_view,
@@ -216,6 +217,24 @@ class FabricPatternVariationsBody(BaseModel):
         return self
 
 
+class FabricGarmentCadBody(BaseModel):
+    images: list[ImagePayload] = Field(default_factory=list)
+    session_id: str | None = None
+    user_requirement: str = Field(default="", max_length=2000)
+    feedback: str = Field(default="", max_length=1000)
+    current_prompt: str = Field(default="", max_length=4000)
+
+    @model_validator(mode="after")
+    def validate_garment_cad_request(self) -> "FabricGarmentCadBody":
+        is_iteration = bool(self.feedback.strip())
+        if is_iteration:
+            if not self.current_prompt.strip():
+                raise ValueError("迭代修改需要提供当前 Prompt。")
+        elif not self.user_requirement.strip():
+            raise ValueError("请填写制图需求。")
+        return self
+
+
 class GarmentThreeViewBody(BaseModel):
     images: list[ImagePayload]
     session_id: str | None = None
@@ -337,6 +356,16 @@ def _pattern_variations_to_dict(body: FabricPatternVariationsBody) -> dict[str, 
     if body.design_layers is not None:
         payload["design_layers"] = body.design_layers.model_dump()
     return payload
+
+
+def _garment_cad_to_dict(body: FabricGarmentCadBody) -> dict[str, Any]:
+    return {
+        "images": [img.model_dump() for img in body.images],
+        "session_id": body.session_id,
+        "user_requirement": body.user_requirement,
+        "feedback": body.feedback,
+        "current_prompt": body.current_prompt,
+    }
 
 
 def _try_on_to_dict(body: FabricWeaverTryOnBody) -> dict[str, Any]:
@@ -738,6 +767,24 @@ async def workflow_fabric_weaver_pattern_variations(
         session_id=body.session_id,
         payload=payload,
         coro_factory=run_fabric_weaver_pattern_variations,
+    )
+
+
+@api.post("/workflows/fabric-weaver/garment-cad", response_model=None)
+async def workflow_fabric_weaver_garment_cad(
+    body: FabricGarmentCadBody,
+    user: Annotated[AuthUser, Depends(get_current_user)],
+    request: Request,
+) -> Response:
+    payload = _garment_cad_to_dict(body)
+    return _start_workflow_job(
+        user,
+        request,
+        workflow="fabric_weaver",
+        phase="garment_cad",
+        session_id=body.session_id,
+        payload=payload,
+        coro_factory=run_fabric_weaver_garment_cad,
     )
 
 

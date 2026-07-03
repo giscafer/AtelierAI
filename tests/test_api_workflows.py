@@ -99,6 +99,42 @@ def test_fabric_weaver_pattern_variations_rejects_invalid_fabric_color():
     assert response.status_code == 422
 
 
+def test_fabric_weaver_garment_cad_requires_user_requirement():
+    response = client.post("/workflows/fabric-weaver/garment-cad", json={})
+    assert response.status_code == 422
+
+
+def test_fabric_weaver_garment_cad_iteration_requires_current_prompt():
+    response = client.post(
+        "/workflows/fabric-weaver/garment-cad",
+        json={
+            "user_requirement": "罗纹领口平面技术图",
+            "feedback": "去掉翻页",
+        },
+    )
+    assert response.status_code == 422
+
+
+def test_fabric_weaver_garment_cad_accepts_job(monkeypatch):
+    async def fake_run(_job, _data):
+        return None
+
+    monkeypatch.setattr(
+        "ai_fashion_house.web.api.run_fabric_weaver_garment_cad",
+        fake_run,
+    )
+    response = client.post(
+        "/workflows/fabric-weaver/garment-cad",
+        json={
+            "user_requirement": "罗纹领口平面技术图，带网格背景",
+        },
+    )
+    assert response.status_code == 202
+    body = response.json()
+    assert body["workflow"] == "fabric_weaver"
+    assert body["phase"] == "garment_cad"
+
+
 def test_fabric_weaver_pattern_variations_accepts_design_layers(monkeypatch):
     async def fake_run(_job, _data):
         return None

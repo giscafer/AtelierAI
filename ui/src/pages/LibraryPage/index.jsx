@@ -168,8 +168,46 @@ function isPatternResultItem(item) {
       && item.filename !== 'fabric_pattern_variation_grid.png');
 }
 
+function isCadReferenceItem(item) {
+  return item.section_key === 'cad_reference'
+    || item.filename?.startsWith('cad_reference_');
+}
+
+function isCadResultItem(item) {
+  return item.section_key === 'cad_result'
+    || item.filename?.startsWith('garment_cad_');
+}
+
 function isPatternVariationGroup(items) {
   return items.some(isPatternReferenceItem) && items.some(isPatternResultItem);
+}
+
+function isGarmentCadGroup(items) {
+  return items.some(isCadReferenceItem) || items.some(isCadResultItem);
+}
+
+function buildGarmentCadPairs(referenceItems, resultItems) {
+  const refsByIndex = new Map();
+  referenceItems.forEach((item) => {
+    const index = extractPatternFileIndex(item.filename, 'cad_reference_');
+    if (index != null) refsByIndex.set(index, item);
+  });
+
+  const resultsByIndex = new Map();
+  resultItems.forEach((item) => {
+    const index = extractPatternFileIndex(item.filename, 'garment_cad_');
+    if (index != null) resultsByIndex.set(index, item);
+  });
+
+  const indices = [...new Set([...refsByIndex.keys(), ...resultsByIndex.keys()])].sort(
+    (a, b) => a - b,
+  );
+
+  return indices.map((index) => ({
+    index,
+    reference: refsByIndex.get(index) ?? null,
+    result: resultsByIndex.get(index) ?? null,
+  }));
 }
 
 function buildPatternVariationPairs(referenceItems, resultItems) {
@@ -221,6 +259,12 @@ function getGallerySectionLabel(item, t) {
         ? t('panoramaWeaver.patternResultN', { n: index })
         : t('panoramaWeaver.patternResultImage');
     }
+    if (isCadReferenceItem(item)) {
+      return t('panoramaWeaver.cadReferenceImage');
+    }
+    if (isCadResultItem(item)) {
+      return t('panoramaWeaver.cadResultImage');
+    }
     if (item.filename === 'fabric_pattern_variation_grid.png') {
       return t('panoramaWeaver.patternGridImage');
     }
@@ -250,6 +294,8 @@ const FABRIC_WEAVER_KNOWN_FILENAMES = new Set([
   'fabric_pattern_variation_1.png',
   'fabric_pattern_variation_2.png',
   'fabric_pattern_variation_grid.png',
+  'cad_reference_1.png',
+  'garment_cad_1.png',
   'try_on_model_1.png',
   'try_on_garment_ref_1.png',
   'try_on_garment_1.png',
@@ -294,6 +340,9 @@ function getGroupSessionTitle(group, t) {
   if (isFabricWeaverWorkflow(workflow)) {
     if (isPatternVariationGroup(group.items)) {
       return t('library.sessionTitlePatternVariation');
+    }
+    if (isGarmentCadGroup(group.items)) {
+      return t('library.sessionTitleGarmentCad');
     }
     if (isTryOnGroup(group.items)) {
       return t('library.sessionTitleTryOn');
@@ -663,10 +712,28 @@ export default function LibraryPage() {
       return renderDetailImage(previewItem);
     }
 
-    if (!isPatternVariationGroup(previewGroup)) {
+    if (!isPatternVariationGroup(previewGroup) && !isGarmentCadGroup(previewGroup)) {
       return (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {previewGroup.map((item) => renderDetailImageTile(item))}
+        </div>
+      );
+    }
+
+    if (isGarmentCadGroup(previewGroup)) {
+      const referenceItems = previewGroup.filter(isCadReferenceItem);
+      const resultItems = previewGroup.filter(isCadResultItem);
+      const cadPairs = buildGarmentCadPairs(referenceItems, resultItems);
+
+      return (
+        <div className="space-y-4">
+          {cadPairs.length > 0 ? (
+            cadPairs.map((pair) => renderPatternVariationPairRow(pair))
+          ) : (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {previewGroup.map((item) => renderDetailImageTile(item))}
+            </div>
+          )}
         </div>
       );
     }

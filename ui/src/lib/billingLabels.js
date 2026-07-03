@@ -14,6 +14,7 @@ const CREDIT_ESTIMATE_LABEL_KEYS = {
   'fabric_weaver:try_on': 'account.creditEstimateLabels.fabric_weaver_try_on',
   'fabric_weaver:try_on_from_fabric': 'account.creditEstimateLabels.fabric_weaver_try_on_from_fabric',
   'fabric_weaver:pattern_variations': 'account.creditEstimateLabels.fabric_weaver_pattern_variations',
+  'fabric_weaver:garment_cad': 'account.creditEstimateLabels.fabric_weaver_garment_cad',
   garment_three_view: 'account.creditEstimateLabels.garment_three_view',
   video: 'account.creditEstimateLabels.video',
 };

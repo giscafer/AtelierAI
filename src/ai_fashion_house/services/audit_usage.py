@@ -187,6 +187,18 @@ def _record_workflow_usage(
                 credits_charged=credits_charged,
             )
         )
+    elif workflow == "fabric_weaver" and phase == "garment_cad":
+        records.append(
+            new_usage_record(
+                user_id=user_id,
+                workflow=workflow,
+                operation="workflow",
+                quantity=1,
+                estimated_cost_usd=COST_FLASH_TEXT + COST_FLASH_IMAGE,
+                session_id=session_id,
+                credits_charged=credits_charged,
+            )
+        )
     elif workflow == "fabric_weaver" and phase != "video":
         records.append(
             new_usage_record(

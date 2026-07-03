@@ -44,6 +44,7 @@ import {
   DEFAULT_DISPLAY_SCENE,
   DISPLAY_SCENE_OPTIONS,
   PAGE_MODE_GARMENT,
+  PAGE_MODE_GARMENT_CAD,
   PAGE_MODE_PATTERN,
   PAGE_MODE_TRY_ON,
   TRY_ON_CATEGORY_OPTIONS,
@@ -51,6 +52,7 @@ import {
 import {
   isFabricWeaverWorkflow,
   WS_FABRIC_WEAVER_IMAGES_COMPLETE,
+  WS_FABRIC_WEAVER_GARMENT_CAD_COMPLETE,
   WS_FABRIC_WEAVER_PATTERN_VARIATIONS_COMPLETE,
   WS_FABRIC_WEAVER_TRY_ON_COMPLETE,
   WS_FABRIC_WEAVER_VIDEO_COMPLETE,
@@ -58,6 +60,7 @@ import {
 
 const MAX_GARMENT_REFERENCE_IMAGES = 2;
 const MAX_PATTERN_REFERENCE_IMAGES = 1;
+const MAX_CAD_REFERENCE_IMAGES = 1;
 const DEFAULT_FABRIC_COLOR = '#C4A77D';
 
 function normalizeHexColor(value) {
@@ -99,6 +102,7 @@ export default function PanoramaWeaverPage() {
 
   const [loadingImages, setLoadingImages] = useState(false);
   const [loadingPatterns, setLoadingPatterns] = useState(false);
+  const [loadingCad, setLoadingCad] = useState(false);
   const [loadingTryOn, setLoadingTryOn] = useState(false);
   const [loadingVideo, setLoadingVideo] = useState(false);
   const [pageMode, setPageMode] = useState(PAGE_MODE_GARMENT);
@@ -123,6 +127,12 @@ export default function PanoramaWeaverPage() {
   });
   const [analysis, setAnalysis] = useState('');
   const [patternAnalysis, setPatternAnalysis] = useState('');
+  const [cadRequirement, setCadRequirement] = useState('');
+  const [cadFeedback, setCadFeedback] = useState('');
+  const [cadCurrentPrompt, setCadCurrentPrompt] = useState('');
+  const [cadAnalysis, setCadAnalysis] = useState('');
+  const [cadArtifacts, setCadArtifacts] = useState([]);
+  const [cadError, setCadError] = useState('');
   const [tryOnFromFabric, setTryOnFromFabric] = useState(false);
   const [tryOnGarmentDescription, setTryOnGarmentDescription] = useState('');
   const [tryOnCategory, setTryOnCategory] = useState('upper_body');
@@ -147,13 +157,18 @@ export default function PanoramaWeaverPage() {
 
   const hasGarmentImages = imageArtifacts.length > 0;
   const hasPatternImages = patternArtifacts.length > 0;
+  const hasCadImages = cadArtifacts.length > 0;
   const hasTryOnImages = tryOnArtifacts.length > 0;
   const hasTryOnGarmentImages = tryOnGarmentArtifacts.length > 0;
-  const isUploadBusy = loadingImages || loadingPatterns || loadingTryOn;
+  const isUploadBusy = loadingImages || loadingPatterns || loadingCad || loadingTryOn;
   const canGenerateGarments = referenceImages.length > 0 && !isUploadBusy;
   const canGeneratePatterns = referenceImages.length > 0
     && !isUploadBusy
     && (recolorFabric || hasPatternDesignContent(patternLayers));
+  const canGenerateCad = cadRequirement.trim().length > 0 && !isUploadBusy;
+  const canIterateCad = cadFeedback.trim().length > 0
+    && cadCurrentPrompt.trim().length > 0
+    && !isUploadBusy;
   const canGenerateTryOn = Boolean(modelImage && fabricImage && !isUploadBusy)
     && (tryOnFromFabric
       ? garmentConstraints.trim().length > 0
@@ -162,8 +177,10 @@ export default function PanoramaWeaverPage() {
   const hasVideoSourceImages = videoSourceArtifacts.length > 0;
   const maxReferenceImages = pageMode === PAGE_MODE_PATTERN
     ? MAX_PATTERN_REFERENCE_IMAGES
-    : MAX_GARMENT_REFERENCE_IMAGES;
-  const isPatternReferenceSingle = pageMode === PAGE_MODE_PATTERN;
+    : pageMode === PAGE_MODE_GARMENT_CAD
+      ? MAX_CAD_REFERENCE_IMAGES
+      : MAX_GARMENT_REFERENCE_IMAGES;
+  const isSingleReferenceMode = pageMode === PAGE_MODE_PATTERN || pageMode === PAGE_MODE_GARMENT_CAD;
 
   useEffect(() => {
     if (pageMode !== PAGE_MODE_PATTERN) return;
@@ -177,11 +194,14 @@ export default function PanoramaWeaverPage() {
   }, []);
 
   useEffect(() => {
-    if (pageMode !== PAGE_MODE_PATTERN) return;
+    if (pageMode !== PAGE_MODE_PATTERN && pageMode !== PAGE_MODE_GARMENT_CAD) return;
+    const maxImages = pageMode === PAGE_MODE_PATTERN
+      ? MAX_PATTERN_REFERENCE_IMAGES
+      : MAX_CAD_REFERENCE_IMAGES;
     setReferenceImages((prev) => {
-      if (prev.length <= MAX_PATTERN_REFERENCE_IMAGES) return prev;
-      prev.slice(MAX_PATTERN_REFERENCE_IMAGES).forEach(({ previewUrl }) => URL.revokeObjectURL(previewUrl));
-      return prev.slice(0, MAX_PATTERN_REFERENCE_IMAGES);
+      if (prev.length <= maxImages) return prev;
+      prev.slice(maxImages).forEach(({ previewUrl }) => URL.revokeObjectURL(previewUrl));
+      return prev.slice(0, maxImages);
     });
   }, [pageMode]);
 
@@ -242,6 +262,7 @@ export default function PanoramaWeaverPage() {
 
       if (event === WS_FABRIC_WEAVER_IMAGES_COMPLETE
         || event === WS_FABRIC_WEAVER_PATTERN_VARIATIONS_COMPLETE
+        || event === WS_FABRIC_WEAVER_GARMENT_CAD_COMPLETE
         || event === WS_FABRIC_WEAVER_TRY_ON_COMPLETE
         || event === WS_FABRIC_WEAVER_VIDEO_COMPLETE) {
         appendStreamLog(event, data);
@@ -255,11 +276,20 @@ export default function PanoramaWeaverPage() {
         setPatternAnalysis(data.text);
       }
 
+      if (event === 'text_response' && phase === 'garment_cad' && data.text) {
+        setCadAnalysis(data.text);
+        if (data.compiled_prompt) {
+          setCadCurrentPrompt(data.compiled_prompt);
+        }
+      }
+
       if (event === 'artifact') {
         if (phase === 'images') {
           setImageArtifacts((prev) => [...prev, data]);
         } else if (phase === 'pattern_variations') {
           setPatternArtifacts((prev) => [...prev, data]);
+        } else if (phase === 'garment_cad') {
+          setCadArtifacts((prev) => [...prev, data]);
         } else if (phase === 'try_on') {
           if (data.section_name === '成衣图') {
             setTryOnGarmentArtifacts((prev) => [...prev, data]);
@@ -283,6 +313,15 @@ export default function PanoramaWeaverPage() {
         setPatternError('');
       }
 
+      if (event === WS_FABRIC_WEAVER_GARMENT_CAD_COMPLETE) {
+        setSessionId(data.session_id);
+        setLoadingCad(false);
+        setCadError('');
+        if (data.compiled_prompt) {
+          setCadCurrentPrompt(data.compiled_prompt);
+        }
+      }
+
       if (event === WS_FABRIC_WEAVER_TRY_ON_COMPLETE) {
         setSessionId(data.session_id);
         setLoadingTryOn(false);
@@ -302,6 +341,9 @@ export default function PanoramaWeaverPage() {
         } else if (phase === 'pattern_variations') {
           setPatternError(message);
           setLoadingPatterns(false);
+        } else if (phase === 'garment_cad') {
+          setCadError(message);
+          setLoadingCad(false);
         } else if (phase === 'try_on') {
           setTryOnError(message);
           setLoadingTryOn(false);
@@ -316,6 +358,8 @@ export default function PanoramaWeaverPage() {
           setLoadingVideo(false);
         } else if (phase === 'pattern_variations' || phaseHint === 'pattern_variations') {
           setLoadingPatterns(false);
+        } else if (phase === 'garment_cad' || phaseHint === 'garment_cad') {
+          setLoadingCad(false);
         } else if (phase === 'try_on' || phaseHint === 'try_on') {
           setLoadingTryOn(false);
         } else {
@@ -329,8 +373,11 @@ export default function PanoramaWeaverPage() {
   const clearGenerationResults = useCallback(() => {
     setAnalysis('');
     setPatternAnalysis('');
+    setCadAnalysis('');
+    setCadCurrentPrompt('');
     setImageArtifacts([]);
     setPatternArtifacts([]);
+    setCadArtifacts([]);
     setTryOnArtifacts([]);
     setTryOnGarmentArtifacts([]);
     setVideoArtifacts([]);
@@ -351,7 +398,7 @@ export default function PanoramaWeaverPage() {
       clearGenerationResults();
 
       setReferenceImages((prev) => {
-        if (pageMode === PAGE_MODE_PATTERN) {
+        if (pageMode === PAGE_MODE_PATTERN || pageMode === PAGE_MODE_GARMENT_CAD) {
           prev.forEach(({ previewUrl }) => URL.revokeObjectURL(previewUrl));
           const file = incoming[0];
           return [{
@@ -548,6 +595,62 @@ export default function PanoramaWeaverPage() {
     t,
   ]);
 
+  const handleGenerateCad = useCallback(async (isIteration = false) => {
+    if (isIteration ? !canIterateCad : !canGenerateCad) return;
+    if (!isApiHealthy) {
+      setCadError(t('panoramaWeaver.apiError'));
+      return;
+    }
+
+    setCadError('');
+    setVideoError('');
+    if (isIteration) {
+      setCadAnalysis('');
+      setCadArtifacts([]);
+    } else {
+      clearGenerationResults();
+      setCadFeedback('');
+    }
+    setStreamLogs([]);
+    setStreamPhase('garment_cad');
+    setStreamPanelOpen(false);
+    setLoadingCad(true);
+
+    const newSessionId = crypto.randomUUID();
+    try {
+      const images = referenceImages.length > 0
+        ? await compressImagesForUpload(referenceImages.map(({ file }) => file))
+        : [];
+
+      await runWorkflowJob(
+        'fabric-weaver/garment-cad',
+        {
+          session_id: newSessionId,
+          images,
+          user_requirement: cadRequirement,
+          feedback: isIteration ? cadFeedback : '',
+          current_prompt: isIteration ? cadCurrentPrompt : '',
+        },
+        (event, data) => handleFabricWeaverEvent(event, data, 'garment_cad'),
+      );
+    } catch {
+      setLoadingCad(false);
+      setCadError(t('panoramaWeaver.unknownError'));
+    }
+  }, [
+    cadCurrentPrompt,
+    cadFeedback,
+    cadRequirement,
+    canGenerateCad,
+    canIterateCad,
+    clearGenerationResults,
+    handleFabricWeaverEvent,
+    isApiHealthy,
+    referenceImages,
+    runWorkflowJob,
+    t,
+  ]);
+
   const handleGenerateTryOn = useCallback(async () => {
     if (!canGenerateTryOn || tryOnInFlightRef.current || loadingTryOn) return;
     if (!isApiHealthy) {
@@ -677,6 +780,7 @@ export default function PanoramaWeaverPage() {
   const handleReset = useCallback(() => {
     setLoadingImages(false);
     setLoadingPatterns(false);
+    setLoadingCad(false);
     setLoadingTryOn(false);
     setLoadingVideo(false);
     setSessionId(null);
@@ -698,6 +802,12 @@ export default function PanoramaWeaverPage() {
     setDisplayScene(DEFAULT_DISPLAY_SCENE);
     setAnalysis('');
     setPatternAnalysis('');
+    setCadRequirement('');
+    setCadFeedback('');
+    setCadCurrentPrompt('');
+    setCadAnalysis('');
+    setCadArtifacts([]);
+    setCadError('');
     setTryOnFromFabric(false);
     setTryOnGarmentDescription('');
     setTryOnCategory('upper_body');
@@ -710,18 +820,21 @@ export default function PanoramaWeaverPage() {
     setSceneDescription('');
     setImageError('');
     setPatternError('');
+    setCadError('');
     setTryOnError('');
     setVideoError('');
     setStreamLogs([]);
     setStreamPanelOpen(false);
   }, [fabricImage, modelImage, referenceImages, t]);
 
-  const streamPanelVisible = loadingImages || loadingPatterns || loadingTryOn || loadingVideo || streamLogs.length > 0;
-  const streamPanelRunning = loadingImages || loadingPatterns || loadingTryOn || loadingVideo;
+  const streamPanelVisible = loadingImages || loadingPatterns || loadingCad || loadingTryOn || loadingVideo || streamLogs.length > 0;
+  const streamPanelRunning = loadingImages || loadingPatterns || loadingCad || loadingTryOn || loadingVideo;
   const progressTitle = streamPhase === 'video'
     ? t('panoramaWeaver.progressTitleVideo')
     : streamPhase === 'pattern_variations'
       ? t('panoramaWeaver.progressTitlePattern')
+      : streamPhase === 'garment_cad'
+        ? t('panoramaWeaver.progressTitleCad')
       : streamPhase === 'try_on'
         ? t('panoramaWeaver.progressTitleTryOn')
         : t('panoramaWeaver.progressTitle');
@@ -849,6 +962,15 @@ export default function PanoramaWeaverPage() {
           >
             {t('panoramaWeaver.modePattern')}
           </Button>
+          <Button
+            type="button"
+            variant={pageMode === PAGE_MODE_GARMENT_CAD ? 'default' : 'ghost'}
+            size="sm"
+            onClick={() => setPageMode(PAGE_MODE_GARMENT_CAD)}
+            disabled={isUploadBusy || loadingVideo}
+          >
+            {t('panoramaWeaver.modeGarmentCad')}
+          </Button>
         </div>
       </header>
 
@@ -859,6 +981,8 @@ export default function PanoramaWeaverPage() {
             <CardTitle>
               {pageMode === PAGE_MODE_PATTERN
                 ? t('panoramaWeaver.patternSection')
+                : pageMode === PAGE_MODE_GARMENT_CAD
+                  ? t('panoramaWeaver.cadSection')
                 : pageMode === PAGE_MODE_TRY_ON
                   ? t('panoramaWeaver.tryOnSection')
                   : t('panoramaWeaver.garmentSection')}
@@ -867,14 +991,17 @@ export default function PanoramaWeaverPage() {
           {pageMode === PAGE_MODE_PATTERN && (
             <CardDescription>{t('panoramaWeaver.patternSectionHint')}</CardDescription>
           )}
+          {pageMode === PAGE_MODE_GARMENT_CAD && (
+            <CardDescription>{t('panoramaWeaver.cadSectionHint')}</CardDescription>
+          )}
           {pageMode === PAGE_MODE_TRY_ON && (
             <CardDescription>{t('panoramaWeaver.tryOnSectionHint')}</CardDescription>
           )}
         </CardHeader>
         <CardContent className="space-y-4">
-          {(imageError || patternError || tryOnError) && (
+          {(imageError || patternError || tryOnError || cadError) && (
             <Alert variant="destructive">
-              <AlertDescription>{imageError || patternError || tryOnError}</AlertDescription>
+              <AlertDescription>{imageError || patternError || tryOnError || cadError}</AlertDescription>
             </Alert>
           )}
 
@@ -1075,9 +1202,13 @@ export default function PanoramaWeaverPage() {
             </>
           ) : (
             <>
-          {isPatternReferenceSingle ? (
+          {isSingleReferenceMode ? (
             <div className="space-y-2">
-              <p className="text-sm font-medium">{t('panoramaWeaver.patternUploadTitle')}</p>
+              <p className="text-sm font-medium">
+                {pageMode === PAGE_MODE_GARMENT_CAD
+                  ? t('panoramaWeaver.cadUploadTitle')
+                  : t('panoramaWeaver.patternUploadTitle')}
+              </p>
               <div
                 role="button"
                 tabIndex={0}
@@ -1128,7 +1259,11 @@ export default function PanoramaWeaverPage() {
                 ) : (
                   <div className="flex flex-col items-center gap-2 py-6">
                     <CloudUpload className="h-8 w-8 text-muted-foreground" />
-                    <p className="text-sm text-muted-foreground">{t('panoramaWeaver.patternUploadHint')}</p>
+                    <p className="text-sm text-muted-foreground">
+                      {pageMode === PAGE_MODE_GARMENT_CAD
+                        ? t('panoramaWeaver.cadUploadHint')
+                        : t('panoramaWeaver.patternUploadHint')}
+                    </p>
                   </div>
                 )}
               </div>
@@ -1246,6 +1381,8 @@ export default function PanoramaWeaverPage() {
           </label>
           )}
 
+          {(pageMode === PAGE_MODE_GARMENT || pageMode === PAGE_MODE_PATTERN) && (
+          <>
           <div className="grid gap-3 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <label className="flex cursor-pointer items-start gap-3 rounded-lg border bg-muted/20 px-4 py-3">
               <input
@@ -1360,6 +1497,21 @@ export default function PanoramaWeaverPage() {
               )}
             </div>
           )}
+          </>
+          )}
+
+          {pageMode === PAGE_MODE_GARMENT_CAD && (
+            <TextareaField
+              id="cad-requirement"
+              label={t('panoramaWeaver.cadRequirementLabel')}
+              rows={3}
+              className="min-h-16 resize-y"
+              value={cadRequirement}
+              placeholder={t('panoramaWeaver.cadRequirementPlaceholder')}
+              onChange={(e) => setCadRequirement(e.target.value)}
+              disabled={isUploadBusy}
+            />
+          )}
 
           {pageMode === PAGE_MODE_PATTERN && (
             <div className="space-y-3">
@@ -1429,7 +1581,7 @@ export default function PanoramaWeaverPage() {
                 </Accordion>
               )}
             </>
-          ) : (
+          ) : pageMode === PAGE_MODE_PATTERN ? (
             <>
               <Button
                 className="w-full sm:w-auto"
@@ -1480,7 +1632,85 @@ export default function PanoramaWeaverPage() {
                 </Accordion>
               )}
             </>
-          )}
+          ) : pageMode === PAGE_MODE_GARMENT_CAD ? (
+            <>
+              <Button
+                className="w-full sm:w-auto"
+                onClick={() => handleGenerateCad(false)}
+                disabled={!canGenerateCad || !isApiHealthy || loadingCad}
+              >
+                {loadingCad && !cadFeedback.trim() ? (
+                  <>
+                    <Loader2 className="animate-spin" />
+                    {t('panoramaWeaver.generatingCad')}
+                  </>
+                ) : (
+                  <>
+                    <Sparkles />
+                    {t('panoramaWeaver.generateCad')}
+                  </>
+                )}
+              </Button>
+
+              {loadingCad && (
+                <p className="text-sm text-muted-foreground">
+                  {t('panoramaWeaver.progressHintInline')}
+                </p>
+              )}
+
+              <p className="text-xs text-muted-foreground">{t('panoramaWeaver.cadDraftDisclaimer')}</p>
+
+              {hasCadImages && (
+                <AgentArtifactGallery artifacts={cadArtifacts} layout="fabric-garments" />
+              )}
+
+              {cadAnalysis && (
+                <Accordion type="single" collapsible className="rounded-lg border px-4">
+                  <AccordionItem value="cad-prompt" className="border-none">
+                    <AccordionTrigger className="py-3 hover:no-underline">
+                      {t('panoramaWeaver.cadPromptTitle')}
+                    </AccordionTrigger>
+                    <AccordionContent>
+                      <div className="prose prose-sm max-w-none text-muted-foreground dark:prose-invert">
+                        <ReactMarkdown>{cadAnalysis}</ReactMarkdown>
+                      </div>
+                    </AccordionContent>
+                  </AccordionItem>
+                </Accordion>
+              )}
+
+              {(hasCadImages || cadCurrentPrompt) && (
+                <div className="space-y-3 rounded-lg border bg-muted/20 px-4 py-3">
+                  <TextareaField
+                    id="cad-feedback"
+                    label={t('panoramaWeaver.cadFeedbackLabel')}
+                    rows={2}
+                    className="min-h-10 resize-y"
+                    value={cadFeedback}
+                    placeholder={t('panoramaWeaver.cadFeedbackPlaceholder')}
+                    onChange={(e) => setCadFeedback(e.target.value)}
+                    disabled={isUploadBusy}
+                  />
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="w-full sm:w-auto"
+                    onClick={() => handleGenerateCad(true)}
+                    disabled={!canIterateCad || !isApiHealthy || loadingCad}
+                  >
+                    {loadingCad && cadFeedback.trim() ? (
+                      <>
+                        <Loader2 className="animate-spin" />
+                        {t('panoramaWeaver.iteratingCad')}
+                      </>
+                    ) : (
+                      t('panoramaWeaver.iterateCad')
+                    )}
+                  </Button>
+                </div>
+              )}
+            </>
+          ) : null}
             </>
           )}
         </CardContent>

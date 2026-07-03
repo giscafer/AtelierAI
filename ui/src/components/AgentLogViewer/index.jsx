@@ -13,6 +13,7 @@ const EVENT_META = {
   error: { variant: 'outline', icon: AlertCircle },
   fabric_weaver_images_complete: { variant: 'success', icon: CheckCircle2 },
   fabric_weaver_pattern_variations_complete: { variant: 'success', icon: CheckCircle2 },
+  fabric_weaver_garment_cad_complete: { variant: 'success', icon: CheckCircle2 },
   fabric_weaver_try_on_complete: { variant: 'success', icon: CheckCircle2 },
   fabric_weaver_video_complete: { variant: 'success', icon: CheckCircle2 },
   done: { variant: 'outline', icon: CheckCircle2 },
@@ -64,6 +65,7 @@ export default function AgentLogViewer({ logs }) {
         } else if (
           event === 'fabric_weaver_images_complete'
           || event === 'fabric_weaver_pattern_variations_complete'
+          || event === 'fabric_weaver_garment_cad_complete'
           || event === 'fabric_weaver_try_on_complete'
           || event === 'fabric_weaver_video_complete'
         ) {

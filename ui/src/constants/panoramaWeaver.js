@@ -14,6 +14,7 @@ export const DISPLAY_SCENE_OPTIONS = [
 export const PAGE_MODE_GARMENT = 'garment';
 export const PAGE_MODE_TRY_ON = 'try_on';
 export const PAGE_MODE_PATTERN = 'pattern';
+export const PAGE_MODE_GARMENT_CAD = 'garment_cad';
 
 /** IDM-VTON garment categories for direct garment try-on mode. */
 export const TRY_ON_CATEGORY_OPTIONS = [

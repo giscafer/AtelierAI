@@ -20,9 +20,11 @@ from ai_fashion_house.agents.fabric_weaver_agent.workflow import (
     run_video_from_gcs_uri,
     run_video_generation,
 )
+from ai_fashion_house.agents.garment_cad_agent.workflow import run_garment_cad_generation
 from ai_fashion_house.agents.garment_three_view_agent.workflow import run_three_view_generation
 from ai_fashion_house.agents.marketing_agent.agent import root_agent
 from ai_fashion_house.constants.workflows import (
+    FABRIC_WEAVER_GARMENT_CAD_COMPLETE,
     FABRIC_WEAVER_IMAGES_COMPLETE,
     FABRIC_WEAVER_PATTERN_VARIATIONS_COMPLETE,
     FABRIC_WEAVER_TRY_ON_COMPLETE,
@@ -503,6 +505,135 @@ async def run_fabric_weaver_pattern_variations(job: Job, data: dict) -> None:
                 job_id=job.id,
                 status="failed",
                 phase="pattern_variations",
+            )
+    finally:
+        await emitter.close()
+
+
+async def run_fabric_weaver_garment_cad(job: Job, data: dict) -> None:
+    emitter = QueueEmitter(job.queue)
+    session_id = data.get("session_id", str(uuid.uuid4()))
+    user_requirement = data.get("user_requirement", "")
+    feedback = data.get("feedback", "")
+    current_prompt = data.get("current_prompt", "")
+    images_payload = _normalize_images_payload(data) or []
+
+    await emitter.emit(
+        "log",
+        {
+            "workflow": FABRIC_WEAVER_WORKFLOW,
+            "phase": "garment_cad",
+            "stage": "upload",
+            "message": "正在编译 CAD 制图需求…",
+        },
+    )
+
+    async def emit_progress(stage: str, message: str) -> None:
+        await emitter.emit(
+            "log",
+            {
+                "workflow": FABRIC_WEAVER_WORKFLOW,
+                "phase": "garment_cad",
+                "stage": stage,
+                "message": message,
+            },
+        )
+
+    try:
+        result = await run_garment_cad_generation(
+            images_payload,
+            session_id,
+            user_requirement=user_requirement,
+            feedback=feedback,
+            current_prompt=current_prompt,
+            emit_log=emit_progress,
+        )
+
+        await emitter.emit(
+            "text_response",
+            {
+                "workflow": FABRIC_WEAVER_WORKFLOW,
+                "phase": "garment_cad",
+                "author": "garment_cad_director",
+                "text": result["prompt_summary"],
+                "compiled_prompt": result["compiled_prompt"],
+                "negative_prompt": result["negative_prompt"],
+                "is_final": True,
+            },
+        )
+
+        for artifact in result["artifacts"]:
+            await emitter.emit(
+                "artifact",
+                {
+                    "workflow": FABRIC_WEAVER_WORKFLOW,
+                    "phase": "garment_cad",
+                    **artifact,
+                },
+            )
+            await emit_progress(
+                "save",
+                f"已生成 {artifact.get('filename', '美工图')}",
+            )
+
+        await emit_progress("save", "正在保存至作品库…")
+        library_artifacts = result.get("reference_artifacts", []) + result["artifacts"]
+        design_brief = result.get("user_requirement") or user_requirement.strip()
+        await asyncio.to_thread(
+            persist_artifacts_to_library,
+            library_artifacts,
+            workflow=FABRIC_WEAVER_WORKFLOW,
+            user_id=job.user_id,
+            session_id=result["session_id"],
+            design_brief=design_brief,
+        )
+
+        await emitter.emit(
+            FABRIC_WEAVER_GARMENT_CAD_COMPLETE,
+            {
+                "workflow": FABRIC_WEAVER_WORKFLOW,
+                "phase": "garment_cad",
+                "session_id": result["session_id"],
+                "compiled_prompt": result["compiled_prompt"],
+            },
+        )
+        await emit_progress("done", "服装美工图生成完成")
+        await emitter.done(
+            job.id,
+            FABRIC_WEAVER_WORKFLOW,
+            phase="garment_cad",
+            session_id=result["session_id"],
+        )
+        if job.user_id:
+            record_workflow_complete(
+                job.user_id,
+                workflow=FABRIC_WEAVER_WORKFLOW,
+                job_id=job.id,
+                status="success",
+                session_id=result["session_id"],
+                phase="garment_cad",
+            )
+    except Exception as exc:
+        logger.error("Garment CAD generation error: %s", exc)
+        logger.debug(traceback.format_exc())
+        await emitter.emit(
+            "error",
+            {
+                "workflow": FABRIC_WEAVER_WORKFLOW,
+                "phase": "garment_cad",
+                "message": str(exc),
+            },
+        )
+        await emitter.done(
+            job.id, FABRIC_WEAVER_WORKFLOW, phase="garment_cad", status="failed"
+        )
+        if job.user_id:
+            record_workflow_complete(
+                job.user_id,
+                workflow=FABRIC_WEAVER_WORKFLOW,
+                job_id=job.id,
+                status="failed",
+                phase="garment_cad",
             )
     finally:
         await emitter.close()
