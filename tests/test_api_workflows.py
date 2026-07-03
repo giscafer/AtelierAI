@@ -99,6 +99,29 @@ def test_fabric_weaver_pattern_variations_rejects_invalid_fabric_color():
     assert response.status_code == 422
 
 
+def test_fabric_weaver_pattern_variations_accepts_design_layers(monkeypatch):
+    async def fake_run(_job, _data):
+        return None
+
+    monkeypatch.setattr(
+        "ai_fashion_house.web.api.run_fabric_weaver_pattern_variations",
+        fake_run,
+    )
+    response = client.post(
+        "/workflows/fabric-weaver/pattern-variations",
+        json={
+            "images": [{"data": "aGVsbG8=", "mime_type": "image/png"}],
+            "design_layers": {
+                "lock": "保持网底",
+                "replace": "改为玫瑰",
+                "preserve": "",
+                "prohibitions": "",
+            },
+        },
+    )
+    assert response.status_code == 202
+
+
 def test_fabric_weaver_pattern_variations_accepts_job(monkeypatch):
     async def fake_run(_job, _data):
         return None

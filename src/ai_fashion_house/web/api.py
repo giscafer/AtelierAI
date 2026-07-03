@@ -161,10 +161,18 @@ class FabricWeaverTryOnBody(BaseModel):
         return self
 
 
+class PatternDesignLayersBody(BaseModel):
+    lock: str = Field(default="", max_length=300)
+    replace: str = Field(default="", max_length=300)
+    preserve: str = Field(default="", max_length=300)
+    prohibitions: str = Field(default="", max_length=300)
+
+
 class FabricPatternVariationsBody(BaseModel):
     images: list[ImagePayload]
     session_id: str | None = None
     design_direction: str = ""
+    design_layers: PatternDesignLayersBody | None = None
     recolor_fabric: bool = False
     fabric_color: str = "#C4A77D"
     fabric_pantone: str = ""
@@ -181,8 +189,30 @@ class FabricPatternVariationsBody(BaseModel):
 
     @model_validator(mode="after")
     def validate_design_direction(self) -> "FabricPatternVariationsBody":
-        if not self.recolor_fabric and not self.design_direction.strip():
+        from ai_fashion_house.agents.fabric_weaver_agent.prompts import (
+            assemble_pattern_design_direction,
+            has_pattern_design_content,
+        )
+
+        layers = self.design_layers
+        has_content = has_pattern_design_content(
+            layer_lock=layers.lock if layers else "",
+            layer_replace=layers.replace if layers else "",
+            layer_preserve=layers.preserve if layers else "",
+            layer_prohibitions=layers.prohibitions if layers else "",
+            legacy_design_direction=self.design_direction,
+        )
+        if not self.recolor_fabric and not has_content:
             raise ValueError("请填写设计方向。")
+        resolved = assemble_pattern_design_direction(
+            layer_lock=layers.lock if layers else "",
+            layer_replace=layers.replace if layers else "",
+            layer_preserve=layers.preserve if layers else "",
+            layer_prohibitions=layers.prohibitions if layers else "",
+            legacy_design_direction=self.design_direction,
+        )
+        if resolved:
+            self.design_direction = resolved
         return self
 
 
@@ -296,7 +326,7 @@ def _images_to_dict(body: FabricWeaverImagesBody | GarmentThreeViewBody) -> dict
 
 
 def _pattern_variations_to_dict(body: FabricPatternVariationsBody) -> dict[str, Any]:
-    return {
+    payload: dict[str, Any] = {
         "images": [img.model_dump() for img in body.images],
         "session_id": body.session_id,
         "design_direction": body.design_direction,
@@ -304,6 +334,9 @@ def _pattern_variations_to_dict(body: FabricPatternVariationsBody) -> dict[str, 
         "fabric_color": body.fabric_color,
         "fabric_pantone": body.fabric_pantone,
     }
+    if body.design_layers is not None:
+        payload["design_layers"] = body.design_layers.model_dump()
+    return payload
 
 
 def _try_on_to_dict(body: FabricWeaverTryOnBody) -> dict[str, Any]:

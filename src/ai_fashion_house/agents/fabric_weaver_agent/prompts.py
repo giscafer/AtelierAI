@@ -32,6 +32,57 @@ def _has_extra_constraints(extra_constraints: str) -> bool:
     return bool(extra_constraints.strip())
 
 
+PATTERN_LAYER_FIELD_LABELS: dict[str, str] = {
+    "lock": "底层锁定",
+    "replace": "主花替换",
+    "preserve": "骨架保留",
+    "prohibitions": "禁止",
+}
+
+
+def assemble_pattern_design_direction(
+    *,
+    layer_lock: str = "",
+    layer_replace: str = "",
+    layer_preserve: str = "",
+    layer_prohibitions: str = "",
+    legacy_design_direction: str = "",
+) -> str:
+    """Assemble layered user input into one design direction block for downstream prompts."""
+    parts: list[str] = []
+    for key, text in (
+        ("lock", layer_lock),
+        ("replace", layer_replace),
+        ("preserve", layer_preserve),
+        ("prohibitions", layer_prohibitions),
+    ):
+        stripped = text.strip()
+        if stripped:
+            parts.append(f"{PATTERN_LAYER_FIELD_LABELS[key]}：{stripped}")
+    if parts:
+        return "\n".join(parts)
+    return legacy_design_direction.strip()
+
+
+def has_pattern_design_content(
+    *,
+    layer_lock: str = "",
+    layer_replace: str = "",
+    layer_preserve: str = "",
+    layer_prohibitions: str = "",
+    legacy_design_direction: str = "",
+) -> bool:
+    return bool(
+        assemble_pattern_design_direction(
+            layer_lock=layer_lock,
+            layer_replace=layer_replace,
+            layer_preserve=layer_preserve,
+            layer_prohibitions=layer_prohibitions,
+            legacy_design_direction=legacy_design_direction,
+        )
+    )
+
+
 def should_attach_pattern_reference(
     *,
     recolor_fabric: bool,
@@ -56,10 +107,12 @@ def get_pattern_edit_spec_compile_prompt(
         f"## User design direction\n{direction}\n\n"
         f"## Fabric DNA (from reference analysis)\n{fabric_dna}\n\n"
         "## Critical rules\n"
-        "0. **Partial input is normal**: The user may describe ONLY what to change (usually Layer 2 REPLACE), "
-        "e.g. \"replace all large main flowers with realistic multi-layer roses, spiral inward petals\". "
-        "When LOCK / PRESERVE / PROHIBITIONS are omitted, **auto-infer them from the reference image** "
-        "using the defaults in rule 3 — do NOT require the user to specify ground mesh, vines, or layout.\n"
+        "0. **Structured layers**: User direction may use four labeled sections — "
+        "底层锁定 / 主花替换 / 骨架保留 / 禁止. Treat each as authoritative for its layer. "
+        "When a section is present, apply it directly; only auto-infer missing LOCK/PRESERVE/PROHIBITIONS "
+        "from the reference when the user left those fields empty.\n"
+        "0b. **Partial input is normal**: The user may fill only some layers. "
+        "Auto-infer omitted LOCK/PRESERVE/PROHIBITIONS from the reference using rule 3.\n"
         "1. **Color truth from reference**: Describe textile color, ground mesh, and tones ONLY from "
         "what you observe in the reference image and Fabric DNA. If the user direction mentions a color "
         "(e.g. white) but the reference shows a different color (e.g. black lace), use the **reference** "

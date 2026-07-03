@@ -32,6 +32,13 @@ import { TextareaField } from '@/components/ui/textarea-field';
 import { cn } from '@/lib/utils';
 import { lookupPantoneTcx } from '@/lib/pantoneTcx.js';
 import { compressImagesForUpload } from '@/lib/compressImage.js';
+import {
+  getDefaultPatternLayers,
+  hasPatternDesignContent,
+  PATTERN_LAYER_I18N,
+  PATTERN_LAYER_KEYS,
+  PATTERN_LAYER_MAX_LENGTH,
+} from '@/lib/patternDesignLayers.js';
 import { useVideoEntitlement } from '@/hooks/useVideoEntitlement.js';
 import {
   DEFAULT_DISPLAY_SCENE,
@@ -52,7 +59,6 @@ import {
 const MAX_GARMENT_REFERENCE_IMAGES = 2;
 const MAX_PATTERN_REFERENCE_IMAGES = 1;
 const DEFAULT_FABRIC_COLOR = '#C4A77D';
-const DESIGN_DIRECTION_MAX_LENGTH = 200;
 
 function normalizeHexColor(value) {
   const raw = String(value || '').trim();
@@ -109,7 +115,12 @@ export default function PanoramaWeaverPage() {
   const [pantoneResolved, setPantoneResolved] = useState(null);
   const [pantoneError, setPantoneError] = useState('');
   const [displayScene, setDisplayScene] = useState(DEFAULT_DISPLAY_SCENE);
-  const [designDirection, setDesignDirection] = useState('');
+  const [patternLayers, setPatternLayers] = useState({
+    lock: '',
+    replace: '',
+    preserve: '',
+    prohibitions: '',
+  });
   const [analysis, setAnalysis] = useState('');
   const [patternAnalysis, setPatternAnalysis] = useState('');
   const [tryOnFromFabric, setTryOnFromFabric] = useState(false);
@@ -142,7 +153,7 @@ export default function PanoramaWeaverPage() {
   const canGenerateGarments = referenceImages.length > 0 && !isUploadBusy;
   const canGeneratePatterns = referenceImages.length > 0
     && !isUploadBusy
-    && (recolorFabric || designDirection.trim().length > 0);
+    && (recolorFabric || hasPatternDesignContent(patternLayers));
   const canGenerateTryOn = Boolean(modelImage && fabricImage && !isUploadBusy)
     && (tryOnFromFabric
       ? garmentConstraints.trim().length > 0
@@ -153,6 +164,17 @@ export default function PanoramaWeaverPage() {
     ? MAX_PATTERN_REFERENCE_IMAGES
     : MAX_GARMENT_REFERENCE_IMAGES;
   const isPatternReferenceSingle = pageMode === PAGE_MODE_PATTERN;
+
+  useEffect(() => {
+    if (pageMode !== PAGE_MODE_PATTERN) return;
+    setPatternLayers((prev) => (
+      hasPatternDesignContent(prev) ? prev : getDefaultPatternLayers(t)
+    ));
+  }, [pageMode, t]);
+
+  const updatePatternLayer = useCallback((key, value) => {
+    setPatternLayers((prev) => ({ ...prev, [key]: value }));
+  }, []);
 
   useEffect(() => {
     if (pageMode !== PAGE_MODE_PATTERN) return;
@@ -499,7 +521,7 @@ export default function PanoramaWeaverPage() {
         {
           session_id: newSessionId,
           images,
-          design_direction: designDirection.trim(),
+          design_layers: patternLayers,
           recolor_fabric: recolorFabric,
           fabric_color: fabricColor,
           fabric_pantone: pantoneResolved?.tcx ?? '',
@@ -514,7 +536,7 @@ export default function PanoramaWeaverPage() {
     applyPantoneLookup,
     canGeneratePatterns,
     clearGenerationResults,
-    designDirection,
+    patternLayers,
     fabricColor,
     handleFabricWeaverEvent,
     isApiHealthy,
@@ -665,7 +687,7 @@ export default function PanoramaWeaverPage() {
     setModelImage(null);
     setFabricImage(null);
     setGarmentConstraints('');
-    setDesignDirection('');
+    setPatternLayers(getDefaultPatternLayers(t));
     setIncludeGrid(true);
     setRecolorFabric(false);
     setFabricColor(DEFAULT_FABRIC_COLOR);
@@ -692,7 +714,7 @@ export default function PanoramaWeaverPage() {
     setVideoError('');
     setStreamLogs([]);
     setStreamPanelOpen(false);
-  }, [fabricImage, modelImage, referenceImages]);
+  }, [fabricImage, modelImage, referenceImages, t]);
 
   const streamPanelVisible = loadingImages || loadingPatterns || loadingTryOn || loadingVideo || streamLogs.length > 0;
   const streamPanelRunning = loadingImages || loadingPatterns || loadingTryOn || loadingVideo;
@@ -1340,23 +1362,28 @@ export default function PanoramaWeaverPage() {
           )}
 
           {pageMode === PAGE_MODE_PATTERN && (
-            <>
-              <TextareaField
-                id="design-direction"
-                label={recolorFabric
-                  ? t('panoramaWeaver.designDirectionLabelOptional')
-                  : t('panoramaWeaver.designDirectionLabelRequired')}
-                rows={2}
-                className="min-h-12 resize-y"
-                value={designDirection}
-                placeholder={t('panoramaWeaver.designDirectionPlaceholder')}
-                maxLength={DESIGN_DIRECTION_MAX_LENGTH}
-                showCount
-                onChange={(e) => setDesignDirection(e.target.value)}
-                disabled={isUploadBusy}
-              />
-              <p className="text-xs text-muted-foreground">{t('panoramaWeaver.designDirectionHint')}</p>
-            </>
+            <div className="space-y-3">
+              <p className="text-sm font-medium">
+                {recolorFabric
+                  ? t('panoramaWeaver.patternDesignSectionOptional')
+                  : t('panoramaWeaver.patternDesignSectionRequired')}
+              </p>
+              <p className="text-xs text-muted-foreground">{t('panoramaWeaver.patternDesignSectionHint')}</p>
+              {PATTERN_LAYER_KEYS.map((key) => (
+                <TextareaField
+                  key={key}
+                  id={`pattern-layer-${key}`}
+                  label={t(PATTERN_LAYER_I18N[key].label)}
+                  rows={2}
+                  className="min-h-10 resize-y"
+                  value={patternLayers[key]}
+                  maxLength={PATTERN_LAYER_MAX_LENGTH}
+                  showCount
+                  onChange={(e) => updatePatternLayer(key, e.target.value)}
+                  disabled={isUploadBusy}
+                />
+              ))}
+            </div>
           )}
 
           {pageMode === PAGE_MODE_GARMENT ? (

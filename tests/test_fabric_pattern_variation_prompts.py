@@ -1,4 +1,5 @@
 from ai_fashion_house.agents.fabric_weaver_agent.prompts import (
+    assemble_pattern_design_direction,
     get_fabric_dna_prompt,
     get_pattern_edit_spec_compile_prompt,
     get_pattern_variation_image_prompt,
@@ -30,6 +31,27 @@ SAMPLE_EDIT_SPEC = """
 ### Prohibitions
 - Do not alter ground weave; no cartoon roses
 """
+
+
+def test_assemble_pattern_design_direction_layers():
+    assembled = assemble_pattern_design_direction(
+        layer_lock="保持网底疏密",
+        layer_replace="改为玫瑰",
+        layer_preserve="保留藤蔓",
+        layer_prohibitions="不要简笔画",
+    )
+    assert "底层锁定：保持网底疏密" in assembled
+    assert "主花替换：改为玫瑰" in assembled
+    assert "骨架保留：保留藤蔓" in assembled
+    assert "禁止：不要简笔画" in assembled
+
+
+def test_assemble_pattern_design_direction_skips_empty_layers():
+    assembled = assemble_pattern_design_direction(
+        layer_replace="改为玫瑰",
+    )
+    assert assembled == "主花替换：改为玫瑰"
+    assert "底层锁定" not in assembled
 
 
 def test_fabric_dna_prompt_requires_transferable_dna():
