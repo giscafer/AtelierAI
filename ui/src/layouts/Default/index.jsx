@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import { Link, Outlet, NavLink, useLocation } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Home, Images, Info, Layers, Sparkles, WandSparkles } from 'lucide-react';
@@ -62,9 +62,6 @@ export default function AppLayout() {
     jsonLd,
   });
 
-  useEffect(() => {
-    document.documentElement.lang = i18n.resolvedLanguage?.startsWith('zh') ? 'zh-CN' : 'en';
-  }, [i18n.resolvedLanguage]);
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-background studio-grid lg:flex-row">

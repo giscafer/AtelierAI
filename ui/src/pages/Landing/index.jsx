@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { Trans, useTranslation } from 'react-i18next';
 import { ArrowRight, Images, Layers, Sparkles, WandSparkles } from 'lucide-react';
@@ -65,10 +65,6 @@ const TRUST_ITEMS = [
 export default function LandingPage() {
   const { t, i18n } = useTranslation();
   const [contactOpen, setContactOpen] = useState(false);
-
-  useEffect(() => {
-    document.documentElement.lang = i18n.resolvedLanguage?.startsWith('zh') ? 'zh-CN' : 'en';
-  }, [i18n.resolvedLanguage]);
 
   const jsonLd = useMemo(() => {
     const inLanguage = i18n.resolvedLanguage?.startsWith('zh') ? 'zh-CN' : 'en';
