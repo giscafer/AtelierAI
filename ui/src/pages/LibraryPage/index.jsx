@@ -172,6 +172,30 @@ function isPatternVariationGroup(items) {
   return items.some(isPatternReferenceItem) && items.some(isPatternResultItem);
 }
 
+function buildPatternVariationPairs(referenceItems, resultItems) {
+  const refsByIndex = new Map();
+  referenceItems.forEach((item) => {
+    const index = extractPatternFileIndex(item.filename, 'pattern_reference_');
+    if (index != null) refsByIndex.set(index, item);
+  });
+
+  const resultsByIndex = new Map();
+  resultItems.forEach((item) => {
+    const index = extractPatternFileIndex(item.filename, 'fabric_pattern_variation_');
+    if (index != null) resultsByIndex.set(index, item);
+  });
+
+  const indices = [...new Set([...refsByIndex.keys(), ...resultsByIndex.keys()])].sort(
+    (a, b) => a - b,
+  );
+
+  return indices.map((index) => ({
+    index,
+    reference: refsByIndex.get(index) ?? null,
+    result: resultsByIndex.get(index) ?? null,
+  }));
+}
+
 function isTryOnGroup(items) {
   return items.some((item) => item.filename === 'try_on_image_1.png');
 }
@@ -576,12 +600,15 @@ export default function LibraryPage() {
     [t],
   );
 
-  const renderDetailImage = (item) => (
+  const renderDetailImage = (item, { compact = false } = {}) => (
     <div className="group/image relative overflow-hidden rounded-lg border border-border bg-muted">
       <LibraryImage
         item={item}
         alt={getGallerySectionLabel(item, t)}
-        className="mx-auto max-h-[40vh] w-full object-contain sm:max-h-[36vh]"
+        className={cn(
+          'mx-auto w-full min-w-0 object-contain',
+          compact ? 'max-h-[22vh] sm:max-h-[30vh]' : 'max-h-[40vh] sm:max-h-[36vh]',
+        )}
       />
       <Button
         type="button"
@@ -596,8 +623,8 @@ export default function LibraryPage() {
     </div>
   );
 
-  const renderDetailImageTile = (item) => (
-    <div key={item.id} className="space-y-2">
+  const renderDetailImageTile = (item, { compact = false } = {}) => (
+    <div key={item.id} className="min-w-0 space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         <p className="font-serif text-sm font-medium text-foreground">
           {getGallerySectionLabel(item, t)}
@@ -609,7 +636,25 @@ export default function LibraryPage() {
           <Badge variant="default">{t('library.patternResultBadge')}</Badge>
         )}
       </div>
-      {renderDetailImage(item)}
+      {renderDetailImage(item, { compact })}
+    </div>
+  );
+
+  const renderPatternVariationPairRow = (pair) => (
+    <div
+      key={`pattern-pair-${pair.index}`}
+      className="grid min-w-0 grid-cols-2 items-start gap-3 sm:gap-4"
+    >
+      {pair.reference ? (
+        renderDetailImageTile(pair.reference, { compact: true })
+      ) : (
+        <div aria-hidden className="min-w-0" />
+      )}
+      {pair.result ? (
+        renderDetailImageTile(pair.result, { compact: true })
+      ) : (
+        <div aria-hidden className="min-w-0" />
+      )}
     </div>
   );
 
@@ -631,27 +676,13 @@ export default function LibraryPage() {
     const otherItems = previewGroup.filter(
       (item) => !isPatternReferenceItem(item) && !isPatternResultItem(item),
     );
+    const patternPairs = buildPatternVariationPairs(referenceItems, resultItems);
 
     return (
-      <div className="space-y-6">
-        {referenceItems.length > 0 && (
-          <section className="space-y-3">
-            <h3 className="text-sm font-medium text-foreground">
-              {t('library.patternReferenceSection')}
-            </h3>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              {referenceItems.map((item) => renderDetailImageTile(item))}
-            </div>
-          </section>
-        )}
-        {resultItems.length > 0 && (
-          <section className="space-y-3">
-            <h3 className="text-sm font-medium text-foreground">
-              {t('library.patternResultSection')}
-            </h3>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              {resultItems.map((item) => renderDetailImageTile(item))}
-            </div>
+      <div className="space-y-4">
+        {patternPairs.length > 0 && (
+          <section className="space-y-4">
+            {patternPairs.map((pair) => renderPatternVariationPairRow(pair))}
           </section>
         )}
         {otherItems.length > 0 && (
