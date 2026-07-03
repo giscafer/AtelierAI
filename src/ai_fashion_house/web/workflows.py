@@ -929,12 +929,14 @@ async def run_garment_three_view(job: Job, data: dict) -> None:
     )
 
     aspect_ratio = data.get("aspect_ratio", "")
+    user_requirement = data.get("user_requirement", "")
 
     try:
         result = await run_three_view_generation(
             images_payload,
             session_id,
             aspect_ratio=aspect_ratio,
+            user_requirement=user_requirement,
         )
 
         for artifact in result["artifacts"]:

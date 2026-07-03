@@ -9,12 +9,14 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { TextareaField } from '@/components/ui/textarea-field';
 import { cn } from '@/lib/utils';
 import { compressImagesForUpload } from '@/lib/compressImage.js';
 
 const MAX_REFERENCE_IMAGES = 1;
 const ASPECT_RATIO_OPTIONS = ['16:9', '4:3', '1:1', '3:4', '9:16'];
 const DEFAULT_ASPECT_RATIO = '16:9';
+const USER_REQUIREMENT_MAX_LENGTH = 500;
 
 export default function GarmentThreeViewPage() {
   const { t } = useTranslation();
@@ -24,6 +26,7 @@ export default function GarmentThreeViewPage() {
   const [loading, setLoading] = useState(false);
   const [referenceImages, setReferenceImages] = useState([]);
   const [aspectRatio, setAspectRatio] = useState(DEFAULT_ASPECT_RATIO);
+  const [userRequirement, setUserRequirement] = useState('');
   const [artifacts, setArtifacts] = useState([]);
   const [error, setError] = useState('');
 
@@ -117,20 +120,26 @@ export default function GarmentThreeViewPage() {
 
       await runWorkflowJob(
         'garment-three-view',
-        { session_id: sessionId, images, aspect_ratio: aspectRatio },
+        {
+          session_id: sessionId,
+          images,
+          aspect_ratio: aspectRatio,
+          user_requirement: userRequirement.trim(),
+        },
         handleWorkflowEvent,
       );
     } catch {
       setLoading(false);
       setError(t('threeView.unknownError'));
     }
-  }, [aspectRatio, canGenerate, clearResults, handleWorkflowEvent, isApiHealthy, referenceImages, runWorkflowJob, t]);
+  }, [aspectRatio, canGenerate, clearResults, handleWorkflowEvent, isApiHealthy, referenceImages, runWorkflowJob, t, userRequirement]);
 
   const handleReset = useCallback(() => {
     setLoading(false);
     referenceImages.forEach(({ previewUrl }) => URL.revokeObjectURL(previewUrl));
     setReferenceImages([]);
     setAspectRatio(DEFAULT_ASPECT_RATIO);
+    setUserRequirement('');
     setArtifacts([]);
     setError('');
   }, [referenceImages]);
@@ -228,6 +237,20 @@ export default function GarmentThreeViewPage() {
             </div>
           )}
 
+          <TextareaField
+            id="three-view-requirement"
+            label={t('threeView.requirementLabel')}
+            hint={t('threeView.requirementHint')}
+            rows={2}
+            className="min-h-12 resize-y"
+            value={userRequirement}
+            maxLength={USER_REQUIREMENT_MAX_LENGTH}
+            showCount
+            placeholder={t('threeView.requirementPlaceholder')}
+            onChange={(e) => setUserRequirement(e.target.value)}
+            disabled={loading}
+          />
+
           <div className="space-y-2">
             <Label>{t('threeView.aspectRatioLabel')}</Label>
             <p className="text-xs text-muted-foreground">{t('threeView.aspectRatioHint')}</p>
@@ -270,7 +293,7 @@ export default function GarmentThreeViewPage() {
         </CardContent>
       </Card>
 
-      {(hasResults || referenceImages.length > 0) && (
+      {(hasResults || referenceImages.length > 0 || userRequirement.trim()) && (
         <Button variant="outline" onClick={handleReset}>
           {t('common.reset')}
         </Button>

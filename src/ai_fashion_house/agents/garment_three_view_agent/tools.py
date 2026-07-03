@@ -57,6 +57,7 @@ async def generate_three_view_images(
     reference_gcs_uris: list[str],
     reference_mime_types: list[str],
     aspect_ratio: str = DEFAULT_ASPECT_RATIO,
+    user_requirement: str = "",
 ) -> list[dict[str, str]]:
     """Generate a composite three-view sheet from a reference image."""
     bucket_uri = os.getenv("MEDIA_FILES_BUCKET_GCS_URI")
@@ -67,7 +68,7 @@ async def generate_three_view_images(
         raise ValueError("MEDIA_FILES_BUCKET_GCS_URI environment variable is not set.")
 
     resolved_ratio = normalize_aspect_ratio(aspect_ratio)
-    three_view_prompt = get_image_prompt()
+    three_view_prompt = get_image_prompt(user_requirement=user_requirement)
     three_view_generated = generate_image_from_prompt(
         prompt=three_view_prompt,
         aspect_ratio=resolved_ratio,

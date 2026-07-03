@@ -14,6 +14,7 @@ async def run_three_view_generation(
     images: list[dict[str, str]],
     session_id: str,
     aspect_ratio: str = "",
+    user_requirement: str = "",
 ) -> dict:
     """Upload reference and generate composite three-view sheets."""
     if not images:
@@ -39,6 +40,7 @@ async def run_three_view_generation(
         reference_gcs_uris=reference_uris,
         reference_mime_types=mime_types,
         aspect_ratio=aspect_ratio,
+        user_requirement=user_requirement,
     )
 
     artifacts = [

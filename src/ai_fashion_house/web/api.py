@@ -239,6 +239,7 @@ class GarmentThreeViewBody(BaseModel):
     images: list[ImagePayload]
     session_id: str | None = None
     aspect_ratio: str = ""
+    user_requirement: str = ""
 
 
 class LibraryVideoBody(BaseModel):
@@ -339,7 +340,7 @@ def _images_to_dict(body: FabricWeaverImagesBody | GarmentThreeViewBody) -> dict
                 "display_scene": body.display_scene,
             }
             if isinstance(body, FabricWeaverImagesBody)
-            else {"aspect_ratio": body.aspect_ratio}
+            else {"aspect_ratio": body.aspect_ratio, "user_requirement": body.user_requirement}
         ),
     }
 

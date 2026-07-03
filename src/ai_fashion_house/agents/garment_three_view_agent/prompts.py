@@ -34,7 +34,17 @@ _COMMON_CLEANUP = (
 )
 
 
-def get_three_view_sheet_prompt() -> str:
+def _build_user_requirement_block(user_requirement: str) -> str:
+    text = user_requirement.strip()
+    if not text:
+        return ""
+    return (
+        f"\n\n## 用户额外要求\n{text}\n"
+        "在不违背面料保真、镂空规范与三视图排版要求的前提下，尽量满足以上要求。"
+    )
+
+
+def get_three_view_sheet_prompt(user_requirement: str = "") -> str:
     """Return the img2img prompt for front/side/back in one composite sheet."""
     return (
         f"{_COMMON_CLEANUP}"
@@ -43,11 +53,12 @@ def get_three_view_sheet_prompt() -> str:
         "三个视角从左到右水平排列，等间距对齐、比例一致、高度对齐。"
         "每个视角都必须是相同的写实立体服装外轮廓渲染，"
         "禁止线稿、禁止人体轮廓、禁止只有中间一个视角有面料而其他视角是线描。"
+        f"{_build_user_requirement_block(user_requirement)}"
     )
 
 
-def get_image_prompt(index: int = 1) -> str:
+def get_image_prompt(index: int = 1, user_requirement: str = "") -> str:
     """Return the prompt for the three-view sheet output."""
     if index == 1:
-        return get_three_view_sheet_prompt()
+        return get_three_view_sheet_prompt(user_requirement)
     raise ValueError(f"Unsupported image index: {index}")
