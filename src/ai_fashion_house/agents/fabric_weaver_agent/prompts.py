@@ -28,30 +28,159 @@ def get_fabric_analysis_prompt() -> str:
     )
 
 
+def _has_extra_constraints(extra_constraints: str) -> bool:
+    return bool(extra_constraints.strip())
+
+
+def should_attach_pattern_reference(
+    *,
+    recolor_fabric: bool,
+    design_direction: str,
+) -> bool:
+    """Pattern variation always attaches reference — surgical edit or recolor needs pixels."""
+    _ = recolor_fabric
+    _ = design_direction
+    return True
+
+
+def get_pattern_edit_spec_compile_prompt(
+    design_direction: str,
+    fabric_dna: str,
+) -> str:
+    direction = design_direction.strip()
+    return (
+        "You are a couture textile pattern editing director.\n"
+        "The user uploaded ONE fabric reference photo and wrote a design direction.\n"
+        "Compile a **Surgical Pattern Edit Spec** for an image model that will **edit the reference in-place** "
+        "— NOT generate an unrelated new pattern from scratch.\n\n"
+        f"## User design direction\n{direction}\n\n"
+        f"## Fabric DNA (from reference analysis)\n{fabric_dna}\n\n"
+        "## Critical rules\n"
+        "0. **Partial input is normal**: The user may describe ONLY what to change (usually Layer 2 REPLACE), "
+        "e.g. \"replace all large main flowers with realistic multi-layer roses, spiral inward petals\". "
+        "When LOCK / PRESERVE / PROHIBITIONS are omitted, **auto-infer them from the reference image** "
+        "using the defaults in rule 3 — do NOT require the user to specify ground mesh, vines, or layout.\n"
+        "1. **Color truth from reference**: Describe textile color, ground mesh, and tones ONLY from "
+        "what you observe in the reference image and Fabric DNA. If the user direction mentions a color "
+        "(e.g. white) but the reference shows a different color (e.g. black lace), use the **reference** "
+        "color and note the correction under Observed from reference.\n"
+        "2. **Layered edit model**: Split requirements into LOCK (ground/base), REPLACE (main motifs), "
+        "PRESERVE (connective skeleton), and PROHIBITIONS — inferred from user direction AND what you see.\n"
+        "3. **Floral swap default (apply when user only specifies motif replacement)**: "
+        "LOCK = ground mesh/weave density/transparency/color exactly as reference; "
+        "REPLACE = only what the user asked to change (main/large flower silhouettes); "
+        "PRESERVE = all connective skeleton from reference (vines, leaves, small filler motifs, spacing rhythm, "
+        "repeat composition, borders/scallops) unless user explicitly asks to change them; "
+        "PROHIBITIONS = do not alter locked ground weave; no cartoon/simplified motifs when realism implied; "
+        "output must NOT be pixel-identical to reference main flowers.\n"
+        "4. Be specific about observed mesh geometry (hexagonal net, tulle, scallop edge, etc.) — "
+        "do NOT assume white or hex mesh unless present in the reference.\n"
+        "5. Do NOT copy user direction verbatim if it contradicts the reference; translate intent "
+        "into accurate, reference-grounded edit instructions.\n\n"
+        "## Required output (Markdown, exact headings — English)\n"
+        "### Observed from reference\n"
+        "- textile_color: <from image, not user assumption>\n"
+        "- ground_structure: <mesh/base weave type, density, transparency>\n"
+        "- main_motif_identity: <current large flower/motif type in reference>\n"
+        "- skeleton_elements: <vines, leaves, fillers, borders visible in reference>\n"
+        "- color_note: <note if user-stated color differs from reference>\n\n"
+        "### Layer 1 — LOCK (do not change)\n"
+        "- Auto-fill from reference if user did not specify: ground mesh, weave, density, transparency, color\n\n"
+        "### Layer 2 — REPLACE (must change visibly)\n"
+        "- From user direction — this is usually the ONLY part the user writes\n"
+        "- Include botanical/shape requirements (e.g. realistic rose with spiral inward petals)\n\n"
+        "### Layer 3 — PRESERVE (keep from reference layout)\n"
+        "- Auto-fill from reference if user did not specify: vines, leaves, small fillers, spacing, borders\n\n"
+        "### Prohibitions\n"
+        "- Auto-fill sensible defaults if user did not specify (see rule 3)\n\n"
+        "### Success criteria\n"
+        "- One sentence: a reviewer sees the same textile family and layout skeleton, but clearly "
+        "different main motif identity.\n"
+    )
+
+
+def _build_pattern_design_direction_authority(design_direction: str) -> str:
+    direction = design_direction.strip()
+    if not direction:
+        return ""
+    return (
+        "## DESIGN DIRECTION AUTHORITY (HIGHEST PRIORITY — READ FIRST)\n"
+        "The user wrote the following design requirements. The output MUST visibly satisfy them.\n"
+        "If anything below conflicts with the reference image motif, Fabric DNA defaults, or planner habits, "
+        "**follow the user design direction**.\n\n"
+        f"User design direction:\n\"\"\"\n{direction}\n\"\"\"\n\n"
+        "Compliance rules:\n"
+        "1. Translate every specific request into concrete visible motif, layout, density, color, or style choices.\n"
+        "2. Do NOT ignore, soften, genericize, or substitute the user's requested changes.\n"
+        "3. Preserve material/craft qualities only where the user explicitly or implicitly wants them kept.\n"
+        "4. When the user asks to change flower/motif type, the NEW motif must be visually distinct from the "
+        "original — a reviewer must immediately see the requested species/shape change.\n"
+        "5. The output is **incorrect** if it looks like the same motif as the reference with minor tweaks.\n\n"
+    )
+
+
+def _build_pattern_no_reference_mandate() -> str:
+    return (
+        "## NO REFERENCE IMAGE ATTACHED (INTENTIONAL)\n"
+        "No reference photo is provided during image generation to prevent copying the original motif.\n"
+        "Generate a **brand-new pattern** from Fabric DNA Spec + user design direction only.\n"
+        "Treat `reference_motif_summary` and `must_redesign` in Fabric DNA as elements to **replace**, "
+        "not reproduce.\n\n"
+    )
+
+
+def _build_pattern_anti_copy_mandate(design_direction: str) -> str:
+    direction = design_direction.strip()
+    if not direction:
+        return ""
+    return (
+        "## ANTI-COPY MANDATE (MOTIF REDESIGN)\n"
+        "- Do NOT output the same flowers, leaves, or repeat layout as the original reference.\n"
+        "- Implement the user-requested motif changes with clear, realistic botanical or geometric identity.\n"
+        "- If the user requests roses, show unmistakable rose blooms (layered spiral petals, rose silhouette) "
+        "— NOT peonies, daisies, or the reference flower type.\n"
+        "- Same lace/craft family is allowed; identical motif tracing is forbidden.\n\n"
+    )
+
+
 def get_pattern_variation_plan_prompt(
     fabric_dna: str,
     design_direction: str,
     *,
     variant_count: int = 2,
+    edit_spec: str = "",
 ) -> str:
+    direction = design_direction.strip()
+    edit_block = ""
+    if edit_spec.strip():
+        edit_block = (
+            "## Surgical Edit Spec (primary constraint — do not contradict)\n"
+            f"{edit_spec.strip()}\n\n"
+            "Planning rule: variations may differ ONLY in Layer 2 REPLACE interpretation. "
+            "Layer 1 LOCK and Layer 3 PRESERVE must stay identical across variations.\n\n"
+        )
     return (
-        "You are a senior textile design director planning distinct fabric pattern drafts.\n\n"
+        _build_pattern_design_direction_authority(direction)
+        + edit_block
+        + "You are a senior textile design director planning distinct fabric pattern drafts.\n\n"
         "## Task\n"
-        f"Based on the Fabric DNA and the user's design direction below, plan exactly {variant_count} "
-        "different textile pattern draft directions. Each will be rendered as a separate flat swatch image.\n\n"
-        "## User design direction (mandatory — follow strictly)\n"
-        f"{design_direction.strip()}\n\n"
+        f"Plan exactly {variant_count} textile pattern draft directions that **fully implement** the user "
+        "design direction above. Each will be rendered as a separate flat swatch image.\n\n"
         "## Planning rules\n"
-        "1. Preserve material construction, thread hierarchy, openwork density range, and style language.\n"
-        "2. Each variation must interpret the SAME user direction differently — not unrelated styles.\n"
-        "3. Do NOT copy the reference motif exactly; create NEW designs within the user's direction.\n"
-        "4. Flat textile swatch only — no garment, model, or room scene.\n"
-        "5. Each brief must be concrete (motif type, layout, density) in one or two English sentences.\n\n"
-        "## Fabric DNA\n"
+        "1. Start by listing the user's explicit requirements as bullet points, then plan from those bullets.\n"
+        "2. Preserve material construction, thread hierarchy, openwork density range, and style language "
+        "**only where the user direction allows or requires**.\n"
+        "3. Each variation must implement the SAME user direction with a different motif/layout interpretation.\n"
+        "4. Do NOT copy the reference motif exactly; create NEW designs that satisfy the user direction.\n"
+        "5. Do NOT plan garment photos, models, or room scenes — flat textile swatches only.\n"
+        "6. Each brief must state which user requirement(s) it fulfills and how, in one or two English sentences.\n\n"
+        "## Fabric DNA (material constraints — secondary to user direction)\n"
         f"{fabric_dna}\n\n"
         "## Required output format (Markdown, exact headings)\n"
+        "### Requirements mapping\n"
+        "- <bullet list restating each user requirement>\n"
         + "\n".join(
-            f"### Variation {index}\n<one concise English brief>"
+            f"### Variation {index}\n<brief + which requirements it fulfills>"
             for index in range(1, variant_count + 1)
         )
     )
@@ -119,26 +248,40 @@ def get_pattern_variation_image_prompt(
     recolor_fabric: bool = False,
     fabric_color: str = "",
     fabric_pantone: str = "",
+    attach_reference: bool = True,
+    edit_spec: str = "",
 ) -> str:
     has_direction = _has_extra_constraints(design_direction)
+    has_edit_spec = bool(edit_spec.strip()) and has_direction
     recolor_block = _build_pattern_recolor_block(
         recolor_fabric,
         fabric_color,
         fabric_pantone,
         has_design_direction=has_direction,
     )
-    direction_block = ""
-    if has_direction:
-        direction_block = (
-            f"\n\n## User design direction (mandatory)\n{design_direction.strip()}"
-        )
     variant_block = ""
     if variant_brief.strip():
-        variant_block = f"\n\n## This variation ({variant_index} of {total_variants})\n{variant_brief.strip()}"
+        variant_block = (
+            f"\n\n## Variation brief ({variant_index} of {total_variants})\n"
+            f"{variant_brief.strip()}\n"
+            "Variation applies ONLY to Layer 2 REPLACE details; Layer 1 LOCK and Layer 3 PRESERVE unchanged."
+        )
+
+    color_preamble = ""
+    if recolor_fabric:
+        color = fabric_color.strip()
+        pantone = fabric_pantone.strip()
+        pantone_line = f"Pantone TCX reference: {pantone}\n" if pantone else ""
+        color_preamble = (
+            "## COLOR RECOLOR\n"
+            f"{pantone_line}"
+            f"Target textile color: {color} (hex).\n"
+            "Apply unless the EDIT SPEC or user design direction specifies otherwise.\n\n"
+        )
 
     if recolor_fabric and not has_direction:
         task = (
-            "TASK: Generate ONE flat textile pattern swatch image — a fabric design draft recolored "
+            "TASK: Generate ONE flat textile pattern swatch image — recolor the reference textile "
             "to the mandatory target color below.\n\n"
             "## REFERENCE IMAGE USAGE\n"
             "Use the attached reference for material DNA, pattern structure, openwork density, and craft finish.\n"
@@ -149,39 +292,107 @@ def get_pattern_variation_image_prompt(
             "Preserve the reference pattern layout and motif structure; change ONLY the textile color "
             "to the mandatory target."
         )
-    else:
-        task = (
-            "TASK: Generate ONE flat textile pattern swatch image — a new fabric design draft.\n\n"
-            "## REFERENCE IMAGE USAGE (CRITICAL)\n"
-            "The attached reference image(s) are for MATERIAL DNA ONLY — craft type, thread hierarchy, "
-            "openwork density, transparency, and tactile finish.\n"
-            "- DO NOT copy the reference motif, flower shapes, or exact repeat layout.\n"
-            "- Generate a NEW design following the user design direction.\n"
+        body = (
+            color_preamble
+            + task
+            + "\n## OUTPUT RULES\n"
+            "- Single flat textile swatch, evenly lit, 1:1 square composition filling the frame.\n"
+            "- No labels, captions, mockup frames, garment, model, mannequin, or room scene.\n"
+            "- Must look like a manufacturable textile pattern draft.\n"
+            f"- {motif_rule}\n"
+            "- Apply the mandatory target textile color from FABRIC RECOLOR; ignore original reference hue.\n"
+            f"{variant_block}\n\n"
+            "## Material DNA constraints\n"
+            f"{fabric_dna}"
+            f"{recolor_block}\n\n"
+            "FINAL CHECK: Recolor only — pattern geometry and motifs must match the reference."
         )
-        motif_rule = (
-            "Create a NEW motif that fulfills the user design direction and this variation brief. "
-            "Do NOT reproduce the reference motif."
+        return body
+
+    if has_edit_spec:
+        color_rule = (
+            "Apply the mandatory target textile color from FABRIC RECOLOR unless EDIT SPEC says otherwise."
+            if recolor_fabric
+            else "Keep the textile color system from Layer 1 LOCK (reference-grounded), "
+            "not from user direction if it conflicts with the reference."
+        )
+        return (
+            "## PATTERN SURGICAL EDIT (HIGHEST PRIORITY — READ FIRST)\n"
+            "Edit the attached fabric reference photo according to the EDIT SPEC below.\n"
+            "This is a **selective in-place motif swap** — same textile family and layout skeleton, "
+            "but main motifs replaced as specified.\n"
+            "Output must NOT be a pixel-identical copy of the reference main flowers.\n\n"
+            f"{edit_spec.strip()}\n\n"
+            "## User design direction (verbatim)\n"
+            f"\"\"\"\n{design_direction.strip()}\n\"\"\"\n\n"
+            "## Reference image usage\n"
+            "The attached image is the **edit source**. Keep Layer 1 LOCK and Layer 3 PRESERVE "
+            "aligned with the reference. Change ONLY what Layer 2 REPLACE specifies.\n"
+            "After editing, main flower silhouettes must be clearly different from the reference main flowers.\n\n"
+            + color_preamble
+            + "\n## OUTPUT RULES\n"
+            "- Single flat textile swatch, evenly lit, 1:1 square composition filling the frame.\n"
+            "- No labels, captions, mockup frames, garment, model, mannequin, or room scene.\n"
+            "- Must look like a manufacturable couture textile pattern draft.\n"
+            f"- {color_rule}\n"
+            f"{variant_block}\n\n"
+            "## Supplementary Fabric DNA (secondary — do not override EDIT SPEC layers)\n"
+            f"{fabric_dna}"
+            f"{recolor_block}\n\n"
+            "FINAL CHECK: Incorrect if ground mesh/weave changed when Layer 1 says LOCK; "
+            "if main flowers still match reference identity; if vines/leaves/skeleton were removed "
+            "when Layer 3 says PRESERVE; or if output ignores Layer 2 REPLACE requirements."
         )
 
+    direction_authority = _build_pattern_design_direction_authority(design_direction)
+    anti_copy = _build_pattern_anti_copy_mandate(design_direction) if has_direction else ""
+    recolor_block = _build_pattern_recolor_block(
+        recolor_fabric,
+        fabric_color,
+        fabric_pantone,
+        has_design_direction=has_direction,
+    )
+    ref_usage = (
+        "## REFERENCE IMAGE USAGE\n"
+        "The attached reference is for **material DNA only** — craft type, thread hierarchy, openwork "
+        "density, transparency, and tactile finish.\n"
+        "- Use the reference to keep the textile looking like the same fabric family when the user asks for that.\n"
+        "- Do **NOT** copy the reference motif, flower shapes, or exact repeat layout when the user asks for redesign.\n"
+        "- When the user direction specifies motif changes, the new motif must be clearly visible.\n"
+    ) if attach_reference else (
+        "## REFERENCE IMAGE USAGE\n"
+        "No reference image is attached. Use Fabric DNA Spec below for material/craft constraints only.\n"
+        "Invent a new motif that satisfies the user design direction.\n"
+    )
+    task = (
+        "TASK: Generate ONE flat textile pattern swatch image that **implements the user design direction**.\n\n"
+        f"{ref_usage}"
+    )
+    motif_rule = (
+        "The pattern MUST visibly reflect the user design direction. "
+        "Create motif/layout/details as requested — not a generic similar lace/print."
+    )
     color_rule = (
         "Apply the mandatory target textile color from FABRIC RECOLOR; ignore original reference hue."
         if recolor_fabric
         else "Keep the textile color system close to the reference unless the user direction specifies otherwise."
     )
-
-    preamble = ""
+    fallback_color_preamble = ""
     if recolor_fabric:
         color = fabric_color.strip()
         pantone = fabric_pantone.strip()
         pantone_line = f"Pantone TCX reference: {pantone}\n" if pantone else ""
-        preamble = (
-            "## COLOR AUTHORITY (READ FIRST)\n"
+        fallback_color_preamble = (
+            "## COLOR RECOLOR\n"
             f"{pantone_line}"
-            f"Target textile color: {color} (hex). This is mandatory for the output swatch.\n\n"
+            f"Target textile color: {color} (hex).\n"
+            "Apply unless the user design direction specifies a different color outcome.\n\n"
         )
 
     return (
-        preamble
+        direction_authority
+        + anti_copy
+        + fallback_color_preamble
         + task
         + "\n## OUTPUT RULES\n"
         "- Single flat textile swatch, evenly lit, 1:1 square composition filling the frame.\n"
@@ -189,13 +400,12 @@ def get_pattern_variation_image_prompt(
         "- Must look like a manufacturable textile pattern draft.\n"
         f"- {motif_rule}\n"
         f"- {color_rule}\n"
-        f"{variant_block}"
-        f"{direction_block}\n\n"
-        "## Fabric DNA from reference\n"
+        f"{variant_block}\n\n"
+        "## Material DNA constraints (secondary — do not override user direction)\n"
         f"{fabric_dna}"
         f"{recolor_block}\n\n"
-        "FINAL CHECK: Wrong if it shows a garment/model, copies the reference motif when redesign "
-        "was requested, or ignores the user design direction."
+        "FINAL CHECK: The image is **incorrect** if it shows a garment/model, ignores any part of the "
+        "user design direction, or looks like an unchanged copy of the reference when redesign was requested."
     )
 
 
@@ -230,30 +440,50 @@ def _build_pattern_recolor_block(
     )
 
 
-def get_fabric_dna_prompt() -> str:
+def get_fabric_dna_prompt(design_direction: str = "") -> str:
+    direction_block = ""
+    if design_direction.strip():
+        direction_block = (
+            f"\n\n## 用户设计方向（后续生图的最高优先级约束）\n"
+            f"{design_direction.strip()}\n\n"
+            "解析 Fabric DNA 时必须结合上述方向：\n"
+            "- 用户可能**只写要改什么**（如主花替换），未写的底层锁定/骨架保留/禁止项由系统从参考图自动推断\n"
+            "- 明确用户要求**保留**的材质/风格/疏密/尺度（用户未写则默认保留参考图底网与骨架）\n"
+            "- 明确用户要求**重新设计**的花型/元素/布局\n"
+            "- 在 Fabric DNA Spec 中增加字段：\n"
+            "  * `must_preserve`: material/style elements to keep per user direction\n"
+            "  * `must_redesign`: motif/pattern elements that must change per user direction\n"
+            "  * `design_direction_compliance`: one sentence on how the new design should differ from the reference\n"
+            "  * `reference_motif_identity`: name the CURRENT flower/motif type in the reference (e.g. peony, daisy) "
+            "so the image model knows what to replace\n"
+            "  * `target_motif_identity`: the NEW flower/motif type required by user direction (e.g. realistic rose)\n"
+        )
     return (
         "你是一位高级面料设计总监与纺织工艺分析师。"
         "请分析用户上传的布料参考图，提取可迁移到新花纹设计中的 Fabric DNA。"
-        "本任务不是复刻原图，而是为生成同材质语境、可重新设计花型细节的新设计稿做准备。\n\n"
-        "## 1. 必须保留的工艺特征（Material DNA — 不可丢失）\n"
+        "本任务不是复刻原图，而是为**在参考图基础上做选择性花型编辑**做准备"
+        "（锁定底网/骨架，替换主花型）。\n\n"
+        "## 1. 必须保留的工艺特征（Material DNA — 不可丢失，除非用户方向允许改变）\n"
         "- 面料类型：蕾丝 / 网纱 / 刺绣 / 提花 / 印花 / 针织等\n"
         "- 基底结构：网底、透空、实心绣区、层叠关系\n"
         "- 线迹粗细层级：主骨架线、填充线、细节纹理的相对粗细\n"
         "- 透空/镂空密度范围与透明层次\n"
         "- 触感与光泽：哑光、半光、立体绣、高光点缀等\n"
         "- 花型物理尺度与 repeat unit 的大致尺寸/比例区间\n\n"
-        "## 2. 风格语言（Style Language — 应保持同一系列感）\n"
+        "## 2. 风格语言（Style Language — 应保持同一系列感，除非用户方向要求改变）\n"
         "- 整体风格气质：浪漫 / 现代 / 巴洛克 / 极简 / 田园 等\n"
         "- 边缘与结构语言：scalloped / straight / vine / geometric 等\n"
         "- 排列节奏：直排、错位、对角、散点、边框式等\n"
         "- 色彩体系与明暗层次\n\n"
-        "## 3. 可以重新设计的视觉元素（Motif — 允许变化）\n"
+        "## 3. 可以/应当重新设计的视觉元素（Motif — 按用户设计方向执行）\n"
         "- 花朵/叶片的具体轮廓、花瓣数、花型种类\n"
         "- 藤蔓走向、卷草形态、几何单元内部细节\n"
-        "- 在保持风格语言前提下的疏密微调、边缘装饰细节\n\n"
+        "- 用户方向中提到的疏密、布局、主题、色彩变化\n\n"
         "## 4. 不应复制的内容\n"
-        "- 不要要求复制原始花型的具体轮廓、独特组合或完全相同 repeat\n"
-        "- 新设计应像同一类面料系列的「重新设计款」，而不是原图换色或轻微挪动\n\n"
+        "- 不要要求复制原始**大主花**的具体轮廓与品种\n"
+        "- 底网编织纹路、连接藤蔓、叶片、点缀小花、整体布局节奏应当保留（除非用户方向要求改变）\n"
+        "- 新设计是「同布局换主花」，不是原图换色或全图重画\n"
+        f"{direction_block}\n"
         "请用 Markdown 输出，并包含独立的 `## Fabric DNA Spec` 英文段落。"
         "Fabric DNA Spec 必须包含以下字段（逐项填写）：\n"
         "- `material_construction`: fabric type and craft stack\n"
@@ -262,13 +492,13 @@ def get_fabric_dna_prompt() -> str:
         "- `style_language`: the series identity to preserve\n"
         "- `repeat_scale`: approximate motif/repeat size\n"
         "- `reference_motif_summary`: brief description of the CURRENT motif (to replace, not copy)\n"
+        "- `reference_motif_identity`: current flower/motif species or shape name\n"
+        "- `target_motif_identity`: requested new motif from user direction (if any)\n"
+        "- `must_preserve`: list of material/style elements to keep\n"
+        "- `must_redesign`: list of motif elements that must change\n"
         "- `motif_redesign_freedom`: what flower/pattern details may change while keeping style DNA\n"
         "- `forbidden_copy`: explicitly state do NOT reproduce the exact reference motif layout"
     )
-
-
-def _has_extra_constraints(extra_constraints: str) -> bool:
-    return bool(extra_constraints.strip())
 
 
 def _build_color_authority_preamble(

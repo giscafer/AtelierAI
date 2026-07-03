@@ -1053,21 +1053,81 @@ export default function PanoramaWeaverPage() {
             </>
           ) : (
             <>
+          {isPatternReferenceSingle ? (
+            <div className="space-y-2">
+              <p className="text-sm font-medium">{t('panoramaWeaver.patternUploadTitle')}</p>
+              <div
+                role="button"
+                tabIndex={0}
+                onDrop={handleDrop}
+                onDragOver={(e) => e.preventDefault()}
+                onClick={() => !isUploadBusy && fileInputRef.current?.click()}
+                onKeyDown={(e) => e.key === 'Enter' && !isUploadBusy && fileInputRef.current?.click()}
+                className={cn(
+                  'rounded-xl border-2 border-dashed border-border bg-muted/30 text-center transition-colors',
+                  referenceImages[0] ? 'mx-auto w-fit p-3' : 'p-4',
+                  isUploadBusy
+                    ? 'cursor-default'
+                    : 'cursor-pointer hover:border-primary/50 hover:bg-muted/50',
+                )}
+              >
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  onChange={(e) => {
+                    addReferenceFiles(e.target.files);
+                    e.target.value = '';
+                  }}
+                />
+                {referenceImages[0] ? (
+                  <div className="relative w-[13rem] overflow-hidden rounded-lg border bg-background sm:w-[14rem]">
+                      <img
+                        src={referenceImages[0].previewUrl}
+                        alt=""
+                        className="aspect-[3/4] w-full object-contain"
+                      />
+                      {!isUploadBusy && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="absolute right-1 top-1 h-7 w-7 bg-black/40 text-white hover:bg-black/60 hover:text-white"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            removeReferenceImage(referenceImages[0].id);
+                          }}
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </div>
+                ) : (
+                  <div className="flex flex-col items-center gap-2 py-6">
+                    <CloudUpload className="h-8 w-8 text-muted-foreground" />
+                    <p className="text-sm text-muted-foreground">{t('panoramaWeaver.patternUploadHint')}</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : (
+            <>
           <div
             role="button"
             tabIndex={0}
             onDrop={handleDrop}
             onDragOver={(e) => e.preventDefault()}
-            onClick={() => !isUploadBusy && (isPatternReferenceSingle || referenceImages.length < maxReferenceImages) && fileInputRef.current?.click()}
+            onClick={() => !isUploadBusy && referenceImages.length < maxReferenceImages && fileInputRef.current?.click()}
             onKeyDown={(e) =>
               e.key === 'Enter'
               && !isUploadBusy
-              && (isPatternReferenceSingle || referenceImages.length < maxReferenceImages)
+              && referenceImages.length < maxReferenceImages
               && fileInputRef.current?.click()
             }
             className={cn(
               'rounded-xl border-2 border-dashed border-border bg-muted/30 p-8 text-center transition-colors',
-              isUploadBusy || (!isPatternReferenceSingle && referenceImages.length >= maxReferenceImages)
+              isUploadBusy || referenceImages.length >= maxReferenceImages
                 ? 'cursor-default'
                 : 'cursor-pointer hover:border-primary/50 hover:bg-muted/50',
             )}
@@ -1076,7 +1136,7 @@ export default function PanoramaWeaverPage() {
               ref={fileInputRef}
               type="file"
               accept="image/*"
-              multiple={!isPatternReferenceSingle}
+              multiple
               hidden
               onChange={(e) => {
                 addReferenceFiles(e.target.files);
@@ -1086,42 +1146,28 @@ export default function PanoramaWeaverPage() {
             {isUploadBusy ? (
               <div className="flex flex-col items-center gap-3">
                 <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                <p className="text-sm text-muted-foreground">
-                  {pageMode === PAGE_MODE_PATTERN
-                    ? t('panoramaWeaver.generatingPatterns')
-                    : t('panoramaWeaver.generatingImages')}
-                </p>
+                <p className="text-sm text-muted-foreground">{t('panoramaWeaver.generatingImages')}</p>
               </div>
             ) : (
               <div className="flex flex-col items-center gap-3">
                 <CloudUpload className="h-10 w-10 text-muted-foreground" />
-                <p className="font-medium">
-                  {pageMode === PAGE_MODE_PATTERN
-                    ? t('panoramaWeaver.patternUploadTitle')
-                    : t('panoramaWeaver.uploadTitle')}
+                <p className="font-medium">{t('panoramaWeaver.uploadTitle')}</p>
+                <p className="text-sm text-muted-foreground">{t('panoramaWeaver.uploadHint')}</p>
+                <p className="text-xs text-muted-foreground">
+                  {t('panoramaWeaver.uploadCount', { current: referenceImages.length, max: maxReferenceImages })}
                 </p>
-                <p className="text-sm text-muted-foreground">
-                  {pageMode === PAGE_MODE_PATTERN
-                    ? t('panoramaWeaver.patternUploadHint')
-                    : t('panoramaWeaver.uploadHint')}
-                </p>
-                {!isPatternReferenceSingle && (
-                  <p className="text-xs text-muted-foreground">
-                    {t('panoramaWeaver.uploadCount', { current: referenceImages.length, max: maxReferenceImages })}
-                  </p>
-                )}
               </div>
             )}
           </div>
 
           {referenceImages.length > 0 && (
-            <div className={cn('grid gap-3', isPatternReferenceSingle ? 'grid-cols-1' : 'grid-cols-2')}>
+            <div className="grid grid-cols-2 gap-3 sm:max-w-sm">
               {referenceImages.map(({ id, previewUrl }, index) => (
                 <div key={id} className="relative overflow-hidden rounded-lg border bg-background">
                   <img
                     src={previewUrl}
                     alt=""
-                    className="aspect-[3/4] w-full object-contain"
+                    className="aspect-[3/4] max-h-44 w-full object-contain bg-muted/10"
                   />
                   <div className="absolute inset-x-0 top-0 flex items-center justify-between bg-gradient-to-b from-black/50 to-transparent px-2 py-1.5">
                     <span className="text-xs font-medium text-white">
@@ -1145,6 +1191,8 @@ export default function PanoramaWeaverPage() {
                 </div>
               ))}
             </div>
+          )}
+            </>
           )}
 
           {pageMode === PAGE_MODE_GARMENT ? (
@@ -1307,7 +1355,7 @@ export default function PanoramaWeaverPage() {
                 onChange={(e) => setDesignDirection(e.target.value)}
                 disabled={isUploadBusy}
               />
-              <p className="text-xs text-muted-foreground">{t('panoramaWeaver.patternOutputHint')}</p>
+              <p className="text-xs text-muted-foreground">{t('panoramaWeaver.designDirectionHint')}</p>
             </>
           )}
 

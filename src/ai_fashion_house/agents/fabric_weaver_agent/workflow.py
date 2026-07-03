@@ -11,6 +11,7 @@ from ai_fashion_house.agents.fabric_weaver_agent.tools import (
     _infer_idm_vton_category,
     analyze_fabric_dna,
     analyze_fabric_reference,
+    compile_pattern_edit_spec,
     generate_garment_images,
     generate_pattern_variation_images,
     generate_scene_video,
@@ -252,8 +253,25 @@ async def run_pattern_variation_generation(
     logger.info("Uploaded %s reference image(s) for pattern variations session %s", len(reference_uris), session_id)
 
     await progress("analyze", "正在解析面料 Fabric DNA…")
-    fabric_dna = await asyncio.to_thread(analyze_fabric_dna, reference_uris, mime_types)
+    fabric_dna = await asyncio.to_thread(
+        analyze_fabric_dna,
+        reference_uris,
+        mime_types,
+        design_direction=design_direction,
+    )
     logger.info("Fabric DNA analysis complete for session %s", session_id)
+
+    edit_spec = ""
+    if design_direction.strip():
+        await progress("compile", "正在编译分层编辑规格…")
+        edit_spec = await asyncio.to_thread(
+            compile_pattern_edit_spec,
+            reference_uris,
+            mime_types,
+            design_direction=design_direction,
+            fabric_dna=fabric_dna,
+        )
+        logger.info("Pattern edit spec compiled for session %s", session_id)
 
     output_count = pattern_variation_output_count(recolor_fabric=recolor_fabric)
     variation_plan_text = ""
@@ -265,6 +283,7 @@ async def run_pattern_variation_generation(
             fabric_dna,
             design_direction=design_direction,
             variant_count=output_count,
+            edit_spec=edit_spec,
         )
         logger.info("Pattern variation plan complete for session %s", session_id)
 
@@ -280,6 +299,7 @@ async def run_pattern_variation_generation(
         fabric_pantone=fabric_pantone,
         reference_gcs_uris=reference_uris,
         reference_mime_types=mime_types,
+        edit_spec=edit_spec,
     )
 
     await progress("save", "正在整理生成结果…")
@@ -308,6 +328,7 @@ async def run_pattern_variation_generation(
     return {
         "session_id": session_id,
         "fabric_dna": fabric_dna,
+        "edit_spec": edit_spec,
         "variation_plan": variation_plan_text,
         "design_direction": design_direction.strip(),
         "reference_artifacts": reference_artifacts,
@@ -315,15 +336,77 @@ async def run_pattern_variation_generation(
     }
 
 
-def _artifact_from_image(img: dict, *, section_name: str) -> dict:
+_TRY_ON_CATEGORY_LABELS = {
+    "upper_body": "上装",
+    "lower_body": "下装",
+    "dresses": "连衣裙",
+}
+
+
+def _artifact_from_image(
+    img: dict,
+    *,
+    section_name: str,
+    section_key: str = "",
+    caption: str = "",
+) -> dict:
     return {
         "filename": img["filename"],
         "mime_type": img["mime_type"],
         "section_name": section_name,
-        "caption": img["filename"],
+        "section_key": section_key,
+        "caption": caption or img["filename"],
         "is_grid": False,
         "content": base64.b64encode(img["bytes"]).decode("utf-8"),
     }
+
+
+def _try_on_reference_artifact(
+    *,
+    filename: str,
+    image_bytes: bytes,
+    mime_type: str,
+    section_name: str,
+    section_key: str,
+) -> dict:
+    return {
+        "filename": filename,
+        "mime_type": mime_type,
+        "section_name": section_name,
+        "section_key": section_key,
+        "caption": section_name,
+        "is_grid": False,
+        "content": base64.b64encode(image_bytes).decode("utf-8"),
+    }
+
+
+def _build_try_on_design_brief(
+    *,
+    from_fabric: bool,
+    garment_description: str,
+    extra_constraints: str,
+    category: str,
+    recolor_fabric: bool = False,
+    fabric_color: str = "",
+    fabric_pantone: str = "",
+) -> str:
+    parts: list[str] = []
+    if from_fabric:
+        silhouette = extra_constraints.strip()
+        if silhouette:
+            parts.append(f"成衣廓形：{silhouette}")
+        if recolor_fabric:
+            color_part = fabric_pantone.strip() or fabric_color.strip()
+            if color_part:
+                parts.append(f"布料换色：{color_part}")
+    else:
+        desc = garment_description.strip()
+        if desc:
+            parts.append(f"服装描述：{desc}")
+        cat_label = _TRY_ON_CATEGORY_LABELS.get(category.strip(), category.strip())
+        if cat_label:
+            parts.append(f"类别：{cat_label}")
+    return " · ".join(parts)
 
 
 async def _run_idm_vton_with_heartbeat(
@@ -406,7 +489,31 @@ async def run_try_on_generation(
     vton_garment_des = garment_description.strip()
     flat_garment: dict | None = None
     ui_artifacts: list[dict] = []
-    library_artifacts: list[dict] = []
+    library_artifacts: list[dict] = [
+        _try_on_reference_artifact(
+            filename="try_on_model_1.png",
+            image_bytes=model_decoded[0],
+            mime_type=model_mime,
+            section_name="模特图",
+            section_key="try_on_model",
+        ),
+        _try_on_reference_artifact(
+            filename="try_on_garment_ref_1.png",
+            image_bytes=ref_decoded[0],
+            mime_type=ref_mime,
+            section_name="布料参考图" if from_fabric else "服装图",
+            section_key="try_on_fabric_ref" if from_fabric else "try_on_garment_ref",
+        ),
+    ]
+    design_brief = _build_try_on_design_brief(
+        from_fabric=from_fabric,
+        garment_description=garment_description,
+        extra_constraints=extra_constraints,
+        category=category,
+        recolor_fabric=recolor_fabric,
+        fabric_color=fabric_color,
+        fabric_pantone=fabric_pantone,
+    )
 
     if from_fabric:
         await progress("analyze", "正在解析面料规格…")
@@ -432,8 +539,14 @@ async def run_try_on_generation(
         garment_image_bytes = flat_garment["bytes"]
         vton_category, _ = _infer_idm_vton_category("", extra_constraints)
         vton_garment_des = extra_constraints.strip() or "fashion garment"
-        ui_artifacts.append(_artifact_from_image(flat_garment, section_name="成衣图"))
-        library_artifacts.append(ui_artifacts[-1])
+        flat_garment_artifact = _artifact_from_image(
+            flat_garment,
+            section_name="成衣图",
+            section_key="try_on_garment",
+            caption="生成的成衣图",
+        )
+        ui_artifacts.append(flat_garment_artifact)
+        library_artifacts.append(flat_garment_artifact)
     else:
         if vton_category not in {"upper_body", "lower_body", "dresses"}:
             raise ValueError("无效的服装类别。")
@@ -460,7 +573,12 @@ async def run_try_on_generation(
     )
     _sessions[session_id] = session
 
-    try_on_artifact = _artifact_from_image(try_on_image, section_name="模特换装")
+    try_on_artifact = _artifact_from_image(
+        try_on_image,
+        section_name="模特换装",
+        section_key="try_on_result",
+        caption="换装结果",
+    )
     ui_artifacts.append(try_on_artifact)
     library_artifacts.append(try_on_artifact)
 
@@ -468,4 +586,5 @@ async def run_try_on_generation(
         "session_id": session_id,
         "artifacts": ui_artifacts,
         "library_artifacts": library_artifacts,
+        "design_brief": design_brief,
     }

@@ -604,6 +604,7 @@ async def run_fabric_weaver_try_on(job: Job, data: dict) -> None:
             workflow=FABRIC_WEAVER_WORKFLOW,
             user_id=job.user_id,
             session_id=result["session_id"],
+            design_brief=result.get("design_brief", ""),
         )
 
         await emitter.emit(

@@ -100,9 +100,12 @@ const FABRIC_WEAVER_FILE_ORDER = {
   'fabric_pattern_variation_1.png': 2,
   'fabric_pattern_variation_2.png': 3,
   'fabric_pattern_variation_grid.png': 4,
-  'try_on_image_1.png': 5,
-  'garment_image_1.png': 6,
-  'garment_image_2.png': 7,
+  'try_on_model_1.png': 5,
+  'try_on_garment_ref_1.png': 6,
+  'try_on_garment_1.png': 7,
+  'try_on_image_1.png': 8,
+  'garment_image_1.png': 9,
+  'garment_image_2.png': 10,
 };
 
 const THREE_VIEW_FILE_ORDER = {
@@ -169,6 +172,10 @@ function isPatternVariationGroup(items) {
   return items.some(isPatternReferenceItem) && items.some(isPatternResultItem);
 }
 
+function isTryOnGroup(items) {
+  return items.some((item) => item.filename === 'try_on_image_1.png');
+}
+
 function getGallerySectionLabel(item, t) {
   if (item.mime_type?.startsWith('video/')) {
     return t('library.savedVideoTitle');
@@ -193,6 +200,17 @@ function getGallerySectionLabel(item, t) {
     if (item.filename === 'fabric_pattern_variation_grid.png') {
       return t('panoramaWeaver.patternGridImage');
     }
+    if (item.filename === 'try_on_model_1.png') {
+      return t('panoramaWeaver.tryOnModelLabel');
+    }
+    if (item.filename === 'try_on_garment_ref_1.png') {
+      return item.section_key === 'try_on_fabric_ref'
+        ? t('panoramaWeaver.tryOnFabricRefLabel')
+        : t('panoramaWeaver.tryOnGarmentRefLabel');
+    }
+    if (item.filename === 'try_on_garment_1.png') {
+      return t('panoramaWeaver.tryOnGarmentResultTitle');
+    }
     if (item.filename === 'try_on_image_1.png') {
       return t('panoramaWeaver.tryOnResultLabel');
     }
@@ -208,6 +226,9 @@ const FABRIC_WEAVER_KNOWN_FILENAMES = new Set([
   'fabric_pattern_variation_1.png',
   'fabric_pattern_variation_2.png',
   'fabric_pattern_variation_grid.png',
+  'try_on_model_1.png',
+  'try_on_garment_ref_1.png',
+  'try_on_garment_1.png',
   'try_on_image_1.png',
   'garment_image_1.png',
   'garment_image_2.png',
@@ -215,9 +236,17 @@ const FABRIC_WEAVER_KNOWN_FILENAMES = new Set([
 
 const FABRIC_WEAVER_SYSTEM_CAPTIONS = new Set([
   'Fabric Pattern Variation Board',
+  'try_on_model_1.png',
+  'try_on_garment_ref_1.png',
+  'try_on_garment_1.png',
   'try_on_image_1.png',
   'garment_image_1.png',
   'garment_image_2.png',
+  '模特图',
+  '服装图',
+  '布料参考图',
+  '生成的成衣图',
+  '换装结果',
 ]);
 
 function getItemDisplayTitle(item, t) {
@@ -241,6 +270,9 @@ function getGroupSessionTitle(group, t) {
   if (isFabricWeaverWorkflow(workflow)) {
     if (isPatternVariationGroup(group.items)) {
       return t('library.sessionTitlePatternVariation');
+    }
+    if (isTryOnGroup(group.items)) {
+      return t('library.sessionTitleTryOn');
     }
     return t('library.sessionTitleFabricWeaver');
   }

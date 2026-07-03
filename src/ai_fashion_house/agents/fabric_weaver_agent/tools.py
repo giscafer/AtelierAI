@@ -17,7 +17,9 @@ from ai_fashion_house.agents.fabric_weaver_agent.prompts import (
     get_model_scene_analysis_prompt,
     get_pattern_variation_image_prompt,
     get_pattern_variation_plan_prompt,
+    get_pattern_edit_spec_compile_prompt,
     parse_pattern_variation_plan,
+    should_attach_pattern_reference,
     get_scene_video_prompt,
     get_try_on_flat_garment_prompt,
 )
@@ -198,11 +200,16 @@ def analyze_fabric_reference(image_gcs_uris: list[str], mime_types: list[str]) -
     )
 
 
-def analyze_fabric_dna(image_gcs_uris: list[str], mime_types: list[str]) -> str:
+def analyze_fabric_dna(
+    image_gcs_uris: list[str],
+    mime_types: list[str],
+    *,
+    design_direction: str = "",
+) -> str:
     """Extract transferable Fabric DNA for pattern variation design."""
     return generate_vision_from_gcs_multi(
         image_gcs_uris,
-        get_fabric_dna_prompt(),
+        get_fabric_dna_prompt(design_direction),
         mime_types=mime_types,
     )
 
@@ -213,9 +220,48 @@ PATTERN_VARIATION_REFERENCE_LABEL = (
     "Do NOT copy its motif identity, flower shapes, repeat layout, or pattern arrangement."
 )
 
+PATTERN_SURGICAL_EDIT_REFERENCE_LABEL = (
+    "REFERENCE — SURGICAL EDIT SOURCE: Edit this fabric swatch in-place per the EDIT SPEC in the prompt. "
+    "Keep Layer 1 LOCK (ground mesh/weave/color) and Layer 3 PRESERVE (vines, leaves, fillers, layout rhythm) "
+    "aligned with this image. Replace ONLY Layer 2 REPLACE main motifs. "
+    "Output must NOT be pixel-identical to the reference main flowers."
+)
+
+
+def format_pattern_variation_reference_label(
+    design_direction: str = "",
+    *,
+    surgical_edit: bool = False,
+) -> str:
+    if surgical_edit:
+        return PATTERN_SURGICAL_EDIT_REFERENCE_LABEL
+    direction = design_direction.strip()
+    if not direction:
+        return PATTERN_VARIATION_REFERENCE_LABEL
+    return (
+        f"{PATTERN_VARIATION_REFERENCE_LABEL} "
+        f"User design direction (MUST implement in output): {direction}"
+    )
+
+
+def compile_pattern_edit_spec(
+    image_gcs_uris: list[str],
+    mime_types: list[str],
+    *,
+    design_direction: str,
+    fabric_dna: str,
+) -> str:
+    """Compile layered surgical edit spec from reference image + user direction."""
+    return generate_vision_from_gcs_multi(
+        image_gcs_uris,
+        get_pattern_edit_spec_compile_prompt(design_direction, fabric_dna),
+        mime_types=mime_types,
+    )
+
 
 def pattern_variation_output_count(*, recolor_fabric: bool) -> int:
-    return 1 if recolor_fabric else 2
+    _ = recolor_fabric
+    return 1
 
 
 def plan_pattern_variations(
@@ -223,12 +269,14 @@ def plan_pattern_variations(
     *,
     design_direction: str,
     variant_count: int = 2,
+    edit_spec: str = "",
 ) -> tuple[str, list[str]]:
     """Plan variant directions before image generation."""
     prompt = get_pattern_variation_plan_prompt(
         fabric_dna,
         design_direction,
         variant_count=variant_count,
+        edit_spec=edit_spec,
     )
     plan_text = generate_text(prompt)
     variant_briefs = parse_pattern_variation_plan(
@@ -254,7 +302,13 @@ def _generate_single_pattern_variation_image(
     output_folder: Path,
     reference_gcs_uris: list[str] | None,
     reference_mime_types: list[str] | None,
+    edit_spec: str = "",
 ) -> dict[str, str]:
+    attach_reference = should_attach_pattern_reference(
+        recolor_fabric=recolor_fabric,
+        design_direction=design_direction,
+    )
+    surgical_edit = bool(edit_spec.strip()) and bool(design_direction.strip())
     prompt = get_pattern_variation_image_prompt(
         fabric_dna,
         design_direction,
@@ -264,17 +318,31 @@ def _generate_single_pattern_variation_image(
         recolor_fabric=recolor_fabric,
         fabric_color=fabric_color,
         fabric_pantone=fabric_pantone,
+        attach_reference=attach_reference,
+        edit_spec=edit_spec,
     )
     reference_labels = None
-    if reference_gcs_uris:
-        reference_labels = [PATTERN_VARIATION_REFERENCE_LABEL] * len(reference_gcs_uris)
+    effective_reference_uris = reference_gcs_uris if attach_reference else None
+    effective_reference_mimes = reference_mime_types if attach_reference else None
+    logger.info(
+        "Pattern variation image %s: attach_reference=%s surgical_edit=%s",
+        index,
+        attach_reference,
+        surgical_edit,
+    )
+    if effective_reference_uris:
+        label = format_pattern_variation_reference_label(
+            design_direction,
+            surgical_edit=surgical_edit,
+        )
+        reference_labels = [label] * len(effective_reference_uris)
     generated = generate_image_from_prompt(
         prompt=prompt,
         aspect_ratio="1:1",
         output_gcs_uri=bucket_uri,
         gcs_blob_path=f"fabric_weaver/{session_id}/fabric_pattern_variation_{index}.png",
-        reference_image_uris=reference_gcs_uris,
-        reference_mime_types=reference_mime_types,
+        reference_image_uris=effective_reference_uris,
+        reference_mime_types=effective_reference_mimes,
         reference_part_labels=reference_labels,
     )
     gcs_uri = generated["gcs_uri"]
@@ -308,8 +376,9 @@ def generate_pattern_variation_images(
     fabric_pantone: str = "",
     reference_gcs_uris: list[str] | None = None,
     reference_mime_types: list[str] | None = None,
+    edit_spec: str = "",
 ) -> list[dict[str, str]]:
-    """Generate one or two separate textile pattern variation images."""
+    """Generate one textile pattern variation image."""
     bucket_uri = os.getenv("MEDIA_FILES_BUCKET_GCS_URI")
     output_folder = Path(os.getenv("OUTPUT_FOLDER", "outputs"))
     output_folder.mkdir(parents=True, exist_ok=True)
@@ -336,6 +405,7 @@ def generate_pattern_variation_images(
             output_folder=output_folder,
             reference_gcs_uris=reference_gcs_uris,
             reference_mime_types=reference_mime_types,
+            edit_spec=edit_spec,
         )
         results.append(result)
 
