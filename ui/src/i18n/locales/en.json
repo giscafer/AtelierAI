@@ -325,7 +325,7 @@
     "workflowWeaverTitle": "Panorama Weaver",
     "workflowWeaverBody": "Three modes — garment renders, pattern variation design, and model try-on: preserve motif scale, explore new motifs in the same material language, or dress a model from fabric or flat-lay garment references.",
     "workflowThreeViewTitle": "Garment Three Views",
-    "workflowThreeViewBody": "Turn one reference photo into ghost-mannequin front views and a combined technical sheet for factory alignment.",
+    "workflowThreeViewBody": "Turn one reference photo into a combined front-side-back technical sheet for factory alignment.",
     "workflowLibraryTitle": "Library",
     "workflowLibraryBody": "Session-grouped archives with search, favorites, and client notes for multi-round reviews.",
     "explore": "Get started",
@@ -365,7 +365,7 @@
     "capability1Title": "Panorama Weaver",
     "capability1Body": "Turn fabric swatches into fidelity-preserving garment renders for brand proposals and trade shows.",
     "capability2Title": "Garment Three Views",
-    "capability2Body": "Generate ghost-mannequin front views and production three-view sheets from a single reference photo.",
+    "capability2Body": "Generate production three-view sheets (front, side, back) from a single reference photo.",
     "capability3Title": "Library",
     "capability3Body": "Review, annotate, and share saved renders across client feedback rounds."
   },
@@ -551,14 +551,14 @@
   "threeView": {
     "eyebrow": "Image-to-image · Three views",
     "title": "Garment Three Views",
-    "subtitle": "Upload one garment reference: first a hollow front view, then a hollow three-view sheet — pure white, no body or mannequin.",
+    "subtitle": "Upload one garment reference to generate a hollow three-view sheet (front, side, back) — pure white, no body or mannequin.",
     "section": "Three-view generation",
     "uploadTitle": "Drop or click to upload a garment reference",
     "uploadHint": "Photo or render showing the garment (JPEG / PNG, 1 image)",
     "aspectRatioLabel": "Aspect ratio",
     "aspectRatioHint": "Landscape ratios work best for side-by-side three views",
     "generate": "Generate three views",
-    "generating": "Generating front view and three-view sheet…",
+    "generating": "Generating three-view sheet…",
     "resultN": "Option {{n}}",
     "invalidFile": "Please upload an image file (JPEG or PNG).",
     "wsError": "WebSocket disconnected. Please wait and try again.",
@@ -653,7 +653,7 @@
     },
     "garmentThreeView": {
       "title": "Garment Three Views — Production Technical Sheets | Atelier AI",
-      "description": "Turn a single garment photo into ghost-mannequin front views and side-by-side three-view technical sheets on pure white — built for sampling and factory alignment.",
+      "description": "Turn a single garment photo into a side-by-side front-side-back three-view technical sheet on pure white — built for sampling and factory alignment.",
       "keywords": "garment three view, technical flat, ghost mannequin, apparel tech pack, production drawing AI"
     },
     "library": {
@@ -694,7 +694,7 @@
     "workflow2Title": "Panorama Weaver — swatch to runway, variations & try-on",
     "workflow2Body": "Three modes cover the full fabric pipeline: ① Garment renders — quantify motif scale and openwork density, produce fidelity editorial looks with optional four-panel grids, fabric recolor, and runway motion video; ② Pattern variations — preserve Fabric DNA material language while generating four-panel new motif proposals; ③ Model try-on — upload a model plus fabric or garment references, generate a flat garment from fabric when needed, then virtual fitting.",
     "workflow3Title": "Garment Three Views — showroom to factory sheet",
-    "workflow3Body": "From a single garment photo, generate a clean ghost-mannequin front view and a combined front-side-back technical sheet on pure white — preserving openwork structure and fabric texture for sampling conversations.",
+    "workflow3Body": "From a single garment photo, generate a combined front-side-back technical sheet on pure white — preserving openwork structure and fabric texture for sampling conversations.",
     "workflow4Title": "Library — render & video archive",
     "workflow4Body": "Key outputs from every workflow are saved automatically and grouped by design session. Search, favorite, annotate titles and client notes, and generate runway motion videos from saved stills for multi-round reviews.",
     "audienceTitle": "Who benefits",

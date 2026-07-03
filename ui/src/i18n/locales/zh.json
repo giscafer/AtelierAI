@@ -325,7 +325,7 @@
     "workflowWeaverTitle": "全景织造师",
     "workflowWeaverBody": "成衣效果图、花纹变体设计与模特换装三模式：保真还原花型尺度，探索同材质新花纹，或将布料/成衣穿到指定模特身上。",
     "workflowThreeViewTitle": "服装三视图",
-    "workflowThreeViewBody": "单张参考图生成 ghost mannequin 正面图与正侧背技术图，连接秀场与工厂。",
+    "workflowThreeViewBody": "单张参考图生成正侧背三视图技术图，连接秀场与工厂。",
     "workflowLibraryTitle": "作品库",
     "workflowLibraryBody": "按设计会话分组保存成图，支持搜索、收藏与客户备注，支撑多轮评审。",
     "explore": "开始使用",
@@ -365,7 +365,7 @@
     "capability1Title": "全景织造师",
     "capability1Body": "将面料小样转化为保真成衣效果图，用于品牌提案与展会推介。",
     "capability2Title": "服装三视图",
-    "capability2Body": "基于单张参考图生成镂空正面图与生产级三视图技术图。",
+    "capability2Body": "基于单张参考图生成生产级正侧背三视图技术图。",
     "capability3Title": "作品库",
     "capability3Body": "在多轮客户反馈中回顾、标注并分享已保存的成图方案。"
   },
@@ -551,14 +551,14 @@
   "threeView": {
     "eyebrow": "图生图 · 三视图",
     "title": "服装三视图",
-    "subtitle": "上传一张服装参考图，先生成镂空正面图，再生成镂空三视图（正面、侧面、背面）——纯白背景，无人体/假模特。",
+    "subtitle": "上传一张服装参考图，生成镂空三视图（正面、侧面、背面）——纯白背景，无人体/假模特。",
     "section": "三视图生成",
     "uploadTitle": "拖拽或点击上传服装参考图",
     "uploadHint": "含服装的实拍或效果图（JPEG / PNG，1 张）",
     "aspectRatioLabel": "图片尺寸比例",
     "aspectRatioHint": "横向比例更适合三视图并排展示",
     "generate": "生成三视图",
-    "generating": "正在生成正面图与三视图，请稍候…",
+    "generating": "正在生成三视图，请稍候…",
     "resultN": "方案 {{n}}",
     "invalidFile": "请上传图片文件（JPEG 或 PNG）。",
     "wsError": "WebSocket 未连接，请稍后重试。",
@@ -653,7 +653,7 @@
     },
     "garmentThreeView": {
       "title": "服装三视图 — 生产级技术图 | Atelier AI",
-      "description": "一张服装参考图即可生成镂空正面图与正侧背三视图技术图，纯白背景、无人体假模特，适用于打样前对齐与工厂沟通。",
+      "description": "一张服装参考图即可生成正侧背三视图技术图，纯白背景、无人体假模特，适用于打样前对齐与工厂沟通。",
       "keywords": "服装三视图, 技术平铺图, ghost mannequin, 技术包, 生产制图 AI"
     },
     "library": {
@@ -694,7 +694,7 @@
     "workflow2Title": "全景织造师 — 从小样到秀场、变体与换装",
     "workflow2Body": "三种模式覆盖面料全链路：① 成衣效果图 — 量化花型尺度与镂空密度，生成保真 editorial 成衣图，可选四宫格排版、布料换色与动态秀场视频；② 花纹变体设计 — 保留 Fabric DNA 材质语境，生成四宫格新花纹提案稿；③ 模特换装 — 上传模特与布料/成衣参考，支持布料生图后虚拟试穿，或直接成衣换装。",
     "workflow3Title": "服装三视图 — 从秀场感到生产感",
-    "workflow3Body": "基于单张服装参考图，生成纯白背景的 ghost mannequin 正面图，以及正、侧、背三视图技术图，保留蕾丝结构与面料质感，服务打样与技术沟通。",
+    "workflow3Body": "基于单张服装参考图，生成纯白背景的正、侧、背三视图技术图，保留蕾丝结构与面料质感，服务打样与技术沟通。",
     "workflow4Title": "作品库 — 成图与视频归档",
     "workflow4Body": "各工作流的关键产出自动保存，按设计会话分组。支持搜索、收藏、标题与客户备注，并可基于成图一键生成秀场动态视频，支撑多轮评审与方案追溯。",
     "audienceTitle": "适用对象",

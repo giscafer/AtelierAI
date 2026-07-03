@@ -148,7 +148,7 @@ const SESSION_GROUP_CONFIG = {
   },
   garment_three_view: {
     sort: sortThreeViewItems,
-    primaryFilename: 'garment_front_view.png',
+    primaryFilename: 'garment_three_view_sheet.png',
   },
 };
 

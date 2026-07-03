@@ -58,7 +58,7 @@ async def generate_three_view_images(
     reference_mime_types: list[str],
     aspect_ratio: str = DEFAULT_ASPECT_RATIO,
 ) -> list[dict[str, str]]:
-    """Generate front view and composite three-view sheet from a reference image."""
+    """Generate a composite three-view sheet from a reference image."""
     bucket_uri = os.getenv("MEDIA_FILES_BUCKET_GCS_URI")
     output_folder = Path(os.getenv("OUTPUT_FOLDER", "outputs"))
     output_folder.mkdir(parents=True, exist_ok=True)
@@ -67,50 +67,14 @@ async def generate_three_view_images(
         raise ValueError("MEDIA_FILES_BUCKET_GCS_URI environment variable is not set.")
 
     resolved_ratio = normalize_aspect_ratio(aspect_ratio)
-    results: list[dict[str, str]] = []
-
-    front_spec = {
-        "blob": "front_view.png",
-        "filename": "garment_front_view.png",
-        "caption": "正面",
-    }
-    front_prompt = get_image_prompt(1)
-    front_generated = generate_image_from_prompt(
-        prompt=front_prompt,
-        aspect_ratio=resolved_ratio,
-        output_gcs_uri=bucket_uri,
-        gcs_blob_path=f"garment_three_view/{session_id}/{front_spec['blob']}",
-        reference_image_uris=reference_gcs_uris,
-        reference_mime_types=reference_mime_types,
-    )
-    front_gcs_uri = front_generated["gcs_uri"]
-    if not front_gcs_uri:
-        raise ValueError("Missing GCS URI for front view.")
-
-    front_bytes = front_generated["bytes"]
-    front_mime = front_generated["mime_type"]
-    front_path = output_folder / front_spec["filename"]
-    Image.open(BytesIO(front_bytes)).save(front_path)
-    logger.info("Saved front view to %s", front_path)
-
-    results.append({
-        "filename": front_spec["filename"],
-        "gcs_uri": front_gcs_uri,
-        "mime_type": front_mime,
-        "bytes": front_bytes,
-        "section_name": RESULT_SECTION_NAME,
-        "caption": front_spec["caption"],
-        "sort_order": 1,
-    })
-
-    three_view_prompt = get_image_prompt(2)
+    three_view_prompt = get_image_prompt()
     three_view_generated = generate_image_from_prompt(
         prompt=three_view_prompt,
         aspect_ratio=resolved_ratio,
         output_gcs_uri=bucket_uri,
         gcs_blob_path=f"garment_three_view/{session_id}/three_view_sheet.png",
-        reference_image_uris=[*reference_gcs_uris, front_gcs_uri],
-        reference_mime_types=[*reference_mime_types, front_mime],
+        reference_image_uris=reference_gcs_uris,
+        reference_mime_types=reference_mime_types,
     )
     three_view_gcs_uri = three_view_generated["gcs_uri"]
     if not three_view_gcs_uri:
@@ -123,14 +87,12 @@ async def generate_three_view_images(
     Image.open(BytesIO(three_view_bytes)).save(three_view_path)
     logger.info("Saved three-view sheet to %s", three_view_path)
 
-    results.append({
+    return [{
         "filename": three_view_filename,
         "gcs_uri": three_view_gcs_uri,
         "mime_type": three_view_mime,
         "bytes": three_view_bytes,
         "section_name": RESULT_SECTION_NAME,
         "caption": "三视图",
-        "sort_order": 2,
-    })
-
-    return results
+        "sort_order": 1,
+    }]

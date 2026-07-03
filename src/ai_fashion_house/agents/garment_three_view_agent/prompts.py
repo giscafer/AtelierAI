@@ -1,6 +1,6 @@
 """Prompts for garment three-view image generation."""
 
-OUTPUT_COUNT = 2
+OUTPUT_COUNT = 1
 
 _GARMENT_SILHOUETTE = (
     "只保留服装外轮廓与立体结构，呈现幽灵人台/隐形模特效果 (ghost mannequin effect)："
@@ -34,33 +34,20 @@ _COMMON_CLEANUP = (
 )
 
 
-def get_front_view_prompt() -> str:
-    """Return the img2img prompt for a single front-view hollow garment."""
-    return (
-        f"{_COMMON_CLEANUP}"
-        "画面仅包含一张正面视角 (straight-on front view) 的立体镂空服装图，"
-        "居中展示，无其他视角。"
-    )
-
-
 def get_three_view_sheet_prompt() -> str:
     """Return the img2img prompt for front/side/back in one composite sheet."""
     return (
         f"{_COMMON_CLEANUP}"
-        "若提供了第二张参考图（已生成的正面镂空效果图），"
-        "三视图必须与之间风格、面料、不透明度与镂空效果完全一致。"
         "在同一张图里同时展示正面、侧面、背面三个视角 "
         "(front view, side profile view, back view in one single image)。"
         "三个视角从左到右水平排列，等间距对齐、比例一致、高度对齐。"
-        "每个视角都必须是与正面图相同的写实立体服装外轮廓渲染，"
+        "每个视角都必须是相同的写实立体服装外轮廓渲染，"
         "禁止线稿、禁止人体轮廓、禁止只有中间一个视角有面料而其他视角是线描。"
     )
 
 
-def get_image_prompt(index: int) -> str:
-    """Return the prompt for output image 1 (front) or 2 (three-view sheet)."""
+def get_image_prompt(index: int = 1) -> str:
+    """Return the prompt for the three-view sheet output."""
     if index == 1:
-        return get_front_view_prompt()
-    if index == 2:
         return get_three_view_sheet_prompt()
     raise ValueError(f"Unsupported image index: {index}")
