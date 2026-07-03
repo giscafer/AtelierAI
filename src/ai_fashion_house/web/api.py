@@ -6,7 +6,7 @@ from dotenv import load_dotenv, find_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator, model_validator
 
 from ai_fashion_house.agents.fabric_weaver_agent.display_scenes import (
     DEFAULT_DISPLAY_SCENE,
@@ -161,16 +161,10 @@ class FabricWeaverTryOnBody(BaseModel):
         return self
 
 
-PATTERN_VARIATION_STRATEGIES = frozenset(
-    {"balanced", "botanical", "geometric", "sparse", "edge", "color"}
-)
-
-
 class FabricPatternVariationsBody(BaseModel):
     images: list[ImagePayload]
     session_id: str | None = None
     design_direction: str = ""
-    variation_strategy: str = "balanced"
     recolor_fabric: bool = False
     fabric_color: str = "#C4A77D"
     fabric_pantone: str = ""
@@ -185,15 +179,11 @@ class FabricPatternVariationsBody(BaseModel):
             raise ValueError("fabric_color must be a valid hex color (e.g. #C4A77D)")
         return normalized
 
-    @field_validator("variation_strategy")
-    @classmethod
-    def validate_variation_strategy(cls, value: str) -> str:
-        normalized = value.strip().lower()
-        if normalized not in PATTERN_VARIATION_STRATEGIES:
-            raise ValueError(
-                f"variation_strategy must be one of: {', '.join(sorted(PATTERN_VARIATION_STRATEGIES))}"
-            )
-        return normalized
+    @model_validator(mode="after")
+    def validate_design_direction(self) -> "FabricPatternVariationsBody":
+        if not self.recolor_fabric and not self.design_direction.strip():
+            raise ValueError("请填写设计方向。")
+        return self
 
 
 class GarmentThreeViewBody(BaseModel):
@@ -310,7 +300,6 @@ def _pattern_variations_to_dict(body: FabricPatternVariationsBody) -> dict[str, 
         "images": [img.model_dump() for img in body.images],
         "session_id": body.session_id,
         "design_direction": body.design_direction,
-        "variation_strategy": body.variation_strategy,
         "recolor_fabric": body.recolor_fabric,
         "fabric_color": body.fabric_color,
         "fabric_pantone": body.fabric_pantone,

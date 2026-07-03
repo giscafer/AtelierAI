@@ -95,10 +95,14 @@ const MARKETING_FILE_ORDER = {
 };
 
 const FABRIC_WEAVER_FILE_ORDER = {
-  'try_on_image_1.png': 0,
-  'garment_image_1.png': 1,
-  'garment_image_2.png': 2,
-  'fabric_pattern_variation_grid.png': 3,
+  'pattern_reference_1.png': 0,
+  'pattern_reference_2.png': 1,
+  'fabric_pattern_variation_1.png': 2,
+  'fabric_pattern_variation_2.png': 3,
+  'fabric_pattern_variation_grid.png': 4,
+  'try_on_image_1.png': 5,
+  'garment_image_1.png': 6,
+  'garment_image_2.png': 7,
 };
 
 const THREE_VIEW_FILE_ORDER = {
@@ -145,6 +149,26 @@ const SESSION_GROUP_CONFIG = {
   },
 };
 
+function extractPatternFileIndex(filename, prefix) {
+  const match = filename?.match(new RegExp(`^${prefix}(\\d+)\\.png$`));
+  return match ? Number(match[1]) : null;
+}
+
+function isPatternReferenceItem(item) {
+  return item.section_key === 'pattern_reference'
+    || item.filename?.startsWith('pattern_reference_');
+}
+
+function isPatternResultItem(item) {
+  return item.section_key === 'pattern_result'
+    || (item.filename?.startsWith('fabric_pattern_variation_')
+      && item.filename !== 'fabric_pattern_variation_grid.png');
+}
+
+function isPatternVariationGroup(items) {
+  return items.some(isPatternReferenceItem) && items.some(isPatternResultItem);
+}
+
 function getGallerySectionLabel(item, t) {
   if (item.mime_type?.startsWith('video/')) {
     return t('library.savedVideoTitle');
@@ -154,6 +178,18 @@ function getGallerySectionLabel(item, t) {
     return t(`home.gallery.${key}`);
   }
   if (isFabricWeaverWorkflow(item.workflow)) {
+    if (isPatternReferenceItem(item)) {
+      const index = extractPatternFileIndex(item.filename, 'pattern_reference_');
+      return index != null
+        ? t('panoramaWeaver.patternReferenceN', { n: index })
+        : t('panoramaWeaver.patternReferenceImage');
+    }
+    if (isPatternResultItem(item)) {
+      const index = extractPatternFileIndex(item.filename, 'fabric_pattern_variation_');
+      return index != null
+        ? t('panoramaWeaver.patternResultN', { n: index })
+        : t('panoramaWeaver.patternResultImage');
+    }
     if (item.filename === 'fabric_pattern_variation_grid.png') {
       return t('panoramaWeaver.patternGridImage');
     }
@@ -167,6 +203,10 @@ function getGallerySectionLabel(item, t) {
 }
 
 const FABRIC_WEAVER_KNOWN_FILENAMES = new Set([
+  'pattern_reference_1.png',
+  'pattern_reference_2.png',
+  'fabric_pattern_variation_1.png',
+  'fabric_pattern_variation_2.png',
   'fabric_pattern_variation_grid.png',
   'try_on_image_1.png',
   'garment_image_1.png',
@@ -198,7 +238,12 @@ function getItemDisplayTitle(item, t) {
 function getGroupSessionTitle(group, t) {
   const { workflow } = group.primary;
   if (workflow === 'marketing') return t('library.sessionTitle');
-  if (isFabricWeaverWorkflow(workflow)) return t('library.sessionTitleFabricWeaver');
+  if (isFabricWeaverWorkflow(workflow)) {
+    if (isPatternVariationGroup(group.items)) {
+      return t('library.sessionTitlePatternVariation');
+    }
+    return t('library.sessionTitleFabricWeaver');
+  }
   if (workflow === 'garment_three_view') return t('library.sessionTitleThreeView');
   return getItemDisplayTitle(group.primary, t);
 }
@@ -518,6 +563,75 @@ export default function LibraryPage() {
       </Button>
     </div>
   );
+
+  const renderDetailImageTile = (item) => (
+    <div key={item.id} className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="font-serif text-sm font-medium text-foreground">
+          {getGallerySectionLabel(item, t)}
+        </p>
+        {isPatternReferenceItem(item) && (
+          <Badge variant="secondary">{t('library.patternReferenceBadge')}</Badge>
+        )}
+        {isPatternResultItem(item) && (
+          <Badge variant="default">{t('library.patternResultBadge')}</Badge>
+        )}
+      </div>
+      {renderDetailImage(item)}
+    </div>
+  );
+
+  const renderPreviewImages = () => {
+    if (previewGroup.length <= 1) {
+      return renderDetailImage(previewItem);
+    }
+
+    if (!isPatternVariationGroup(previewGroup)) {
+      return (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {previewGroup.map((item) => renderDetailImageTile(item))}
+        </div>
+      );
+    }
+
+    const referenceItems = previewGroup.filter(isPatternReferenceItem);
+    const resultItems = previewGroup.filter(isPatternResultItem);
+    const otherItems = previewGroup.filter(
+      (item) => !isPatternReferenceItem(item) && !isPatternResultItem(item),
+    );
+
+    return (
+      <div className="space-y-6">
+        {referenceItems.length > 0 && (
+          <section className="space-y-3">
+            <h3 className="text-sm font-medium text-foreground">
+              {t('library.patternReferenceSection')}
+            </h3>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {referenceItems.map((item) => renderDetailImageTile(item))}
+            </div>
+          </section>
+        )}
+        {resultItems.length > 0 && (
+          <section className="space-y-3">
+            <h3 className="text-sm font-medium text-foreground">
+              {t('library.patternResultSection')}
+            </h3>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {resultItems.map((item) => renderDetailImageTile(item))}
+            </div>
+          </section>
+        )}
+        {otherItems.length > 0 && (
+          <section className="space-y-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {otherItems.map((item) => renderDetailImageTile(item))}
+            </div>
+          </section>
+        )}
+      </div>
+    );
+  };
 
   useEffect(() => {
     if (previewItem) {
@@ -963,20 +1077,7 @@ export default function LibraryPage() {
               </DialogHeader>
 
               <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
-              {previewGroup.length > 1 ? (
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  {previewGroup.map((item) => (
-                    <div key={item.id} className="space-y-2">
-                      <p className="font-serif text-sm font-medium text-foreground">
-                        {getGallerySectionLabel(item, t)}
-                      </p>
-                      {renderDetailImage(item)}
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                renderDetailImage(previewItem)
-              )}
+              {renderPreviewImages()}
 
               {linkedVideo && (
                 <div className="flex flex-wrap items-center gap-2">

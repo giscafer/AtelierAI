@@ -363,7 +363,6 @@ async def run_fabric_weaver_pattern_variations(job: Job, data: dict) -> None:
     emitter = QueueEmitter(job.queue)
     session_id = data.get("session_id", str(uuid.uuid4()))
     design_direction = data.get("design_direction", "")
-    variation_strategy = data.get("variation_strategy", "balanced")
     recolor_fabric = data.get("recolor_fabric", False)
     fabric_color = data.get("fabric_color", "#C4A77D")
     fabric_pantone = data.get("fabric_pantone", "")
@@ -411,20 +410,22 @@ async def run_fabric_weaver_pattern_variations(job: Job, data: dict) -> None:
             images_payload,
             session_id,
             design_direction,
-            variation_strategy=variation_strategy,
             recolor_fabric=recolor_fabric,
             fabric_color=fabric_color,
             fabric_pantone=fabric_pantone,
             emit_log=emit_progress,
         )
 
+        text_parts = [result["fabric_dna"]]
+        if result.get("variation_plan"):
+            text_parts.append(f"---\n\n## 变体规划\n\n{result['variation_plan']}")
         await emitter.emit(
             "text_response",
             {
                 "workflow": FABRIC_WEAVER_WORKFLOW,
                 "phase": "pattern_variations",
                 "author": "fabric_weaver_director",
-                "text": result["fabric_dna"],
+                "text": "\n\n".join(text_parts),
                 "is_final": True,
             },
         )
@@ -444,12 +445,17 @@ async def run_fabric_weaver_pattern_variations(job: Job, data: dict) -> None:
             )
 
         await emit_progress("save", "正在保存至作品库…")
+        library_artifacts = result.get("reference_artifacts", []) + result["artifacts"]
+        design_brief = result.get("design_direction") or design_direction.strip()
+        if not design_brief and recolor_fabric:
+            design_brief = f"布料换色 {fabric_color}"
         await asyncio.to_thread(
             persist_artifacts_to_library,
-            result["artifacts"],
+            library_artifacts,
             workflow=FABRIC_WEAVER_WORKFLOW,
             user_id=job.user_id,
             session_id=result["session_id"],
+            design_brief=design_brief,
         )
 
         await emitter.emit(

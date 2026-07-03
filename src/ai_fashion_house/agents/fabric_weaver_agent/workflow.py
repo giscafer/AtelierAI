@@ -6,15 +6,18 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
 from ai_fashion_house.agents.fabric_weaver_agent.tools import (
+    MAX_PATTERN_REFERENCE_IMAGES,
     MAX_REFERENCE_IMAGES,
     _infer_idm_vton_category,
     analyze_fabric_dna,
     analyze_fabric_reference,
     generate_garment_images,
-    generate_pattern_variation_grid,
+    generate_pattern_variation_images,
     generate_scene_video,
     generate_try_on_flat_garment,
     generate_try_on_idm_vton,
+    pattern_variation_output_count,
+    plan_pattern_variations,
     upload_reference_images,
     upload_try_on_images,
 )
@@ -202,14 +205,13 @@ async def run_pattern_variation_generation(
     images: list[dict[str, str]],
     session_id: str,
     design_direction: str = "",
-    variation_strategy: str = "balanced",
     recolor_fabric: bool = False,
     fabric_color: str = "#C4A77D",
     fabric_pantone: str = "",
     *,
     emit_log: ProgressCallback | None = None,
 ) -> dict:
-    """Upload references, analyze Fabric DNA, and generate a 2x2 pattern variation board."""
+    """Upload references, analyze Fabric DNA, and generate pattern variation images."""
 
     async def progress(stage: str, message: str) -> None:
         if emit_log:
@@ -217,8 +219,10 @@ async def run_pattern_variation_generation(
 
     if not images:
         raise ValueError("请至少上传一张面料参考图。")
-    if len(images) > MAX_REFERENCE_IMAGES:
-        raise ValueError(f"最多支持 {MAX_REFERENCE_IMAGES} 张参考图。")
+    if len(images) > MAX_PATTERN_REFERENCE_IMAGES:
+        raise ValueError(f"花纹变体设计最多支持 {MAX_PATTERN_REFERENCE_IMAGES} 张参考图。")
+    if not recolor_fabric and not design_direction.strip():
+        raise ValueError("请填写设计方向。")
 
     decoded: list[tuple[bytes, str]] = []
     mime_types: list[str] = []
@@ -230,6 +234,19 @@ async def run_pattern_variation_generation(
         decoded.append((base64.b64decode(image_b64), mime_type))
         mime_types.append(mime_type)
 
+    reference_artifacts = [
+        {
+            "filename": f"pattern_reference_{index}.png",
+            "mime_type": mime_type,
+            "section_name": f"参考图 {index}",
+            "section_key": "pattern_reference",
+            "caption": f"参考图 {index}",
+            "content": base64.b64encode(image_bytes).decode("utf-8"),
+            "is_reference": True,
+        }
+        for index, (image_bytes, mime_type) in enumerate(decoded, start=1)
+    ]
+
     await progress("upload", "正在上传布料参考图…")
     reference_uris = await asyncio.to_thread(upload_reference_images, decoded, session_id)
     logger.info("Uploaded %s reference image(s) for pattern variations session %s", len(reference_uris), session_id)
@@ -238,13 +255,26 @@ async def run_pattern_variation_generation(
     fabric_dna = await asyncio.to_thread(analyze_fabric_dna, reference_uris, mime_types)
     logger.info("Fabric DNA analysis complete for session %s", session_id)
 
-    await progress("generate", "正在生成四宫格花纹设计稿…")
-    grid_image = await asyncio.to_thread(
-        generate_pattern_variation_grid,
+    output_count = pattern_variation_output_count(recolor_fabric=recolor_fabric)
+    variation_plan_text = ""
+    variant_briefs: list[str] = [""] * output_count
+    if output_count > 1:
+        await progress("plan", "正在根据设计方向规划花型变体…")
+        variation_plan_text, variant_briefs = await asyncio.to_thread(
+            plan_pattern_variations,
+            fabric_dna,
+            design_direction=design_direction,
+            variant_count=output_count,
+        )
+        logger.info("Pattern variation plan complete for session %s", session_id)
+
+    await progress("generate", f"正在生成 {output_count} 张花纹设计稿…")
+    generated_images = await asyncio.to_thread(
+        generate_pattern_variation_images,
         fabric_dna,
         session_id,
         design_direction=design_direction,
-        variation_strategy=variation_strategy,
+        variant_briefs=variant_briefs,
         recolor_fabric=recolor_fabric,
         fabric_color=fabric_color,
         fabric_pantone=fabric_pantone,
@@ -262,20 +292,26 @@ async def run_pattern_variation_generation(
     )
     _sessions[session_id] = session
 
-    artifact = {
-        "filename": grid_image["filename"],
-        "mime_type": grid_image["mime_type"],
-        "section_name": "面料花纹设计稿",
-        "caption": "",
-        "notes": "四宫格花纹变体设计稿：保留材质 DNA，展示四个不同花型方向。",
-        "is_grid": True,
-        "content": base64.b64encode(grid_image["bytes"]).decode("utf-8"),
-    }
+    result_artifacts = []
+    for index, image in enumerate(generated_images, start=1):
+        result_artifacts.append({
+            "filename": image["filename"],
+            "mime_type": image["mime_type"],
+            "section_name": f"花纹设计稿 {index}",
+            "section_key": "pattern_result",
+            "caption": f"花纹设计稿 {index}",
+            "notes": design_direction.strip() or "布料换色",
+            "is_grid": False,
+            "content": base64.b64encode(image["bytes"]).decode("utf-8"),
+        })
 
     return {
         "session_id": session_id,
         "fabric_dna": fabric_dna,
-        "artifacts": [artifact],
+        "variation_plan": variation_plan_text,
+        "design_direction": design_direction.strip(),
+        "reference_artifacts": reference_artifacts,
+        "artifacts": result_artifacts,
     }
 
 

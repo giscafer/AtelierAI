@@ -15,15 +15,6 @@ export const PAGE_MODE_GARMENT = 'garment';
 export const PAGE_MODE_TRY_ON = 'try_on';
 export const PAGE_MODE_PATTERN = 'pattern';
 
-export const VARIATION_STRATEGY_OPTIONS = [
-  'balanced',
-  'botanical',
-  'geometric',
-  'sparse',
-  'edge',
-  'color',
-];
-
 /** IDM-VTON garment categories for direct garment try-on mode. */
 export const TRY_ON_CATEGORY_OPTIONS = [
   'upper_body',

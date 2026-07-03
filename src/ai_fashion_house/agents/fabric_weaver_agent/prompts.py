@@ -28,41 +28,242 @@ def get_fabric_analysis_prompt() -> str:
     )
 
 
-VARIATION_STRATEGY_LABELS: dict[str, str] = {
-    "balanced": "",
-    "botanical": "Emphasize botanical / floral rework with new flower and leaf structures.",
-    "geometric": "Emphasize geometric or lattice reinterpretation of the motif language.",
-    "sparse": "Emphasize sparser mesh and openwork with more negative space.",
-    "edge": "Emphasize denser ornamental motifs and scalloped-edge structures.",
-    "color": "Emphasize colorway variation while preserving material and craft DNA.",
-}
+def get_pattern_variation_plan_prompt(
+    fabric_dna: str,
+    design_direction: str,
+    *,
+    variant_count: int = 2,
+) -> str:
+    return (
+        "You are a senior textile design director planning distinct fabric pattern drafts.\n\n"
+        "## Task\n"
+        f"Based on the Fabric DNA and the user's design direction below, plan exactly {variant_count} "
+        "different textile pattern draft directions. Each will be rendered as a separate flat swatch image.\n\n"
+        "## User design direction (mandatory — follow strictly)\n"
+        f"{design_direction.strip()}\n\n"
+        "## Planning rules\n"
+        "1. Preserve material construction, thread hierarchy, openwork density range, and style language.\n"
+        "2. Each variation must interpret the SAME user direction differently — not unrelated styles.\n"
+        "3. Do NOT copy the reference motif exactly; create NEW designs within the user's direction.\n"
+        "4. Flat textile swatch only — no garment, model, or room scene.\n"
+        "5. Each brief must be concrete (motif type, layout, density) in one or two English sentences.\n\n"
+        "## Fabric DNA\n"
+        f"{fabric_dna}\n\n"
+        "## Required output format (Markdown, exact headings)\n"
+        + "\n".join(
+            f"### Variation {index}\n<one concise English brief>"
+            for index in range(1, variant_count + 1)
+        )
+    )
 
 
-def _format_variation_strategy(strategy: str) -> str:
-    key = (strategy or "balanced").strip().lower()
-    return VARIATION_STRATEGY_LABELS.get(key, "")
+def parse_pattern_variation_plan(
+    plan_text: str,
+    *,
+    variant_count: int = 2,
+    design_direction: str = "",
+) -> list[str]:
+    """Extract variant briefs from planner output."""
+    fallbacks = [
+        f"Primary interpretation of the user direction: {design_direction.strip()}",
+        f"Alternate interpretation of the user direction with distinct motif details: {design_direction.strip()}",
+    ][:variant_count]
+    if not plan_text.strip():
+        return fallbacks
+
+    heading_prefix = "variation "
+    result: list[str] = []
+    current_index: int | None = None
+    buffer: list[str] = []
+
+    def flush() -> None:
+        nonlocal current_index, buffer
+        if current_index is not None and buffer:
+            text = " ".join(line.strip() for line in buffer if line.strip())
+            if text:
+                while len(result) <= current_index:
+                    result.append("")
+                result[current_index] = text
+        buffer = []
+
+    for raw_line in plan_text.splitlines():
+        line = raw_line.strip()
+        if line.startswith("###"):
+            flush()
+            heading = line.lstrip("#").strip().lower().rstrip(":")
+            if heading.startswith(heading_prefix):
+                suffix = heading[len(heading_prefix) :].strip()
+                if suffix.isdigit():
+                    current_index = int(suffix) - 1
+                    continue
+            current_index = None
+            continue
+        if current_index is not None and line:
+            buffer.append(line)
+    flush()
+
+    merged: list[str] = []
+    for index in range(variant_count):
+        brief = result[index].strip() if index < len(result) else ""
+        merged.append(brief or fallbacks[index])
+    return merged
+
+
+def get_pattern_variation_image_prompt(
+    fabric_dna: str,
+    design_direction: str = "",
+    *,
+    variant_brief: str = "",
+    variant_index: int = 1,
+    total_variants: int = 1,
+    recolor_fabric: bool = False,
+    fabric_color: str = "",
+    fabric_pantone: str = "",
+) -> str:
+    has_direction = _has_extra_constraints(design_direction)
+    recolor_block = _build_pattern_recolor_block(
+        recolor_fabric,
+        fabric_color,
+        fabric_pantone,
+        has_design_direction=has_direction,
+    )
+    direction_block = ""
+    if has_direction:
+        direction_block = (
+            f"\n\n## User design direction (mandatory)\n{design_direction.strip()}"
+        )
+    variant_block = ""
+    if variant_brief.strip():
+        variant_block = f"\n\n## This variation ({variant_index} of {total_variants})\n{variant_brief.strip()}"
+
+    if recolor_fabric and not has_direction:
+        task = (
+            "TASK: Generate ONE flat textile pattern swatch image — a fabric design draft recolored "
+            "to the mandatory target color below.\n\n"
+            "## REFERENCE IMAGE USAGE\n"
+            "Use the attached reference for material DNA, pattern structure, openwork density, and craft finish.\n"
+            "Recolor the textile to the target color while preserving pattern geometry, repeat scale, "
+            "and edge morphology.\n"
+        )
+        motif_rule = (
+            "Preserve the reference pattern layout and motif structure; change ONLY the textile color "
+            "to the mandatory target."
+        )
+    else:
+        task = (
+            "TASK: Generate ONE flat textile pattern swatch image — a new fabric design draft.\n\n"
+            "## REFERENCE IMAGE USAGE (CRITICAL)\n"
+            "The attached reference image(s) are for MATERIAL DNA ONLY — craft type, thread hierarchy, "
+            "openwork density, transparency, and tactile finish.\n"
+            "- DO NOT copy the reference motif, flower shapes, or exact repeat layout.\n"
+            "- Generate a NEW design following the user design direction.\n"
+        )
+        motif_rule = (
+            "Create a NEW motif that fulfills the user design direction and this variation brief. "
+            "Do NOT reproduce the reference motif."
+        )
+
+    color_rule = (
+        "Apply the mandatory target textile color from FABRIC RECOLOR; ignore original reference hue."
+        if recolor_fabric
+        else "Keep the textile color system close to the reference unless the user direction specifies otherwise."
+    )
+
+    preamble = ""
+    if recolor_fabric:
+        color = fabric_color.strip()
+        pantone = fabric_pantone.strip()
+        pantone_line = f"Pantone TCX reference: {pantone}\n" if pantone else ""
+        preamble = (
+            "## COLOR AUTHORITY (READ FIRST)\n"
+            f"{pantone_line}"
+            f"Target textile color: {color} (hex). This is mandatory for the output swatch.\n\n"
+        )
+
+    return (
+        preamble
+        + task
+        + "\n## OUTPUT RULES\n"
+        "- Single flat textile swatch, evenly lit, 1:1 square composition filling the frame.\n"
+        "- No labels, captions, mockup frames, garment, model, mannequin, or room scene.\n"
+        "- Must look like a manufacturable textile pattern draft.\n"
+        f"- {motif_rule}\n"
+        f"- {color_rule}\n"
+        f"{variant_block}"
+        f"{direction_block}\n\n"
+        "## Fabric DNA from reference\n"
+        f"{fabric_dna}"
+        f"{recolor_block}\n\n"
+        "FINAL CHECK: Wrong if it shows a garment/model, copies the reference motif when redesign "
+        "was requested, or ignores the user design direction."
+    )
+
+
+def _build_pattern_recolor_block(
+    recolor_fabric: bool,
+    fabric_color: str,
+    fabric_pantone: str = "",
+    *,
+    has_design_direction: bool = False,
+) -> str:
+    if not recolor_fabric:
+        return ""
+    color = fabric_color.strip()
+    pantone_line = ""
+    pantone = fabric_pantone.strip()
+    if pantone:
+        pantone_line = f"- Pantone TCX reference: **{pantone}**\n"
+    if has_design_direction:
+        return (
+            "\n\n## FABRIC RECOLOR\n"
+            f"{pantone_line}"
+            f"- Target textile color: **{color}** (hex)\n"
+            "- Apply this color to the textile unless the user design direction specifies otherwise.\n"
+            "- Preserve pattern geometry, openwork density, and material finish unless direction allows changes.\n"
+        )
+    return (
+        "\n\n## FABRIC RECOLOR (MANDATORY)\n"
+        f"{pantone_line}"
+        f"- Target textile color: **{color}** (hex)\n"
+        "- Recolor ONLY the fabric textile — preserve pattern geometry, repeat unit, scale, "
+        "openwork density, and edge morphology.\n"
+    )
 
 
 def get_fabric_dna_prompt() -> str:
     return (
         "你是一位高级面料设计总监与纺织工艺分析师。"
         "请分析用户上传的布料参考图，提取可迁移到新花纹设计中的 Fabric DNA。"
-        "本任务不是复刻原图，而是为生成同材质语境、不同花纹 identity 的设计稿做准备。\n\n"
-        "## 1. 必须保留的工艺特征\n"
+        "本任务不是复刻原图，而是为生成同材质语境、可重新设计花型细节的新设计稿做准备。\n\n"
+        "## 1. 必须保留的工艺特征（Material DNA — 不可丢失）\n"
         "- 面料类型：蕾丝 / 网纱 / 刺绣 / 提花 / 印花 / 针织等\n"
         "- 基底结构：网底、透空、实心绣区、层叠关系\n"
         "- 线迹粗细层级：主骨架线、填充线、细节纹理的相对粗细\n"
         "- 透空/镂空密度范围与透明层次\n"
-        "- 触感与光泽：哑光、半光、立体绣、高光点缀等\n\n"
-        "## 2. 可以变化的视觉元素\n"
-        "- motif 主题：花朵、叶片、藤蔓、几何格、卷草、抽象图案等\n"
-        "- repeat rhythm：直排、错位、对角、散点、边框式等\n"
-        "- 疏密关系、花型大小层级、边缘节奏、色彩方案\n\n"
-        "## 3. 不应复制的内容\n"
+        "- 触感与光泽：哑光、半光、立体绣、高光点缀等\n"
+        "- 花型物理尺度与 repeat unit 的大致尺寸/比例区间\n\n"
+        "## 2. 风格语言（Style Language — 应保持同一系列感）\n"
+        "- 整体风格气质：浪漫 / 现代 / 巴洛克 / 极简 / 田园 等\n"
+        "- 边缘与结构语言：scalloped / straight / vine / geometric 等\n"
+        "- 排列节奏：直排、错位、对角、散点、边框式等\n"
+        "- 色彩体系与明暗层次\n\n"
+        "## 3. 可以重新设计的视觉元素（Motif — 允许变化）\n"
+        "- 花朵/叶片的具体轮廓、花瓣数、花型种类\n"
+        "- 藤蔓走向、卷草形态、几何单元内部细节\n"
+        "- 在保持风格语言前提下的疏密微调、边缘装饰细节\n\n"
+        "## 4. 不应复制的内容\n"
         "- 不要要求复制原始花型的具体轮廓、独特组合或完全相同 repeat\n"
-        "- 新设计应像同一类面料系列，而不是原图的轻微改动\n\n"
-        "请用 Markdown 输出，并包含独立的 `## Fabric DNA Spec` 英文段落，"
-        "供图像模型生成新花纹设计稿使用。"
+        "- 新设计应像同一类面料系列的「重新设计款」，而不是原图换色或轻微挪动\n\n"
+        "请用 Markdown 输出，并包含独立的 `## Fabric DNA Spec` 英文段落。"
+        "Fabric DNA Spec 必须包含以下字段（逐项填写）：\n"
+        "- `material_construction`: fabric type and craft stack\n"
+        "- `thread_hierarchy`: main vs fill line weights\n"
+        "- `openwork_density`: void/solid ratio range\n"
+        "- `style_language`: the series identity to preserve\n"
+        "- `repeat_scale`: approximate motif/repeat size\n"
+        "- `reference_motif_summary`: brief description of the CURRENT motif (to replace, not copy)\n"
+        "- `motif_redesign_freedom`: what flower/pattern details may change while keeping style DNA\n"
+        "- `forbidden_copy`: explicitly state do NOT reproduce the exact reference motif layout"
     )
 
 
@@ -131,77 +332,6 @@ def _build_fabric_recolor_block(
         "final authority over this default.\n"
         "- Preserve pattern geometry, repeat unit, scale, openwork density, and edge morphology "
         "unless constraints explicitly allow changes.\n"
-    )
-
-
-def get_pattern_variation_grid_prompt(
-    fabric_dna: str,
-    design_direction: str = "",
-    *,
-    variation_strategy: str = "balanced",
-    recolor_fabric: bool = False,
-    fabric_color: str = "",
-    fabric_pantone: str = "",
-) -> str:
-    direction_block = ""
-    if design_direction.strip():
-        direction_block = (
-            f"\n\n## User design direction\n{design_direction.strip()}"
-        )
-    strategy_block = ""
-    strategy_hint = _format_variation_strategy(variation_strategy)
-    if strategy_hint:
-        strategy_block = f"\n\n## Variation strategy\n{strategy_hint}"
-    has_constraints = _has_extra_constraints(design_direction)
-    recolor_block = _build_fabric_recolor_block(
-        recolor_fabric,
-        fabric_color,
-        fabric_pantone,
-        has_extra_constraints=has_constraints,
-    )
-    color_rule = (
-        "Apply the mandatory target textile color from FABRIC RECOLOR consistently across all four quadrants; "
-        "ignore original reference hue/value."
-        if recolor_fabric and not has_constraints
-        else (
-            "Apply the default target textile color from FABRIC RECOLOR across all quadrants unless "
-            "user design direction specifies otherwise."
-            if recolor_fabric
-            else "Keep the textile color system close to the reference unless the user direction asks otherwise."
-        )
-    )
-    return (
-        _build_color_authority_preamble(
-            recolor_fabric, has_extra_constraints=has_constraints
-        )
-        + "TASK: Generate ONE clean 2x2 textile pattern variation board as a single image.\n\n"
-        "## BOARD LAYOUT\n"
-        "- One square 1:1 image containing four equal quadrants in a 2x2 grid.\n"
-        "- Each quadrant is a flat textile swatch view, evenly lit, filling its quadrant.\n"
-        "- Use thin neutral separators or no visible margins; do not add labels, captions, numbers, "
-        "mockup frames, UI chrome, paper texture, or annotations.\n\n"
-        "## VARIATION RULES\n"
-        "1. All four quadrants must preserve the same Fabric DNA from the reference fabric: "
-        "material construction, tactile finish, thread hierarchy, transparency, and openwork density range.\n"
-        "2. Each quadrant must show a DIFFERENT new motif identity and repeat rhythm.\n"
-        "3. Do NOT copy the exact original motif, outline, repeat unit, or motif arrangement from the reference.\n"
-        "4. The output must read as manufacturable textile pattern drafts, not posters, wallpaper, "
-        "room scenes, garment renders, models, mannequins, or product photos.\n"
-        "5. Keep all quadrants visually related as a fabric series while making the motif direction distinct.\n"
-        f"6. {color_rule}\n\n"
-        "## Quadrant directions\n"
-        "- Top-left: botanical rework with a new floral or leaf structure.\n"
-        "- Top-right: geometric or lattice-based reinterpretation.\n"
-        "- Bottom-left: sparser mesh/openwork variation with more negative space.\n"
-        "- Bottom-right: denser ornamental or scalloped-edge variation.\n\n"
-        "## Fabric DNA from reference\n"
-        f"{fabric_dna}"
-        f"{direction_block}"
-        f"{strategy_block}"
-        f"{recolor_block}\n\n"
-        "FINAL CHECK: The image is incorrect if it shows a garment/model, if all quadrants look identical, "
-        "or if the motif is a direct copy of the reference. It is correct only when it is a single 2x2 board "
-        "with four new textile pattern variations sharing the same fabric material DNA."
     )
 
 

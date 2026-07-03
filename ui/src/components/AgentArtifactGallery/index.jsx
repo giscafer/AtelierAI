@@ -43,7 +43,7 @@ function getSectionLabel(item, t) {
   return item.section_name || t('logs.other');
 }
 
-export default function AgentArtifactGallery({ artifacts, layout = 'grouped' }) {
+export default function AgentArtifactGallery({ artifacts, layout = 'grouped', accordionTitleKey }) {
   const { t } = useTranslation();
   const [csvOpen, setCsvOpen] = useState(false);
   const [selectedCsvItem, setSelectedCsvItem] = useState(null);
@@ -274,7 +274,7 @@ export default function AgentArtifactGallery({ artifacts, layout = 'grouped' }) 
         <Accordion type="single" collapsible defaultValue="garments" className="w-full">
           <AccordionItem value="garments">
             <AccordionTrigger className="font-serif text-lg">
-              {t('panoramaWeaver.garmentSection')}
+              {t(accordionTitleKey || 'panoramaWeaver.garmentSection')}
             </AccordionTrigger>
             <AccordionContent>
               <div className="grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2">

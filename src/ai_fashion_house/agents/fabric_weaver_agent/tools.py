@@ -15,12 +15,15 @@ from ai_fashion_house.agents.fabric_weaver_agent.prompts import (
     get_fabric_dna_prompt,
     get_garment_image_prompt,
     get_model_scene_analysis_prompt,
-    get_pattern_variation_grid_prompt,
+    get_pattern_variation_image_prompt,
+    get_pattern_variation_plan_prompt,
+    parse_pattern_variation_plan,
     get_scene_video_prompt,
     get_try_on_flat_garment_prompt,
 )
 from ai_fashion_house.utils.genai_client import (
     generate_image_from_prompt,
+    generate_text,
     generate_video_from_prompt,
     generate_vision_from_gcs_multi,
 )
@@ -35,6 +38,7 @@ from ai_fashion_house.utils.replicate_client import run_idm_vton
 logger = logging.getLogger(__name__)
 
 MAX_REFERENCE_IMAGES = 2
+MAX_PATTERN_REFERENCE_IMAGES = 1
 GARMENT_IMAGE_COUNT = 2
 
 def _extract_markdown_section(text: str, heading: str) -> str:
@@ -203,6 +207,141 @@ def analyze_fabric_dna(image_gcs_uris: list[str], mime_types: list[str]) -> str:
     )
 
 
+PATTERN_VARIATION_REFERENCE_LABEL = (
+    "REFERENCE IMAGE — MATERIAL DNA ONLY: Use this image ONLY for material construction, "
+    "thread weight hierarchy, openwork density range, transparency, and craft finish. "
+    "Do NOT copy its motif identity, flower shapes, repeat layout, or pattern arrangement."
+)
+
+
+def pattern_variation_output_count(*, recolor_fabric: bool) -> int:
+    return 1 if recolor_fabric else 2
+
+
+def plan_pattern_variations(
+    fabric_dna: str,
+    *,
+    design_direction: str,
+    variant_count: int = 2,
+) -> tuple[str, list[str]]:
+    """Plan variant directions before image generation."""
+    prompt = get_pattern_variation_plan_prompt(
+        fabric_dna,
+        design_direction,
+        variant_count=variant_count,
+    )
+    plan_text = generate_text(prompt)
+    variant_briefs = parse_pattern_variation_plan(
+        plan_text,
+        variant_count=variant_count,
+        design_direction=design_direction,
+    )
+    return plan_text, variant_briefs
+
+
+def _generate_single_pattern_variation_image(
+    *,
+    fabric_dna: str,
+    session_id: str,
+    index: int,
+    design_direction: str,
+    variant_brief: str,
+    total_variants: int,
+    recolor_fabric: bool,
+    fabric_color: str,
+    fabric_pantone: str,
+    bucket_uri: str,
+    output_folder: Path,
+    reference_gcs_uris: list[str] | None,
+    reference_mime_types: list[str] | None,
+) -> dict[str, str]:
+    prompt = get_pattern_variation_image_prompt(
+        fabric_dna,
+        design_direction,
+        variant_brief=variant_brief,
+        variant_index=index,
+        total_variants=total_variants,
+        recolor_fabric=recolor_fabric,
+        fabric_color=fabric_color,
+        fabric_pantone=fabric_pantone,
+    )
+    reference_labels = None
+    if reference_gcs_uris:
+        reference_labels = [PATTERN_VARIATION_REFERENCE_LABEL] * len(reference_gcs_uris)
+    generated = generate_image_from_prompt(
+        prompt=prompt,
+        aspect_ratio="1:1",
+        output_gcs_uri=bucket_uri,
+        gcs_blob_path=f"fabric_weaver/{session_id}/fabric_pattern_variation_{index}.png",
+        reference_image_uris=reference_gcs_uris,
+        reference_mime_types=reference_mime_types,
+        reference_part_labels=reference_labels,
+    )
+    gcs_uri = generated["gcs_uri"]
+    if not gcs_uri:
+        raise ValueError(f"Missing GCS URI for pattern variation image {index}.")
+
+    image_bytes = generated["bytes"]
+    image_mime = generated["mime_type"]
+    filename = f"fabric_pattern_variation_{index}.png"
+    local_path = output_folder / filename
+    Image.open(BytesIO(image_bytes)).save(local_path)
+    logger.info("Saved pattern variation image %s to %s", index, local_path)
+
+    return {
+        "filename": filename,
+        "gcs_uri": gcs_uri,
+        "mime_type": image_mime,
+        "bytes": image_bytes,
+        "is_grid": False,
+    }
+
+
+def generate_pattern_variation_images(
+    fabric_dna: str,
+    session_id: str,
+    *,
+    design_direction: str = "",
+    variant_briefs: list[str] | None = None,
+    recolor_fabric: bool = False,
+    fabric_color: str = "#C4A77D",
+    fabric_pantone: str = "",
+    reference_gcs_uris: list[str] | None = None,
+    reference_mime_types: list[str] | None = None,
+) -> list[dict[str, str]]:
+    """Generate one or two separate textile pattern variation images."""
+    bucket_uri = os.getenv("MEDIA_FILES_BUCKET_GCS_URI")
+    output_folder = Path(os.getenv("OUTPUT_FOLDER", "outputs"))
+    output_folder.mkdir(parents=True, exist_ok=True)
+
+    if not bucket_uri:
+        raise ValueError("MEDIA_FILES_BUCKET_GCS_URI environment variable is not set.")
+
+    total = pattern_variation_output_count(recolor_fabric=recolor_fabric)
+    briefs = variant_briefs or [""] * total
+    results: list[dict[str, str]] = []
+
+    for index in range(1, total + 1):
+        result = _generate_single_pattern_variation_image(
+            fabric_dna=fabric_dna,
+            session_id=session_id,
+            index=index,
+            design_direction=design_direction,
+            variant_brief=briefs[index - 1] if index - 1 < len(briefs) else "",
+            total_variants=total,
+            recolor_fabric=recolor_fabric,
+            fabric_color=fabric_color,
+            fabric_pantone=fabric_pantone,
+            bucket_uri=bucket_uri,
+            output_folder=output_folder,
+            reference_gcs_uris=reference_gcs_uris,
+            reference_mime_types=reference_mime_types,
+        )
+        results.append(result)
+
+    return results
+
+
 def _generate_single_garment_image(
     *,
     fabric_analysis: str,
@@ -322,62 +461,6 @@ async def generate_garment_images(
         results.append(result)
 
     return results
-
-
-def generate_pattern_variation_grid(
-    fabric_dna: str,
-    session_id: str,
-    *,
-    design_direction: str = "",
-    variation_strategy: str = "balanced",
-    recolor_fabric: bool = False,
-    fabric_color: str = "#C4A77D",
-    fabric_pantone: str = "",
-    reference_gcs_uris: list[str] | None = None,
-    reference_mime_types: list[str] | None = None,
-) -> dict[str, str]:
-    """Generate a single 2x2 textile pattern variation board."""
-    bucket_uri = os.getenv("MEDIA_FILES_BUCKET_GCS_URI")
-    output_folder = Path(os.getenv("OUTPUT_FOLDER", "outputs"))
-    output_folder.mkdir(parents=True, exist_ok=True)
-
-    if not bucket_uri:
-        raise ValueError("MEDIA_FILES_BUCKET_GCS_URI environment variable is not set.")
-
-    prompt = get_pattern_variation_grid_prompt(
-        fabric_dna,
-        design_direction,
-        variation_strategy=variation_strategy,
-        recolor_fabric=recolor_fabric,
-        fabric_color=fabric_color,
-        fabric_pantone=fabric_pantone,
-    )
-    generated = generate_image_from_prompt(
-        prompt=prompt,
-        aspect_ratio="1:1",
-        output_gcs_uri=bucket_uri,
-        gcs_blob_path=f"fabric_weaver/{session_id}/pattern_variation_grid.png",
-        reference_image_uris=reference_gcs_uris,
-        reference_mime_types=reference_mime_types,
-    )
-    gcs_uri = generated["gcs_uri"]
-    if not gcs_uri:
-        raise ValueError("Missing GCS URI for pattern variation grid.")
-
-    image_bytes = generated["bytes"]
-    image_mime = generated["mime_type"]
-    filename = "fabric_pattern_variation_grid.png"
-    local_path = output_folder / filename
-    Image.open(BytesIO(image_bytes)).save(local_path)
-    logger.info("Saved pattern variation grid to %s", local_path)
-
-    return {
-        "filename": filename,
-        "gcs_uri": gcs_uri,
-        "mime_type": image_mime,
-        "bytes": image_bytes,
-        "is_grid": True,
-    }
 
 
 def _try_generate_video(prompt: str, gcs_image_uri: Optional[str] = None):

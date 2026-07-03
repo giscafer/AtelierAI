@@ -77,12 +77,11 @@ def test_fabric_weaver_pattern_variations_requires_images_field():
     assert response.status_code == 422
 
 
-def test_fabric_weaver_pattern_variations_rejects_invalid_strategy():
+def test_fabric_weaver_pattern_variations_requires_design_direction_without_recolor():
     response = client.post(
         "/workflows/fabric-weaver/pattern-variations",
         json={
             "images": [{"data": "aGVsbG8=", "mime_type": "image/png"}],
-            "variation_strategy": "invalid",
         },
     )
     assert response.status_code == 422
@@ -112,7 +111,7 @@ def test_fabric_weaver_pattern_variations_accepts_job(monkeypatch):
         "/workflows/fabric-weaver/pattern-variations",
         json={
             "images": [{"data": "aGVsbG8=", "mime_type": "image/png"}],
-            "variation_strategy": "geometric",
+            "design_direction": "保持蕾丝风格，重新设计花朵",
         },
     )
     assert response.status_code == 202
