@@ -78,30 +78,59 @@ ENV_VAR_SPECS: tuple[EnvVarSpec, ...] = (
     ),
     EnvVarSpec("BIGQUERY_TABLE_ID", "向量表 ID", module="create_rag.py"),
     EnvVarSpec("BIGQUERY_VECTOR_INDEX_ID", "向量索引 ID", module="create_rag.py"),
-    # Models
+    # fal.ai media generation
+    EnvVarSpec(
+        "FAL_KEY",
+        "fal.ai API Key（出图/出视频必填）",
+        module="utils/fal_client.py",
+    ),
+    EnvVarSpec(
+        "DEFAULT_IMAGE_MODEL",
+        "默认出图模型 key（flux-2-pro 等）",
+        default="flux-2-pro",
+        module="config/media_models.py",
+    ),
+    EnvVarSpec(
+        "DEFAULT_VIDEO_MODEL",
+        "默认出视频模型 key（seedance-2-fast 等）",
+        default="seedance-2-fast",
+        module="config/media_models.py",
+    ),
+    EnvVarSpec(
+        "FAL_SIGNED_URL_MINUTES",
+        "传给 fal 的 GCS 签名 URL 有效期（分钟）",
+        default="60",
+        module="utils/fal_client.py",
+    ),
+    EnvVarSpec(
+        "FAL_CLIENT_TIMEOUT_SEC",
+        "fal subscribe 客户端超时（秒）",
+        default="600",
+        module="utils/fal_client.py",
+    ),
     EnvVarSpec(
         "IMAGEN_MODEL_ID",
-        "图片生成模型 ID",
+        "已废弃：请改用 DEFAULT_IMAGE_MODEL 与 UI 模型选择",
         default="gemini-2.5-flash-image",
-        module="utils/genai_client.py",
+        module="deprecated",
     ),
     EnvVarSpec(
         "VEO2_MODEL_ID",
-        "视频生成模型 ID",
+        "已废弃：请改用 DEFAULT_VIDEO_MODEL 与 UI 模型选择",
         default="veo-3.0-generate-preview",
-        module="utils/genai_client.py",
+        module="deprecated",
     ),
     EnvVarSpec(
         "IMAGE_GEN_MAX_RETRIES",
         "图片生成失败重试次数",
         default="3",
-        module="utils/genai_client.py",
+        module="utils/fal_client.py",
     ),
     EnvVarSpec(
         "IMAGE_GEN_RETRY_DELAY_SEC",
         "图片生成重试间隔（秒）",
         default="5",
-        module="utils/genai_client.py",
+        module="utils/fal_client.py",
     ),
     # Library
     EnvVarSpec(

@@ -55,6 +55,7 @@ async def run_garment_generation(
     fabric_color: str = "#C4A77D",
     fabric_pantone: str = "",
     display_scene: str = "runway",
+    image_model: str | None = None,
     *,
     emit_log: ProgressCallback | None = None,
 ) -> dict:
@@ -101,6 +102,7 @@ async def run_garment_generation(
         fabric_color=fabric_color,
         fabric_pantone=fabric_pantone,
         display_scene=display_scene,
+        image_model=image_model,
         emit_log=emit_log,
     )
 
@@ -133,12 +135,21 @@ async def run_garment_generation(
     }
 
 
-async def run_video_from_gcs_uri(gcs_uri: str, scene_description: str) -> dict:
+async def run_video_from_gcs_uri(
+    gcs_uri: str,
+    scene_description: str,
+    *,
+    video_model: str | None = None,
+) -> dict:
     """Generate a motion video directly from a GCS image URI (library reuse)."""
     if not scene_description.strip():
         raise ValueError("请填写视频场景描述。")
 
-    video = await generate_scene_video(gcs_uri, scene_description.strip())
+    video = await generate_scene_video(
+        gcs_uri,
+        scene_description.strip(),
+        video_model=video_model,
+    )
 
     artifact = {
         "filename": video["filename"],
@@ -159,6 +170,7 @@ async def run_video_generation(
     selected_image: int,
     scene_description: str,
     *,
+    video_model: str | None = None,
     emit_log: ProgressCallback | None = None,
 ) -> dict:
     """Generate video from a previously generated garment image."""
@@ -184,7 +196,11 @@ async def run_video_generation(
     selected = available_images[selected_image - 1]
     await progress("prepare", f"已选择成衣图 {selected_image}，正在准备视频生成…")
     await progress("generate", "正在调用视频生成模型，请稍候…")
-    video = await generate_scene_video(selected["gcs_uri"], scene_description.strip())
+    video = await generate_scene_video(
+        selected["gcs_uri"],
+        scene_description.strip(),
+        video_model=video_model,
+    )
     await progress("save", "正在保存视频结果…")
 
     artifact = {
@@ -209,6 +225,7 @@ async def run_pattern_variation_generation(
     recolor_fabric: bool = False,
     fabric_color: str = "#C4A77D",
     fabric_pantone: str = "",
+    image_model: str | None = None,
     *,
     emit_log: ProgressCallback | None = None,
 ) -> dict:
@@ -300,6 +317,7 @@ async def run_pattern_variation_generation(
         reference_gcs_uris=reference_uris,
         reference_mime_types=mime_types,
         edit_spec=edit_spec,
+        image_model=image_model,
     )
 
     await progress("save", "正在整理生成结果…")
@@ -456,6 +474,7 @@ async def run_try_on_generation(
     recolor_fabric: bool = False,
     fabric_color: str = "#C4A77D",
     fabric_pantone: str = "",
+    image_model: str | None = None,
     emit_log: ProgressCallback | None = None,
 ) -> dict:
     """Model try-on: optional fabric→flat garment (Gemini), then Replicate IDM-VTON."""
@@ -511,9 +530,10 @@ async def run_try_on_generation(
         extra_constraints=extra_constraints,
         category=category,
         recolor_fabric=recolor_fabric,
-        fabric_color=fabric_color,
-        fabric_pantone=fabric_pantone,
-    )
+            fabric_color=fabric_color,
+            fabric_pantone=fabric_pantone,
+            image_model=image_model,
+        )
 
     if from_fabric:
         await progress("analyze", "正在解析面料规格…")
@@ -535,6 +555,7 @@ async def run_try_on_generation(
             recolor_fabric=recolor_fabric,
             fabric_color=fabric_color,
             fabric_pantone=fabric_pantone,
+            image_model=image_model,
         )
         garment_image_bytes = flat_garment["bytes"]
         vton_category, _ = _infer_idm_vton_category("", extra_constraints)

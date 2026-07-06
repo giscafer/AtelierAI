@@ -22,6 +22,24 @@ def test_health_check():
     assert response.json()["message"] == "Atelier AI API is running!"
 
 
+def test_media_models_catalog():
+    response = client.get("/media-models")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["default_image_model"] == "flux-2-pro"
+    assert body["default_video_model"] == "seedance-2-fast"
+    assert any(m["key"] == "flux-2-pro" for m in body["image_models"])
+    assert any(m["key"] == "seedance-2-fast" for m in body["video_models"])
+
+
+def test_start_design_rejects_unknown_image_model():
+    response = client.post(
+        "/workflows/start-design",
+        json={"prompt": "test silk evening gown", "image_model": "not-a-model"},
+    )
+    assert response.status_code == 422
+
+
 def test_start_design_requires_prompt():
     response = client.post("/workflows/start-design", json={})
     assert response.status_code == 422

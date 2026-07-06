@@ -16,6 +16,11 @@
     "english": "English",
     "chinese": "中文"
   },
+  "modelSelector": {
+    "imageLabel": "出图模型",
+    "videoLabel": "出视频模型",
+    "loading": "加载模型…"
+  },
   "errors": {
     "notFoundTitle": "页面不存在",
     "notFoundBody": "链接可能已失效，或页面地址已变更。",

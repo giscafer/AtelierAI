@@ -31,6 +31,7 @@ from ai_fashion_house.constants.workflows import (
     FABRIC_WEAVER_VIDEO_COMPLETE,
     FABRIC_WEAVER_WORKFLOW,
 )
+from ai_fashion_house.utils.fal_client import set_image_model_context, set_video_model_context
 from ai_fashion_house.utils.library import (
     find_library_image_by_session_and_filename,
     get_library_item,
@@ -185,6 +186,7 @@ async def run_start_design(job: Job, data: dict) -> None:
         user_id = data.get("user_id") or job.user_id or str(uuid.uuid4())
         logger.info("Starting design session %s for user %s", session_id, user_id)
         final_status = "success"
+        set_image_model_context(data.get("image_model"))
         runner = await create_adk_session(root_agent, user_id, session_id)
         user_content = types.Content(role="user", parts=[types.Part(text=prompt)])
 
@@ -233,6 +235,7 @@ async def run_fabric_weaver_images(job: Job, data: dict) -> None:
     fabric_color = data.get("fabric_color", "#C4A77D")
     fabric_pantone = data.get("fabric_pantone", "")
     display_scene = data.get("display_scene", "runway")
+    image_model = data.get("image_model")
     images_payload = _normalize_images_payload(data)
 
     if not images_payload:
@@ -280,6 +283,7 @@ async def run_fabric_weaver_images(job: Job, data: dict) -> None:
             fabric_color=fabric_color,
             fabric_pantone=fabric_pantone,
             display_scene=display_scene,
+            image_model=image_model,
             emit_log=emit_progress,
         )
 
@@ -368,6 +372,7 @@ async def run_fabric_weaver_pattern_variations(job: Job, data: dict) -> None:
     recolor_fabric = data.get("recolor_fabric", False)
     fabric_color = data.get("fabric_color", "#C4A77D")
     fabric_pantone = data.get("fabric_pantone", "")
+    image_model = data.get("image_model")
     images_payload = _normalize_images_payload(data)
 
     if not images_payload:
@@ -415,6 +420,7 @@ async def run_fabric_weaver_pattern_variations(job: Job, data: dict) -> None:
             recolor_fabric=recolor_fabric,
             fabric_color=fabric_color,
             fabric_pantone=fabric_pantone,
+            image_model=image_model,
             emit_log=emit_progress,
         )
 
@@ -516,6 +522,7 @@ async def run_fabric_weaver_garment_cad(job: Job, data: dict) -> None:
     user_requirement = data.get("user_requirement", "")
     feedback = data.get("feedback", "")
     current_prompt = data.get("current_prompt", "")
+    image_model = data.get("image_model")
     images_payload = _normalize_images_payload(data) or []
 
     await emitter.emit(
@@ -546,6 +553,7 @@ async def run_fabric_weaver_garment_cad(job: Job, data: dict) -> None:
             user_requirement=user_requirement,
             feedback=feedback,
             current_prompt=current_prompt,
+            image_model=image_model,
             emit_log=emit_progress,
         )
 
@@ -663,6 +671,7 @@ async def run_fabric_weaver_try_on(job: Job, data: dict) -> None:
     recolor_fabric = bool(data.get("recolor_fabric"))
     fabric_color = data.get("fabric_color", "#C4A77D")
     fabric_pantone = data.get("fabric_pantone", "")
+    image_model = data.get("image_model")
     model_image = data.get("model_image")
     fabric_image = data.get("fabric_image")
 
@@ -715,6 +724,7 @@ async def run_fabric_weaver_try_on(job: Job, data: dict) -> None:
             recolor_fabric=recolor_fabric,
             fabric_color=fabric_color,
             fabric_pantone=fabric_pantone,
+            image_model=image_model,
             emit_log=emit_progress,
         )
 
@@ -793,6 +803,7 @@ async def run_fabric_weaver_video(job: Job, data: dict) -> None:
     session_id = data.get("session_id")
     selected_image = data.get("selected_image")
     scene_description = data.get("scene_description", "")
+    video_model = data.get("video_model")
 
     if not session_id:
         await emitter.emit(
@@ -834,6 +845,7 @@ async def run_fabric_weaver_video(job: Job, data: dict) -> None:
             session_id,
             int(selected_image),
             scene_description,
+            video_model=video_model,
             emit_log=emit_video_progress,
         )
         source_filename = f"garment_image_{int(selected_image)}.png"
@@ -930,6 +942,7 @@ async def run_garment_three_view(job: Job, data: dict) -> None:
 
     aspect_ratio = data.get("aspect_ratio", "")
     user_requirement = data.get("user_requirement", "")
+    image_model = data.get("image_model")
 
     try:
         result = await run_three_view_generation(
@@ -937,6 +950,7 @@ async def run_garment_three_view(job: Job, data: dict) -> None:
             session_id,
             aspect_ratio=aspect_ratio,
             user_requirement=user_requirement,
+            image_model=image_model,
         )
 
         for artifact in result["artifacts"]:
@@ -989,6 +1003,7 @@ async def run_library_video(job: Job, data: dict) -> None:
     emitter = QueueEmitter(job.queue)
     item_id = data.get("item_id")
     scene_description = data.get("scene_description", "")
+    video_model = data.get("video_model")
 
     if not item_id:
         await emitter.emit(
@@ -1007,7 +1022,11 @@ async def run_library_video(job: Job, data: dict) -> None:
 
     try:
         item = get_library_item(item_id, user_id=job.user_id)
-        result = await run_video_from_gcs_uri(item["gcs_uri"], scene_description)
+        result = await run_video_from_gcs_uri(
+            item["gcs_uri"],
+            scene_description,
+            video_model=video_model,
+        )
         saved_video = None
 
         for artifact in result["artifacts"]:

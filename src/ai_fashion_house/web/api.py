@@ -13,6 +13,11 @@ from ai_fashion_house.agents.fabric_weaver_agent.display_scenes import (
     DISPLAY_SCENES,
     normalize_display_scene,
 )
+from ai_fashion_house.config.media_models import (
+    get_video_model,
+    media_models_catalog,
+    validate_image_model_for_request,
+)
 from ai_fashion_house.services.audit_usage import record_library_event, record_workflow_start
 from ai_fashion_house.utils.library import (
     RETENTION_DAYS,
@@ -78,6 +83,7 @@ class JobStartResponse(BaseModel):
 class StartDesignBody(BaseModel):
     prompt: str = Field(..., min_length=1, max_length=1000)
     session_id: str | None = None
+    image_model: str | None = None
 
 
 class ImagePayload(BaseModel):
@@ -94,6 +100,7 @@ class FabricWeaverImagesBody(BaseModel):
     fabric_color: str = "#C4A77D"
     fabric_pantone: str = ""
     display_scene: str = DEFAULT_DISPLAY_SCENE
+    image_model: str | None = None
 
     @field_validator("fabric_color")
     @classmethod
@@ -120,6 +127,7 @@ class FabricWeaverVideoBody(BaseModel):
     session_id: str
     selected_image: int
     scene_description: str = ""
+    video_model: str | None = None
 
 
 class FabricWeaverTryOnBody(BaseModel):
@@ -133,6 +141,7 @@ class FabricWeaverTryOnBody(BaseModel):
     recolor_fabric: bool = False
     fabric_color: str = "#C4A77D"
     fabric_pantone: str = ""
+    image_model: str | None = None
 
     @field_validator("fabric_color")
     @classmethod
@@ -177,6 +186,7 @@ class FabricPatternVariationsBody(BaseModel):
     recolor_fabric: bool = False
     fabric_color: str = "#C4A77D"
     fabric_pantone: str = ""
+    image_model: str | None = None
 
     @field_validator("fabric_color")
     @classmethod
@@ -223,6 +233,7 @@ class FabricGarmentCadBody(BaseModel):
     user_requirement: str = Field(default="", max_length=2000)
     feedback: str = Field(default="", max_length=1000)
     current_prompt: str = Field(default="", max_length=4000)
+    image_model: str | None = None
 
     @model_validator(mode="after")
     def validate_garment_cad_request(self) -> "FabricGarmentCadBody":
@@ -240,11 +251,13 @@ class GarmentThreeViewBody(BaseModel):
     session_id: str | None = None
     aspect_ratio: str = ""
     user_requirement: str = ""
+    image_model: str | None = None
 
 
 class LibraryVideoBody(BaseModel):
     item_id: str
     scene_description: str = ""
+    video_model: str | None = None
 
 
 class LibraryItemUpdate(BaseModel):
@@ -326,10 +339,35 @@ def _start_background_job(job, coro) -> None:
     job.task = asyncio.create_task(_runner())
 
 
+def _validate_image_model_key(
+    model_key: str | None,
+    *,
+    has_references: bool,
+) -> None:
+    if not model_key:
+        return
+    try:
+        validate_image_model_for_request(model_key, has_references=has_references)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+def _validate_video_model_key(model_key: str | None) -> None:
+    if not model_key:
+        return
+    try:
+        get_video_model(model_key)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 def _images_to_dict(body: FabricWeaverImagesBody | GarmentThreeViewBody) -> dict[str, Any]:
+    has_references = bool(body.images)
+    _validate_image_model_key(body.image_model, has_references=has_references)
     return {
         "images": [img.model_dump() for img in body.images],
         "session_id": body.session_id,
+        "image_model": body.image_model,
         **(
             {
                 "extra_constraints": body.extra_constraints,
@@ -346,6 +384,7 @@ def _images_to_dict(body: FabricWeaverImagesBody | GarmentThreeViewBody) -> dict
 
 
 def _pattern_variations_to_dict(body: FabricPatternVariationsBody) -> dict[str, Any]:
+    _validate_image_model_key(body.image_model, has_references=bool(body.images))
     payload: dict[str, Any] = {
         "images": [img.model_dump() for img in body.images],
         "session_id": body.session_id,
@@ -353,6 +392,7 @@ def _pattern_variations_to_dict(body: FabricPatternVariationsBody) -> dict[str, 
         "recolor_fabric": body.recolor_fabric,
         "fabric_color": body.fabric_color,
         "fabric_pantone": body.fabric_pantone,
+        "image_model": body.image_model,
     }
     if body.design_layers is not None:
         payload["design_layers"] = body.design_layers.model_dump()
@@ -360,16 +400,20 @@ def _pattern_variations_to_dict(body: FabricPatternVariationsBody) -> dict[str, 
 
 
 def _garment_cad_to_dict(body: FabricGarmentCadBody) -> dict[str, Any]:
+    _validate_image_model_key(body.image_model, has_references=bool(body.images))
     return {
         "images": [img.model_dump() for img in body.images],
         "session_id": body.session_id,
         "user_requirement": body.user_requirement,
         "feedback": body.feedback,
         "current_prompt": body.current_prompt,
+        "image_model": body.image_model,
     }
 
 
 def _try_on_to_dict(body: FabricWeaverTryOnBody) -> dict[str, Any]:
+    if body.from_fabric:
+        _validate_image_model_key(body.image_model, has_references=True)
     return {
         "model_image": body.model_image.model_dump(),
         "fabric_image": body.fabric_image.model_dump(),
@@ -381,6 +425,7 @@ def _try_on_to_dict(body: FabricWeaverTryOnBody) -> dict[str, Any]:
         "recolor_fabric": body.recolor_fabric,
         "fabric_color": body.fabric_color,
         "fabric_pantone": body.fabric_pantone,
+        "image_model": body.image_model,
     }
 
 
@@ -708,12 +753,19 @@ async def remove_library_item(
     return {"deleted": True, "id": item_id}
 
 
+@api.get("/media-models")
+async def get_media_models() -> dict[str, Any]:
+    """Return fal.ai image/video model catalog for UI selectors."""
+    return media_models_catalog()
+
+
 @api.post("/workflows/start-design", response_model=None)
 async def workflow_start_design(
     body: StartDesignBody,
     user: Annotated[AuthUser, Depends(get_current_user)],
     request: Request,
 ) -> Response:
+    _validate_image_model_key(body.image_model, has_references=False)
     payload = body.model_dump(exclude_none=True)
     return _start_workflow_job(
         user,
@@ -813,6 +865,7 @@ async def workflow_fabric_weaver_video(
     user: Annotated[AuthUser, Depends(get_current_user)],
     request: Request,
 ) -> Response:
+    _validate_video_model_key(body.video_model)
     payload = body.model_dump()
     return _start_workflow_job(
         user,
@@ -858,6 +911,7 @@ async def workflow_library_video(
     user: Annotated[AuthUser, Depends(get_current_user)],
     request: Request,
 ) -> Response:
+    _validate_video_model_key(body.video_model)
     payload = body.model_dump()
     return _start_workflow_job(
         user,

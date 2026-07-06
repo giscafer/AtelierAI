@@ -16,6 +16,11 @@
     "english": "English",
     "chinese": "中文"
   },
+  "modelSelector": {
+    "imageLabel": "Image model",
+    "videoLabel": "Video model",
+    "loading": "Loading models…"
+  },
   "errors": {
     "notFoundTitle": "Page not found",
     "notFoundBody": "This link may be outdated, or the page has moved.",

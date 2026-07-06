@@ -18,6 +18,7 @@ import {
 import { useAgentStreamContext } from '@/contexts/AgentStreamContext/index.jsx';
 import { useAuth } from '@/contexts/AuthContext/index.jsx';
 import VideoUpgradeDialog from '@/components/VideoUpgradeDialog/index.jsx';
+import ModelSelector from '@/components/ModelSelector/index.jsx';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -43,6 +44,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { apiJson } from '@/lib/apiClient.js';
 import { useVideoEntitlement } from '@/hooks/useVideoEntitlement.js';
+import {
+  getStoredModelKey,
+  VIDEO_MODEL_STORAGE_KEY,
+} from '@/hooks/useMediaModels.js';
 import { downloadLibraryItem, downloadLibraryItemSync, resolveLibraryDownloadUrl } from '@/lib/libraryMedia.js';
 import { LibraryImage, LibraryVideo } from '@/components/LibraryMedia/index.jsx';
 import LibraryLightbox from '@/components/LibraryLightbox/index.jsx';
@@ -446,6 +451,8 @@ export default function LibraryPage() {
   const [editCaption, setEditCaption] = useState('');
   const [editNotes, setEditNotes] = useState('');
   const [sceneDescription, setSceneDescription] = useState('');
+  const [videoModel, setVideoModel] = useState(() =>
+    getStoredModelKey(VIDEO_MODEL_STORAGE_KEY, 'seedance-2-fast'));
   const [videoArtifact, setVideoArtifact] = useState(null);
   const [freshLinkedVideo, setFreshLinkedVideo] = useState(null);
   const [loadingVideo, setLoadingVideo] = useState(false);
@@ -844,7 +851,7 @@ export default function LibraryPage() {
     try {
       await runWorkflowJob(
         'library/video',
-        { item_id: sourceItemId, scene_description: sceneDescription.trim() },
+        { item_id: sourceItemId, scene_description: sceneDescription.trim(), video_model: videoModel },
         (event, msgData) => {
           if (msgData?.workflow !== 'library_video') return;
           if (msgData?.library_item_id && msgData.library_item_id !== sourceItemId) return;
@@ -1337,6 +1344,12 @@ export default function LibraryPage() {
                   <p className="text-sm font-medium">{t('library.videoSection')}</p>
                 </div>
                 <p className="text-xs text-muted-foreground">{t('library.videoHint')}</p>
+                <ModelSelector
+                  id="library-video-model"
+                  type="video"
+                  value={videoModel}
+                  onChange={setVideoModel}
+                />
                 <div className="space-y-1.5">
                   <Label htmlFor="lib-scene">{t('library.sceneLabel')}</Label>
                   <Textarea

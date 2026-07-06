@@ -6,7 +6,7 @@ from pathlib import Path
 from PIL import Image
 
 from ai_fashion_house.agents.garment_three_view_agent.prompts import get_image_prompt
-from ai_fashion_house.utils.genai_client import generate_image_from_prompt
+from ai_fashion_house.utils.fal_client import generate_image_from_prompt
 from ai_fashion_house.utils.gcp_utils import parse_gcs_uri, resolve_gcs_output_uri, upload_media_file_to_gcs
 
 logger = logging.getLogger(__name__)
@@ -58,6 +58,7 @@ async def generate_three_view_images(
     reference_mime_types: list[str],
     aspect_ratio: str = DEFAULT_ASPECT_RATIO,
     user_requirement: str = "",
+    image_model: str | None = None,
 ) -> list[dict[str, str]]:
     """Generate a composite three-view sheet from a reference image."""
     bucket_uri = os.getenv("MEDIA_FILES_BUCKET_GCS_URI")
@@ -71,6 +72,7 @@ async def generate_three_view_images(
     three_view_prompt = get_image_prompt(user_requirement=user_requirement)
     three_view_generated = generate_image_from_prompt(
         prompt=three_view_prompt,
+        model_key=image_model,
         aspect_ratio=resolved_ratio,
         output_gcs_uri=bucket_uri,
         gcs_blob_path=f"garment_three_view/{session_id}/three_view_sheet.png",

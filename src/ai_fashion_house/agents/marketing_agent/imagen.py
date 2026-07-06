@@ -11,7 +11,7 @@ from google.adk.tools import ToolContext
 from google.genai import types
 from PIL import Image
 
-from ai_fashion_house.utils.genai_client import generate_image_from_prompt
+from ai_fashion_house.utils.fal_client import generate_image_from_prompt
 
 logger = logging.getLogger(__name__)
 

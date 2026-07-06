@@ -6,7 +6,6 @@ from io import BytesIO
 from pathlib import Path
 from typing import Any, Optional
 
-from google.genai.errors import ClientError
 from PIL import Image
 
 from ai_fashion_house.agents.fabric_weaver_agent.prompts import (
@@ -23,10 +22,12 @@ from ai_fashion_house.agents.fabric_weaver_agent.prompts import (
     get_scene_video_prompt,
     get_try_on_flat_garment_prompt,
 )
-from ai_fashion_house.utils.genai_client import (
+from ai_fashion_house.utils.fal_client import (
     generate_image_from_prompt,
+    generate_video_with_fallback,
+)
+from ai_fashion_house.utils.genai_client import (
     generate_text,
-    generate_video_from_prompt,
     generate_vision_from_gcs_multi,
 )
 from ai_fashion_house.utils.gcp_utils import (
@@ -303,6 +304,7 @@ def _generate_single_pattern_variation_image(
     reference_gcs_uris: list[str] | None,
     reference_mime_types: list[str] | None,
     edit_spec: str = "",
+    image_model: str | None = None,
 ) -> dict[str, str]:
     attach_reference = should_attach_pattern_reference(
         recolor_fabric=recolor_fabric,
@@ -338,6 +340,7 @@ def _generate_single_pattern_variation_image(
         reference_labels = [label] * len(effective_reference_uris)
     generated = generate_image_from_prompt(
         prompt=prompt,
+        model_key=image_model,
         aspect_ratio="1:1",
         output_gcs_uri=bucket_uri,
         gcs_blob_path=f"fabric_weaver/{session_id}/fabric_pattern_variation_{index}.png",
@@ -377,6 +380,7 @@ def generate_pattern_variation_images(
     reference_gcs_uris: list[str] | None = None,
     reference_mime_types: list[str] | None = None,
     edit_spec: str = "",
+    image_model: str | None = None,
 ) -> list[dict[str, str]]:
     """Generate one textile pattern variation image."""
     bucket_uri = os.getenv("MEDIA_FILES_BUCKET_GCS_URI")
@@ -406,6 +410,7 @@ def generate_pattern_variation_images(
             reference_gcs_uris=reference_gcs_uris,
             reference_mime_types=reference_mime_types,
             edit_spec=edit_spec,
+            image_model=image_model,
         )
         results.append(result)
 
@@ -427,6 +432,7 @@ def _generate_single_garment_image(
     output_folder: Path,
     reference_gcs_uris: list[str] | None,
     reference_mime_types: list[str] | None,
+    image_model: str | None = None,
 ) -> dict[str, str]:
     if use_grid:
         prompt = get_editorial_grid_prompt(
@@ -452,6 +458,7 @@ def _generate_single_garment_image(
 
     generated = generate_image_from_prompt(
         prompt=prompt,
+        model_key=image_model,
         aspect_ratio=aspect_ratio,
         output_gcs_uri=bucket_uri,
         gcs_blob_path=f"fabric_weaver/{session_id}/garment_image_{index}.png",
@@ -490,6 +497,7 @@ async def generate_garment_images(
     fabric_color: str = "#C4A77D",
     fabric_pantone: str = "",
     display_scene: str = "runway",
+    image_model: str | None = None,
     *,
     emit_log: Callable[[str, str], Awaitable[None]] | None = None,
 ) -> list[dict[str, str]]:
@@ -527,34 +535,38 @@ async def generate_garment_images(
             output_folder=output_folder,
             reference_gcs_uris=reference_gcs_uris,
             reference_mime_types=reference_mime_types,
+            image_model=image_model,
         )
         results.append(result)
 
     return results
 
 
-def _try_generate_video(prompt: str, gcs_image_uri: Optional[str] = None):
-    return generate_video_from_prompt(
+def _try_generate_video(
+    prompt: str,
+    gcs_image_uri: Optional[str] = None,
+    *,
+    video_model: str | None = None,
+):
+    return generate_video_with_fallback(
         prompt,
         gcs_image_uri=gcs_image_uri,
-        image_mime_type="image/png",
+        model_key=video_model,
     )
 
 
-def _generate_scene_video_sync(image_gcs_uri: str, scene_description: str) -> dict:
+def _generate_scene_video_sync(
+    image_gcs_uri: str,
+    scene_description: str,
+    *,
+    video_model: str | None = None,
+) -> dict:
     """Blocking video generation + GCS download (run in a thread)."""
     output_folder = Path(os.getenv("OUTPUT_FOLDER", "outputs"))
     output_folder.mkdir(parents=True, exist_ok=True)
 
     prompt = get_scene_video_prompt(scene_description)
-
-    try:
-        video = _try_generate_video(prompt, gcs_image_uri=image_gcs_uri)
-    except ClientError as e:
-        if e.code != 400:
-            raise
-        logger.warning("Image-to-video failed, retrying text-to-video: %s", e)
-        video = _try_generate_video(prompt, gcs_image_uri=None)
+    video = _try_generate_video(prompt, gcs_image_uri=image_gcs_uri, video_model=video_model)
 
     video_gcs_uri = video.uri
     if not video_gcs_uri:
@@ -576,10 +588,18 @@ def _generate_scene_video_sync(image_gcs_uri: str, scene_description: str) -> di
     }
 
 
-async def generate_scene_video(image_gcs_uri: str, scene_description: str) -> dict:
+async def generate_scene_video(
+    image_gcs_uri: str,
+    scene_description: str,
+    *,
+    video_model: str | None = None,
+) -> dict:
     """Generate a cinematic video from selected garment image and scene description."""
     return await asyncio.to_thread(
-        _generate_scene_video_sync, image_gcs_uri, scene_description
+        _generate_scene_video_sync,
+        image_gcs_uri,
+        scene_description,
+        video_model=video_model,
     )
 
 
@@ -593,6 +613,7 @@ def generate_try_on_flat_garment(
     recolor_fabric: bool = False,
     fabric_color: str = "#C4A77D",
     fabric_pantone: str = "",
+    image_model: str | None = None,
 ) -> dict[str, str]:
     """Generate an isolated flat garment image from fabric swatch (no model)."""
     bucket_uri = os.getenv("MEDIA_FILES_BUCKET_GCS_URI")
@@ -610,6 +631,7 @@ def generate_try_on_flat_garment(
     )
     generated = generate_image_from_prompt(
         prompt=prompt,
+        model_key=image_model,
         aspect_ratio="3:4",
         output_gcs_uri=bucket_uri,
         gcs_blob_path=f"fabric_weaver/{session_id}/try_on_garment_1.png",

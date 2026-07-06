@@ -25,6 +25,7 @@ dependencies = [
     "firebase-admin>=6.6.0",
     "google-cloud-firestore>=2.19.0",
     "replicate>=1.0.7",
+    "fal-client>=0.5.0",
 ]
 
 [build-system]

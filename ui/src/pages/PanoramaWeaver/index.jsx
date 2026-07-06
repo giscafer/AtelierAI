@@ -4,6 +4,7 @@ import ReactMarkdown from 'react-markdown';
 import { CloudUpload, Film, ImageIcon, Loader2, Sparkles, X } from 'lucide-react';
 
 import AgentArtifactGallery from '@/components/AgentArtifactGallery/index.jsx';
+import ModelSelector from '@/components/ModelSelector/index.jsx';
 import VideoUpgradeDialog from '@/components/VideoUpgradeDialog/index.jsx';
 import WorkflowStreamPanel from '@/components/WorkflowStreamPanel/index.jsx';
 import { useAgentStreamContext } from '@/contexts/AgentStreamContext/index.jsx';
@@ -40,6 +41,11 @@ import {
   PATTERN_LAYER_MAX_LENGTH,
 } from '@/lib/patternDesignLayers.js';
 import { useVideoEntitlement } from '@/hooks/useVideoEntitlement.js';
+import {
+  getStoredModelKey,
+  IMAGE_MODEL_STORAGE_KEY,
+  VIDEO_MODEL_STORAGE_KEY,
+} from '@/hooks/useMediaModels.js';
 import {
   DEFAULT_DISPLAY_SCENE,
   DISPLAY_SCENE_OPTIONS,
@@ -150,6 +156,10 @@ export default function PanoramaWeaverPage() {
   const [streamLogs, setStreamLogs] = useState([]);
   const [streamPhase, setStreamPhase] = useState('images');
   const [streamPanelOpen, setStreamPanelOpen] = useState(false);
+  const [imageModel, setImageModel] = useState(() =>
+    getStoredModelKey(IMAGE_MODEL_STORAGE_KEY, 'flux-2-pro'));
+  const [videoModel, setVideoModel] = useState(() =>
+    getStoredModelKey(VIDEO_MODEL_STORAGE_KEY, 'seedance-2-fast'));
 
   const appendStreamLog = useCallback((event, data) => {
     setStreamLogs((prev) => [...prev, normalizeStreamLog(event, data)]);
@@ -515,6 +525,7 @@ export default function PanoramaWeaverPage() {
           fabric_color: fabricColor,
           fabric_pantone: pantoneResolved?.tcx ?? '',
           display_scene: displayScene,
+          image_model: imageModel,
         },
         (event, data) => handleFabricWeaverEvent(event, data, 'images'),
       );
@@ -534,6 +545,7 @@ export default function PanoramaWeaverPage() {
     pantoneInput,
     pantoneResolved,
     displayScene,
+    imageModel,
     isApiHealthy,
     referenceImages,
     runWorkflowJob,
@@ -572,6 +584,7 @@ export default function PanoramaWeaverPage() {
           recolor_fabric: recolorFabric,
           fabric_color: fabricColor,
           fabric_pantone: pantoneResolved?.tcx ?? '',
+          image_model: imageModel,
         },
         (event, data) => handleFabricWeaverEvent(event, data, 'pattern_variations'),
       );
@@ -586,6 +599,7 @@ export default function PanoramaWeaverPage() {
     patternLayers,
     fabricColor,
     handleFabricWeaverEvent,
+    imageModel,
     isApiHealthy,
     pantoneInput,
     pantoneResolved,
@@ -630,6 +644,7 @@ export default function PanoramaWeaverPage() {
           user_requirement: cadRequirement,
           feedback: isIteration ? cadFeedback : '',
           current_prompt: isIteration ? cadCurrentPrompt : '',
+          image_model: imageModel,
         },
         (event, data) => handleFabricWeaverEvent(event, data, 'garment_cad'),
       );
@@ -645,6 +660,7 @@ export default function PanoramaWeaverPage() {
     canIterateCad,
     clearGenerationResults,
     handleFabricWeaverEvent,
+    imageModel,
     isApiHealthy,
     referenceImages,
     runWorkflowJob,
@@ -691,6 +707,7 @@ export default function PanoramaWeaverPage() {
           recolor_fabric: tryOnFromFabric && recolorFabric,
           fabric_color: fabricColor,
           fabric_pantone: pantoneResolved?.tcx ?? '',
+          image_model: tryOnFromFabric ? imageModel : undefined,
         },
         (event, data) => handleFabricWeaverEvent(event, data, 'try_on'),
       );
@@ -712,6 +729,7 @@ export default function PanoramaWeaverPage() {
     fabricImage,
     garmentConstraints,
     handleFabricWeaverEvent,
+    imageModel,
     isApiHealthy,
     loadingTryOn,
     modelImage,
@@ -737,6 +755,7 @@ export default function PanoramaWeaverPage() {
           session_id: sessionId,
           selected_image: parseInt(selectedImage, 10),
           scene_description: sceneDescription.trim(),
+          video_model: videoModel,
         },
         (event, data) => handleFabricWeaverEvent(event, data, 'video'),
       );
@@ -751,6 +770,7 @@ export default function PanoramaWeaverPage() {
     selectedImage,
     sessionId,
     t,
+    videoModel,
   ]);
 
   const handleGenerateVideo = useCallback(() => {
@@ -1540,6 +1560,13 @@ export default function PanoramaWeaverPage() {
 
           {pageMode === PAGE_MODE_GARMENT ? (
             <>
+              <ModelSelector
+                id="garment-image-model"
+                type="image"
+                value={imageModel}
+                onChange={setImageModel}
+                hasReference={referenceImages.length > 0}
+              />
               <Button
                 className="w-full sm:w-auto"
                 onClick={handleGenerateGarments}
@@ -1583,6 +1610,13 @@ export default function PanoramaWeaverPage() {
             </>
           ) : pageMode === PAGE_MODE_PATTERN ? (
             <>
+              <ModelSelector
+                id="pattern-image-model"
+                type="image"
+                value={imageModel}
+                onChange={setImageModel}
+                hasReference={referenceImages.length > 0}
+              />
               <Button
                 className="w-full sm:w-auto"
                 onClick={handleGeneratePatterns}
@@ -1634,6 +1668,13 @@ export default function PanoramaWeaverPage() {
             </>
           ) : pageMode === PAGE_MODE_GARMENT_CAD ? (
             <>
+              <ModelSelector
+                id="cad-image-model"
+                type="image"
+                value={imageModel}
+                onChange={setImageModel}
+                hasReference={referenceImages.length > 0}
+              />
               <Button
                 className="w-full sm:w-auto"
                 onClick={() => handleGenerateCad(false)}
@@ -1770,6 +1811,13 @@ export default function PanoramaWeaverPage() {
                 </RadioGroup>
               </div>
               )}
+
+              <ModelSelector
+                id="video-model"
+                type="video"
+                value={videoModel}
+                onChange={setVideoModel}
+              />
 
               <div className="space-y-2">
                 <Label htmlFor="scene">{t('panoramaWeaver.sceneLabel')}</Label>

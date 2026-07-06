@@ -22,6 +22,7 @@ async def run_garment_cad_generation(
     user_requirement: str = "",
     feedback: str = "",
     current_prompt: str = "",
+    image_model: str | None = None,
     *,
     emit_log: ProgressCallback | None = None,
 ) -> dict:
@@ -87,6 +88,7 @@ async def run_garment_cad_generation(
         negative_prompt=negative_prompt,
         reference_gcs_uris=reference_uris or None,
         reference_mime_types=mime_types or None,
+        image_model=image_model,
     )
 
     await progress("save", "正在整理生成结果…")

@@ -623,7 +623,7 @@ def get_user_billing_summary(user_id: str) -> dict[str, Any]:
     month_usage = [r for r in usage if r.created_at >= month_start]
 
     video_this_month = sum(
-        1 for r in month_usage if r.operation == "veo_video"
+        1 for r in month_usage if r.operation in ("fal_video", "veo_video")
     )
 
     return {

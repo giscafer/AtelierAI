@@ -96,30 +96,26 @@ Events include agent logs, function calls, text responses, artifacts (Base64), a
 
 See [docs/SSE_MIGRATION_EVALUATION.md](docs/SSE_MIGRATION_EVALUATION.md) for the full protocol RFC.
 
-### Gen AI SDK Layer
+### Gen AI & fal.ai Layer
 
-All generative model calls go through `src/ai_fashion_house/utils/genai_client.py`:
+Text and vision analysis use `src/ai_fashion_house/utils/genai_client.py` (Google Gen AI SDK). **Image and video generation** use `src/ai_fashion_house/utils/fal_client.py` (fal.ai), with model keys defined in `src/ai_fashion_house/config/media_models.py` and selectable in the UI.
 
-| Helper | API | Client |
-|--------|-----|--------|
-| `generate_text()` | `models.generate_content` | default |
-| `generate_vision_from_gcs()` | multimodal `generate_content` | default |
-| `generate_image_from_prompt()` | `generate_content` (Gemini image) or `generate_images` (Imagen) | **image** (`GOOGLE_CLOUD_IMAGE_LOCATION`) |
-| `generate_video_from_prompt()` | `models.generate_videos` | default |
+| Helper | Provider | Purpose |
+|--------|----------|---------|
+| `generate_text()` | Google Gen AI | LLM text |
+| `generate_vision_from_gcs()` | Google Gen AI | Fabric/garment analysis |
+| `generate_image_from_prompt()` | fal.ai | Moodboard, garment, pattern, CAD images |
+| `generate_video_with_fallback()` | fal.ai | Runway / library motion video |
 
-When `GOOGLE_GENAI_USE_VERTEXAI=1`, the client is initialized as:
+Set `FAL_KEY` in `.env`. Defaults: `DEFAULT_IMAGE_MODEL=flux-2-pro`, `DEFAULT_VIDEO_MODEL=seedance-2-fast`. List available models: `GET /api/media-models`.
+
+When `GOOGLE_GENAI_USE_VERTEXAI=1`, the Gen AI client is initialized as:
 
 ```python
-# Default (text, vision, video)
 genai.Client(vertexai=True, project=..., location=GOOGLE_CLOUD_LOCATION)
-
-# Image generation only (when GOOGLE_CLOUD_IMAGE_LOCATION is set)
-genai.Client(vertexai=True, project=..., location=GOOGLE_CLOUD_IMAGE_LOCATION)
 ```
 
-BigQuery RAG, embeddings, and other GCP resources continue to use `GOOGLE_CLOUD_LOCATION` / `BIGQUERY_REGION` — only `generate_image_from_prompt()` routes through the image client.
-
-> **Important:** `gemini-2.5-flash-image` must use `generate_content`, not the legacy Vertex `:predict` endpoint. The project handles this automatically in `genai_client.py`.
+BigQuery RAG and embeddings continue to use `GOOGLE_CLOUD_LOCATION` / `BIGQUERY_REGION`.
 
 ### Project Layout
 
@@ -132,7 +128,8 @@ src/ai_fashion_house/
 │   ├── met_rag_agent/          # BigQuery RAG over MET collection
 │   └── search_agent/
 ├── utils/
-│   ├── genai_client.py         # Google Gen AI SDK (single entry point)
+│   ├── genai_client.py         # Google Gen AI SDK (text/vision)
+│   ├── fal_client.py           # fal.ai image/video generation
 │   └── gcp_utils.py            # GCS upload/download helpers
 └── web/
     ├── api.py                  # REST workflows + SSE job streams
@@ -222,9 +219,10 @@ BIGQUERY_CAPTIONING_MODEL=gemini-2.5-flash
 BIGQUERY_TABLE_ID=fashion_ai_met
 BIGQUERY_VECTOR_INDEX_ID=met_data_index
 
-# Image and video generation models
-VEO2_MODEL_ID=veo-3.0-generate-preview
-IMAGEN_MODEL_ID=gemini-2.5-flash-image
+# fal.ai image/video generation
+FAL_KEY=<your-fal-api-key>
+DEFAULT_IMAGE_MODEL=flux-2-pro
+DEFAULT_VIDEO_MODEL=seedance-2-fast
 
 MEDIA_FILES_BUCKET_GCS_URI=gs://<your-bucket-name>
 ```
@@ -233,15 +231,18 @@ Replace:
 
 * `GOOGLE_API_KEY` — from [Google AI Studio](https://aistudio.google.com/app/apikey) (used when `GOOGLE_GENAI_USE_VERTEXAI` is not set)
 * `GOOGLE_CLOUD_PROJECT` — your GCP project ID (must match `gcloud init`)
+* `FAL_KEY` — from [fal.ai](https://fal.ai) dashboard
 * `MEDIA_FILES_BUCKET_GCS_URI` — the GCS bucket created above
 
-**Image model options for `IMAGEN_MODEL_ID`:**
+**Image/video model options** (UI-selectable; see `GET /api/media-models`):
 
-| Value | API used |
-|-------|----------|
-| `gemini-2.5-flash-image` | `generate_content` with `response_modalities=["IMAGE"]` (default) |
-| `imagen-4.0-generate-001` | `generate_images` (Imagen predict path) |
-| `imagen-4.0-fast-generate-001` | `generate_images` (faster variant) |
+| Key | Use case |
+|-----|----------|
+| `flux-2-pro` | Default T2I garment renders |
+| `flux-kontext-pro` / `flux-kontext-max` | Reference-based editing |
+| `nano-banana-pro` | Multi-reference / typography |
+| `seedance-2-fast` | Default fast I2V video |
+| `kling-v3-pro` | Cinematic video |
 
 > **Note:** Use `gemini-2.5-flash` for `BIGQUERY_CAPTIONING_MODEL`. The older `gemini-2.0-flash` value is no longer supported by BigQuery remote models.
 

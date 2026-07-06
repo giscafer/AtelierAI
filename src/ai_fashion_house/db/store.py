@@ -274,7 +274,9 @@ class MemoryStore(DataStore):
             workflow_counts[wf] = workflow_counts.get(wf, 0) + 1
 
         total_cost = sum(r.estimated_cost_usd for r in self._usage)
-        video_count = sum(1 for r in self._usage if r.operation == "veo_video")
+        video_count = sum(
+            1 for r in self._usage if r.operation in ("fal_video", "veo_video")
+        )
         image_count = sum(r.quantity for r in self._usage if r.operation == "flash_image")
 
         active_users = {

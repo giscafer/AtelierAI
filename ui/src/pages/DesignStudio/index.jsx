@@ -6,8 +6,13 @@ import { Loader2, WandSparkles } from 'lucide-react';
 
 import AgentLogViewer from '@/components/AgentLogViewer/index.jsx';
 import AgentArtifactGallery from '@/components/AgentArtifactGallery/index.jsx';
+import ModelSelector from '@/components/ModelSelector/index.jsx';
 import StateViewer from '@/components/StateViewer/index.jsx';
 import { useAgentStreamContext } from '@/contexts/AgentStreamContext/index.jsx';
+import {
+  getStoredModelKey,
+  IMAGE_MODEL_STORAGE_KEY,
+} from '@/hooks/useMediaModels.js';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
@@ -23,6 +28,8 @@ export default function DesignStudioPage() {
 
   const [loading, setLoading] = useState(false);
   const [tab, setTab] = useState('logs');
+  const [imageModel, setImageModel] = useState(() =>
+    getStoredModelKey(IMAGE_MODEL_STORAGE_KEY, 'flux-2-pro'));
 
   const lang = i18n.resolvedLanguage?.startsWith('zh') ? 'zh' : 'en';
   const defaultPrompt = t('home.defaultPrompt');
@@ -83,35 +90,39 @@ export default function DesignStudioPage() {
     setTab('logs');
 
     try {
-      await runWorkflowJob('start-design', { prompt: inputValue }, (event, data) => {
-        if (['function_call', 'function_response', 'text_response'].includes(event)) {
-          setLoading(!data?.is_final);
-          queryClient.setQueryData(['agentLogs'], (prev = []) => [...prev, { event, data }]);
-        }
-        if (event === 'artifact' && !data?.mime_type?.startsWith('video/')) {
-          queryClient.setQueryData(['agentArtifacts'], (prev = []) => [...prev, data]);
-          if (data?.filename === 'generated_image.png') {
-            setTab('gallery');
+      await runWorkflowJob(
+        'start-design',
+        { prompt: inputValue, image_model: imageModel },
+        (event, data) => {
+          if (['function_call', 'function_response', 'text_response'].includes(event)) {
+            setLoading(!data?.is_final);
+            queryClient.setQueryData(['agentLogs'], (prev = []) => [...prev, { event, data }]);
           }
-        }
-        if (event === 'state') {
-          queryClient.setQueryData(['agentState'], (prev = {}) => ({ ...prev, ...data }));
-        }
-        if (event === 'error') {
-          setLoading(false);
-        }
-        if (event === 'done') {
-          setLoading(false);
-          const artifacts = queryClient.getQueryData(['agentArtifacts']) ?? [];
-          if (artifacts.some((item) => item.filename === 'generated_image.png')) {
-            setTab('gallery');
+          if (event === 'artifact' && !data?.mime_type?.startsWith('video/')) {
+            queryClient.setQueryData(['agentArtifacts'], (prev = []) => [...prev, data]);
+            if (data?.filename === 'generated_image.png') {
+              setTab('gallery');
+            }
           }
-        }
-      });
+          if (event === 'state') {
+            queryClient.setQueryData(['agentState'], (prev = {}) => ({ ...prev, ...data }));
+          }
+          if (event === 'error') {
+            setLoading(false);
+          }
+          if (event === 'done') {
+            setLoading(false);
+            const artifacts = queryClient.getQueryData(['agentArtifacts']) ?? [];
+            if (artifacts.some((item) => item.filename === 'generated_image.png')) {
+              setTab('gallery');
+            }
+          }
+        },
+      );
     } catch {
       setLoading(false);
     }
-  }, [inputValue, isApiHealthy, loading, queryClient, runWorkflowJob, lang]);
+  }, [imageModel, inputValue, isApiHealthy, loading, queryClient, runWorkflowJob, lang]);
 
   return (
     <div className="mx-auto max-w-3xl space-y-8">
@@ -145,6 +156,14 @@ export default function DesignStudioPage() {
               <AlertDescription>{t('common.apiOffline')}</AlertDescription>
             </Alert>
           )}
+
+          <ModelSelector
+            id="design-image-model"
+            type="image"
+            value={imageModel}
+            onChange={setImageModel}
+            hasReference={false}
+          />
 
           <Button
             size="lg"

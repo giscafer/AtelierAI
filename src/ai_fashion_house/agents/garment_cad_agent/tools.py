@@ -11,7 +11,8 @@ from ai_fashion_house.agents.garment_cad_agent.prompts import (
     get_garment_cad_prompt,
     parse_cad_prompt_response,
 )
-from ai_fashion_house.utils.genai_client import generate_image_from_prompt, generate_text
+from ai_fashion_house.utils.fal_client import generate_image_from_prompt
+from ai_fashion_house.utils.genai_client import generate_text
 from ai_fashion_house.utils.gcp_utils import parse_gcs_uri, resolve_gcs_output_uri, upload_media_file_to_gcs
 
 logger = logging.getLogger(__name__)
@@ -75,6 +76,7 @@ def generate_cad_image(
     negative_prompt: str = DEFAULT_NEGATIVE_PROMPT,
     reference_gcs_uris: list[str] | None = None,
     reference_mime_types: list[str] | None = None,
+    image_model: str | None = None,
 ) -> dict[str, str | bytes]:
     """Generate one garment CAD technical flat sketch image."""
     bucket_uri = os.getenv("MEDIA_FILES_BUCKET_GCS_URI")
@@ -96,6 +98,7 @@ def generate_cad_image(
 
     generated = generate_image_from_prompt(
         prompt=image_prompt,
+        model_key=image_model,
         aspect_ratio="1:1",
         output_gcs_uri=bucket_uri,
         gcs_blob_path=f"garment_cad/{session_id}/garment_cad_1.png",

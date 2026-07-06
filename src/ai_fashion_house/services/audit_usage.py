@@ -145,7 +145,7 @@ def _record_workflow_usage(
             new_usage_record(
                 user_id=user_id,
                 workflow=workflow if workflow != "library_video" else "library",
-                operation="veo_video",
+                operation="fal_video",
                 quantity=seconds,
                 estimated_cost_usd=seconds * COST_VEO_SECOND,
                 session_id=session_id,
