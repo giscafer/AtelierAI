@@ -10,7 +10,7 @@ from ai_fashion_house.web.auth import AuthUser
 
 logger = logging.getLogger(__name__)
 
-# Rough cost estimates (USD) from USER_SYSTEM_DESIGN.md
+# Rough cost estimates (USD)
 COST_FLASH_TEXT = 0.02
 COST_FLASH_IMAGE = 0.039
 COST_VEO_SECOND = 0.40

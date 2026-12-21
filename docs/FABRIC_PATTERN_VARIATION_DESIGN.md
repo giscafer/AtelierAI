@@ -5,8 +5,6 @@ status: 设计稿
 audience: 产品、设计、工程
 related:
   - ./DESIGN_BRIEF.md
-  - ./SSE_MIGRATION_EVALUATION.md
-  - ./USER_SYSTEM_DESIGN.md
 ---
 
 # 面料花纹变体设计功能方案

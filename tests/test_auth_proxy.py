@@ -176,7 +176,7 @@ def test_email_verification_resend_returns_204(proxy_mode, monkeypatch):
     monkeypatch.setenv("RESEND_API_KEY", "re_test")
     monkeypatch.setenv("AUTH_EMAIL_PROVIDER", "resend")
     monkeypatch.setenv("AUTH_EMAIL_FROM", "Atelier AI <noreply@example.com>")
-    monkeypatch.setenv("APP_PUBLIC_URL", "https://example.com")
+    monkeypatch.setenv("APP_PUBLIC_URL", "https://atelier.example.com")
 
     with patch(
         "ai_fashion_house.web.email_verification.create_email_verification_link",
@@ -235,7 +235,7 @@ def test_password_reset_returns_204(proxy_mode, monkeypatch):
     monkeypatch.setenv("RESEND_API_KEY", "re_test")
     monkeypatch.setenv("AUTH_EMAIL_PROVIDER", "resend")
     monkeypatch.setenv("AUTH_EMAIL_FROM", "Atelier AI <noreply@example.com>")
-    monkeypatch.setenv("APP_PUBLIC_URL", "https://example.com")
+    monkeypatch.setenv("APP_PUBLIC_URL", "https://atelier.example.com")
 
     with (
         patch(
@@ -276,7 +276,7 @@ def test_password_reset_skips_unknown_email(proxy_mode, monkeypatch):
     monkeypatch.setenv("RESEND_API_KEY", "re_test")
     monkeypatch.setenv("AUTH_EMAIL_PROVIDER", "resend")
     monkeypatch.setenv("AUTH_EMAIL_FROM", "noreply@example.com")
-    monkeypatch.setenv("APP_PUBLIC_URL", "https://example.com")
+    monkeypatch.setenv("APP_PUBLIC_URL", "https://atelier.example.com")
 
     with patch(
         "ai_fashion_house.web.password_reset.create_password_reset_link",
@@ -314,11 +314,11 @@ def test_rewrite_password_reset_link():
     from ai_fashion_house.web.firebase_rest import rewrite_password_reset_link
 
     oob = (
-        "https://your-project-id.firebaseapp.com/__/auth/action"
+        "https://proj.firebaseapp.com/__/auth/action"
         "?mode=resetPassword&oobCode=ABC123&apiKey=xyz&lang=en"
     )
-    rewritten = rewrite_password_reset_link(oob, "https://example.com/reset-password")
-    assert rewritten.startswith("https://example.com/reset-password?")
+    rewritten = rewrite_password_reset_link(oob, "https://atelier.example.com/reset-password")
+    assert rewritten.startswith("https://atelier.example.com/reset-password?")
     assert "oobCode=ABC123" in rewritten
     assert "mode=resetPassword" in rewritten
 
@@ -327,7 +327,7 @@ def test_password_reset_email_zh_template():
     from ai_fashion_house.web.auth_email import build_password_reset_email_zh
 
     content = build_password_reset_email_zh(
-        reset_url="https://example.com/reset-password?oobCode=x",
+        reset_url="https://atelier.example.com/reset-password?oobCode=x",
         to_email="user@example.com",
     )
     assert "重置" in content["subject"]
@@ -352,7 +352,7 @@ def test_resend_send_password_reset(monkeypatch):
         asyncio.run(
             send_password_reset_email_zh(
                 "user@example.com",
-                "https://example.com/reset-password?oobCode=abc",
+                "https://atelier.example.com/reset-password?oobCode=abc",
             )
         )
 

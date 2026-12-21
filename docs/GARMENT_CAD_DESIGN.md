@@ -5,8 +5,6 @@ status: 设计稿
 audience: 产品、设计、工程
 related:
   - ./FABRIC_PATTERN_VARIATION_DESIGN.md
-  - ./BILLING_CREDITS_OPS.md
-  - ./SSE_MIGRATION_EVALUATION.md
 ---
 
 # 服装美工图（CAD 工程风）功能方案

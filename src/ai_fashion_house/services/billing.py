@@ -19,7 +19,7 @@ from ai_fashion_house.db.store import get_store, new_credit_transaction
 
 logger = logging.getLogger(__name__)
 
-# 1 credit ≈ $0.01 user-side value — see docs/BILLING_CREDITS_OPS.md
+# 1 credit ≈ $0.01 user-side value
 _DEFAULT_CREDITS_START_DESIGN = 35
 _DEFAULT_CREDITS_FABRIC_WEAVER_IMAGES = 20
 _DEFAULT_CREDITS_FABRIC_WEAVER_TRY_ON = 35

@@ -2,16 +2,12 @@
 title: 设计简报（Design Brief）设计与实现
 date: 2026-06-29
 status: 已实现（设计工坊工作流）
-audience: 产品、工程、面试准备
-related:
-  - ./ATELIER_AI_PRODUCT_INTRO.md
-  - ./USER_SYSTEM_DESIGN.md
-  - ./SSE_MIGRATION_EVALUATION.md
+audience: 开发者
 ---
 
 # 设计简报（Design Brief）设计与实现
 
-> **范围说明：** 本文档描述 Atelier AI 中「设计简报 / Design Brief」的业务含义、产品边界与代码实现路径。适用于 onboarding、架构评审与面试口述准备。
+> **范围说明：** 本文档描述 Atelier AI 中「设计简报 / Design Brief」的业务含义、产品边界与代码实现路径。适用于 onboarding 与架构评审。
 
 ---
 
@@ -149,7 +145,6 @@ SequentialAgent (fashion_design_agent)
 | Prompt 写作 | `src/ai_fashion_house/agents/fashion_design_agent/prompts.py` | enhanced prompt 规则 |
 | MET 检索 | `src/ai_fashion_house/agents/met_rag_agent/` | 馆藏 RAG + query 增强 |
 | 作品库 | `src/ai_fashion_house/utils/library.py` | metadata 读写与搜索 |
-| 产品文档 | `docs/ATELIER_AI_PRODUCT_INTRO.md` | Brief 作为可信输入之一 |
 
 ---
 
@@ -176,42 +171,3 @@ SequentialAgent (fashion_design_agent)
 - Agent：`src/ai_fashion_house/agents/fabric_weaver_agent/prompts.py`
 
 ---
-
-## 6. 面试口述参考
-
-### 6.1 30 秒版本
-
-> 我们项目里的 Brief 是设计工坊工作流的核心输入。用户用自然语言描述款式方向，前端限制 1000 字，通过 `POST /workflows/start-design` 以 `prompt` 提交。后端用 Google ADK 跑多 Agent 流水线：Brief 作为首条 user message，并行触发 MET 馆藏 RAG 和网页搜索，再由 PromptWriter 合成 enhanced prompt 生成 moodboard 和成图。同一条 Brief 随 artifact 写入 GCS 作品库 metadata 的 `design_brief` 字段，用于会话分组、展示和搜索。我们没有做结构化 Brief schema，理解交给 Agent；全景织造师则是图为主、可选文本约束，且不持久化为 design_brief。
-
-### 6.2 常见追问
-
-**Q：Brief 有没有做 NLP 结构化解析？**
-
-A：没有独立解析模块。Brief 原样进入 ADK，MET RAG 的 `enhance_query` 在工具层做 query 增强，PromptWriter 做语义融合。
-
-**Q：为什么不用数据库存 Brief？**
-
-A：Brief 与生成物强绑定，存在 GCS blob metadata 里，和 workflow、session_id 一起归档，实现简单，符合「以媒体资产为中心」的作品库模型。
-
-**Q：Brief 为空会怎样？**
-
-A：前端 `maxLength` + API `min_length=1` + workflow 层二次校验，任一层失败则 job 标记 failed。
-
-**Q：和普通 RAG 有什么区别？**
-
-A：Brief 触发的是多 Agent 编排（并行双源检索 + 顺序 prompt 写作 + artifact 产出），不是单次 embedding search；产品强调参考可追溯（MET 开放馆藏 + agent log 可见）。
-
-**Q：可能的改进方向？**
-
-- 可选结构化字段（廓形 / 面料标签）与自然语言并存
-- Brief 版本历史与 diff
-- 将 enhanced prompt 一并归档便于复盘
-- 全景织造师 `extra_constraints` 统一写入 `design_brief` 以支持跨工作流搜索
-
----
-
-## 7. 相关文档
-
-- [产品介绍](./ATELIER_AI_PRODUCT_INTRO.md) — Brief 在「可信输入」架构中的位置
-- [用户体系设计](./USER_SYSTEM_DESIGN.md) — 登录、作品库隔离与计费
-- [SSE 迁移评估](./SSE_MIGRATION_EVALUATION.md) — Job + SSE 通信模式

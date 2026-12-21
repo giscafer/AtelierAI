@@ -3,9 +3,6 @@ name = "atelier-ai"
 version = "0.1.10"
 description = "Atelier AI, A multi agent adk application for fashion design"
 readme = "README.md"
-authors = [
-    { name = "Atelier AI", email = "support@example.com" },
-]
 requires-python = ">=3.11.11"
 dependencies = [
     "aiofiles>=24.1.0",

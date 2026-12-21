@@ -5,8 +5,6 @@ status: 现行实现
 audience: 产品、设计、工程
 related:
   - ./FABRIC_PATTERN_VARIATION_DESIGN.md
-  - ./SSE_MIGRATION_EVALUATION.md
-  - ./BILLING_CREDITS_OPS.md
 ---
 
 # 模特换装流程与实现原理
